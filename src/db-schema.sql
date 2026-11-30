@@ -1666,3 +1666,16 @@ create index if not exists planner_completions_profile_date_idx on planner_compl
 
 alter table weekly_plans add column if not exists migrated_at timestamptz;
 alter table weekly_plans add column if not exists migrated_to text check (migrated_to in ('planner_item'));
+
+-- Fixed daily mission: "Durma antes das 22h" check-in (18:00-21:59 SP window).
+-- Unique (user_id, checkin_date) is the idempotency guard for the reward.
+create table if not exists daily_sleep_checkins (
+  id bigserial primary key,
+  user_id text not null references profiles(id) on delete cascade,
+  checkin_date date not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, checkin_date)
+);
+
+create index if not exists daily_sleep_checkins_user_date_idx
+  on daily_sleep_checkins(user_id, checkin_date);

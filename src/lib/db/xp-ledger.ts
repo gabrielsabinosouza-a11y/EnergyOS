@@ -34,6 +34,7 @@ export const XP_LEDGER_VALID_SOURCES = [
   "checkin_streak",
   "goal",
   "achievement",
+  "sleep_checkin",
 ] as const;
 
 /** SQL snippet: `'val1','val2',...` suitable for a CHECK clause. */

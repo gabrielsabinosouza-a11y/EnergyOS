@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, Sparkles, Loader2, AlertTriangle } from "lucide-react";
+import { Check, Sparkles, Loader2, AlertTriangle, Moon } from "lucide-react";
 import type { QuestProgressWithQuest } from "@/types";
 import { api } from "@/lib/api-client";
 import { useDailyQuests } from "@/lib/quest-store";
@@ -40,6 +40,13 @@ export interface DailyQuestsWidgetProps {
   onCoinsChange?: (coins: number) => void;
 }
 
+type SleepCheckin = {
+  status: "claimed" | "open" | "early" | "closed";
+  checkinDate: string;
+  windowOpensAt: string;
+  windowClosesAt: string;
+};
+
 export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidgetProps) {
   // Quest state lives in the shared DailyQuestsProvider so ANY quest-relevant
   // action (daily task checked, focus session completed, kanban "Feito", ...)
@@ -50,6 +57,11 @@ export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidge
   const [showClaimAnimation, setShowClaimAnimation] = useState<{ coins: number; xp: number; baseXp: number; balance: number } | null>(null);
   const [claimError, setClaimError] = useState<{ message: string; questId: number | null } | null>(null);
   const [loadError, setLoadError] = useState(false);
+  // Fixed daily mission: "Durma antes das 22h" — server is the source of truth
+  // for the 18:00–22:00 window; the client only counts down to windowClosesAt.
+  const [sleep, setSleep] = useState<SleepCheckin | null>(null);
+  const [sleepClaiming, setSleepClaiming] = useState(false);
+  const [sleepNow, setSleepNow] = useState(() => Date.now());
 
   useEffect(() => {
     if (claimError) {
@@ -86,6 +98,61 @@ export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidge
     const timer = setTimeout(() => setLoadError(true), 6000);
     return () => clearTimeout(timer);
   }, [ready]);
+
+  const refreshSleep = useCallback(async () => {
+    try {
+      setSleep(await api.getSleepCheckin());
+    } catch {
+      // Keep last known state on transient failures.
+    }
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => void refreshSleep(), 0);
+    return () => clearTimeout(t);
+  }, [refreshSleep]);
+
+  // Tick the sleep-mission countdown and auto-transition at the server-provided
+  // window bounds (opens at 18:00, locks at 22:00) without a page refresh.
+  useEffect(() => {
+    const t = setInterval(() => {
+      setSleepNow(Date.now());
+      setSleep((prev) => {
+        if (!prev) return prev;
+        const now = Date.now();
+        if (prev.status === "open" && now >= new Date(prev.windowClosesAt).getTime()) {
+          void refreshSleep();
+          return { ...prev, status: "closed" };
+        }
+        if (prev.status === "early" && now >= new Date(prev.windowOpensAt).getTime()) {
+          void refreshSleep();
+          return { ...prev, status: "open" };
+        }
+        return prev;
+      });
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [refreshSleep]);
+
+  const handleSleepClaim = useCallback(async () => {
+    if (sleepClaiming || sleep?.status !== "open") return;
+    setSleepClaiming(true); // disable immediately — idempotent server-side too
+    try {
+      const result = await api.claimSleepCheckin();
+      const newCoins = coins + result.coinsAwarded;
+      if (onCoinsChange) onCoinsChange(newCoins);
+      setShowClaimAnimation({ coins: result.coinsAwarded, xp: result.xpAwarded, baseXp: result.xpAwarded, balance: newCoins });
+      setSleep((prev) => (prev ? { ...prev, status: "claimed" } : prev));
+      void refresh(); // XP may complete the "Ganhe N XP hoje" mission
+      void refreshSleep();
+    } catch (error) {
+      console.error("Failed to claim sleep check-in:", error);
+      setClaimError({ message: error instanceof Error ? error.message : "Não foi possível resgatar.", questId: null });
+      void refreshSleep(); // reconcile with server truth (e.g. window closed mid-click)
+    } finally {
+      setSleepClaiming(false);
+    }
+  }, [sleepClaiming, sleep?.status, coins, onCoinsChange, refresh, refreshSleep]);
 
   const handleClaim = useCallback(async (progressId: number, index: number) => {
     const quest = quests[index];
@@ -161,7 +228,7 @@ export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidge
           <Sparkles size={18} className="text-[var(--accent)]" />
           <span className="eyebrow muted">MISSÕES DIÁRIAS</span>
           <span className="rounded-full bg-[var(--bg-surface-hover)] px-2 py-0.5 text-[9px] text-[var(--text-faint)]">
-            {DAILY_MISSION_LIMIT} por dia
+            {DAILY_MISSION_LIMIT + 1} por dia
           </span>
         </div>
         <span className="text-[10px] text-[var(--text-faint)]">
@@ -274,6 +341,87 @@ export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidge
             </motion.div>
           );
         })}
+
+        {sleep && (
+          <motion.div
+            layout
+            className={`rounded-xl border transition-all duration-200 ${
+              sleep.status === "open"
+                ? "border-[var(--accent)]/40 bg-[var(--accent)]/5"
+                : "border-[var(--border-subtle)] bg-[var(--bg-surface-hover)]"
+            }`}
+          >
+            <div className="p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <h3 className="flex items-center gap-1.5 text-sm font-medium text-[var(--text)] truncate">
+                    <Moon size={14} className="shrink-0 text-indigo-300" />
+                    Durma antes das 22h
+                  </h3>
+                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                    Check-in noturno · disponível das 18h às 22h
+                  </p>
+                  <div className="mt-3 flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <div className="h-1.5 w-full rounded-full bg-[var(--bg-tertiary)] overflow-hidden">
+                        <motion.div
+                          className="h-full rounded-full bg-[var(--accent)]"
+                          initial={{ width: 0 }}
+                          animate={{ width: sleep.status === "claimed" ? "100%" : "0%" }}
+                          transition={{ duration: 0.5, ease: "easeOut" }}
+                        />
+                      </div>
+                    </div>
+                    <span className="flex items-center gap-1.5 text-[10px] whitespace-nowrap">
+                      <CoinIcon size={14} />
+                      <span className="font-mono text-amber-300">+15</span>
+                      <span className="font-mono text-[var(--text-faint)]">+20 XP</span>
+                    </span>
+                  </div>
+                  {sleep.status === "open" && (
+                    <p className="mt-1.5 text-[10px] text-[var(--text-faint)]">
+                      Fecha em {(() => {
+                        const ms = Math.max(0, new Date(sleep.windowClosesAt).getTime() - sleepNow);
+                        const h = Math.floor(ms / 3_600_000);
+                        const m = Math.floor((ms % 3_600_000) / 60_000);
+                        return h > 0 ? `${h}h ${m}min` : `${m}min`;
+                      })()}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-col items-center gap-2">
+                  {sleep.status === "claimed" ? (
+                    <div className="flex items-center gap-1.5 text-[var(--text-faint)]">
+                      <Check size={16} className="text-green-400" />
+                      <span className="text-[10px]">Concluída</span>
+                    </div>
+                  ) : sleep.status === "open" ? (
+                    <motion.button
+                      type="button"
+                      disabled={sleepClaiming}
+                      onClick={handleSleepClaim}
+                      animate={{ scale: [1, 1.05, 1] }}
+                      transition={{ duration: 1.5, repeat: Infinity }}
+                      className="flex items-center gap-1 rounded-full border border-amber-300/60 bg-amber-400/15 px-2 py-1 text-[10px] font-bold text-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.35)] transition-colors hover:bg-amber-400/25 disabled:cursor-wait disabled:opacity-70"
+                    >
+                      {sleepClaiming ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                      Check-in
+                    </motion.button>
+                  ) : sleep.status === "early" ? (
+                    <span className="rounded-full border border-[var(--border-subtle)] px-2 py-1 text-[10px] text-[var(--text-faint)]">
+                      Disponível a partir das 18h
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-[var(--border-subtle)] px-2 py-1 text-[10px] text-[var(--text-faint)]">
+                      Encerrada · disponível amanhã
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
 
         {quests.length === 0 && (
           <div className="flex flex-col items-center justify-center py-8 text-center">
