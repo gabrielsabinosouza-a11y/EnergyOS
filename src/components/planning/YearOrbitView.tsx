@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useReducedMotion } from "framer-motion";
-import { LocateFixed, Orbit, X, Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, LocateFixed, Orbit, Zap } from "lucide-react";
 import type { WeeklyPlanItem } from "@/types";
 import {
   addDays,
@@ -13,8 +13,8 @@ import {
 } from "@/lib/planning/dates";
 import {
   ORBIT_TAU,
-  dayOfYear,
   isoWeekNumber,
+  orbitAngleDistance,
   orbitDayAngle,
   orbitPickIndex,
   orbitTargetRotation,
@@ -136,7 +136,7 @@ const STAR_COUNT = 11000;
 const OPTICS_DEFAULTS = { tilt: 54, blur: 1.15, focusY: 0.5, shimmer: 1.0, drift: false };
 
 interface OpticsState {
-  tiltDeg: number;
+  tilt: number;
   blur: number;
   focusY: number;
   shimmer: number;
@@ -218,8 +218,8 @@ export function YearOrbitView({
     return `BANDA FOCAL: ${MONTHS_PT[month - 1]} ${day} (${WEEKDAYS_CAP[weekday]}) · ARRASTE OU ROLE PARA ORBITAR`;
   }, [selectedDate]);
 
-  const selectedIndex = indexByKey.get(selectedDate) ?? indexByKey.get(todayKey) ?? 0;
-  const activeMonth = days[selectedIndex]?.month ?? parseIsoKey(selectedDate).month - 1;
+  const selectedDayIndex = indexByKey.get(selectedDate);
+  const activeMonth = selectedDayIndex !== undefined ? days[selectedDayIndex].month : -1;
 
   // Latest-callback ref so pointer handlers never go stale.
   const onSelectDateRef = useRef(onSelectDate);
@@ -404,6 +404,15 @@ export function YearOrbitView({
     };
     let currentRotation = 0;
     let targetRotation = 0;
+    // While a programmatic focus animation runs, the day sweeping past the
+    // front must NOT steal selection — the target day owns it. User orbit
+    // input (drag/wheel) clears this so selection follows the dial live.
+    let settleAnim = false;
+    const daySpacing = ORBIT_TAU / days.length;
+    // Last time the user physically orbited (drag/wheel). The front-day sync
+    // only runs while orbiting — ambient drift must not march the selection.
+    let lastOrbitAt = 0;
+    let wheelIdleTimer: ReturnType<typeof setTimeout> | undefined;
     let rafId = 0;
     let disposed = false;
     // Adaptive quality: silently drop the DOF pass + pixel ratio if fps stays low.
@@ -633,7 +642,7 @@ export function YearOrbitView({
     }
 
     function updateCameraFromTilt() {
-      const tiltRad = (state.optics.tiltDeg * Math.PI) / 180;
+      const tiltRad = (state.optics.tilt * Math.PI) / 180;
       const distance = 9.8;
       const focusAnchorX = DISC_RADIUS * 0.56;
       camera.position.set(
@@ -698,29 +707,50 @@ export function YearOrbitView({
       return days[index];
     }
 
+    function frontDayKey(): string | undefined {
+      return days[orbitPickIndex(days.length, 0, currentRotation)]?.key;
+    }
+
+    // Snap the dial onto the day under the focal point and select it —
+    // called when a drag/wheel gesture ends so the dial rests on a day.
+    function finalizeOrbit() {
+      const key = frontDayKey();
+      const idx = key !== undefined ? indexByKey.get(key) : undefined;
+      if (key === undefined || idx === undefined) return;
+      state.selectedKey = key;
+      drawDialTexture();
+      targetRotation = orbitTargetRotation(orbitDayAngle(idx, days.length), currentRotation);
+      onSelectDateRef.current(key);
+    }
+
     const onPointerDown = (e: PointerEvent) => {
       isDragging = true;
       dragMoved = false;
+      settleAnim = false; // user took over the dial — selection follows orbit
+      if (wheelIdleTimer) { clearTimeout(wheelIdleTimer); wheelIdleTimer = undefined; }
       lastPointerY = e.clientY;
       downX = e.clientX;
       downY = e.clientY;
       renderer.domElement.setPointerCapture?.(e.pointerId);
     };
     const onPointerMove = (e: PointerEvent) => {
+      // Dragging wins over UI hit-testing — the gesture must not stall or
+      // jump when the pointer crosses a glass overlay mid-drag.
+      if (isDragging) {
+        const dy = e.clientY - lastPointerY;
+        if (Math.abs(dy) > 2 || Math.hypot(e.clientX - downX, e.clientY - downY) > 4) dragMoved = true;
+        lastPointerY = e.clientY;
+        lastOrbitAt = performance.now();
+        targetRotation -= dy * 0.0022;
+        setTooltip(null);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (target?.closest?.("[data-orbit-ui]")) {
         if (state.hoveredKey !== null) {
           state.hoveredKey = null;
           drawDialTexture();
         }
-        setTooltip(null);
-        return;
-      }
-      if (isDragging) {
-        const dy = e.clientY - lastPointerY;
-        if (Math.abs(dy) > 2 || Math.hypot(e.clientX - downX, e.clientY - downY) > 4) dragMoved = true;
-        lastPointerY = e.clientY;
-        targetRotation -= dy * 0.0022;
         setTooltip(null);
         return;
       }
@@ -755,15 +785,30 @@ export function YearOrbitView({
       if (isDragging && !dragMoved) {
         const hit = getDateFromPointer(e.clientX, e.clientY);
         if (hit) onSelectDateRef.current(hit.key);
+      } else if (isDragging && dragMoved) {
+        finalizeOrbit();
       }
       isDragging = false;
       try { renderer.domElement.releasePointerCapture?.(e.pointerId); } catch { /* noop */ }
     };
 
+    // Wheel orbits the dial ONLY while the pointer is over the canvas —
+    // page scroll everywhere else is untouched (non-passive, scoped).
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      settleAnim = false;
+      lastOrbitAt = performance.now();
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      targetRotation -= d * 0.0016;
+      // Debounced: when wheeling stops, rest the dial on the front day.
+      if (wheelIdleTimer) clearTimeout(wheelIdleTimer);
+      wheelIdleTimer = setTimeout(() => { if (!isDragging) finalizeOrbit(); }, 220);
+    };
+
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
-    // No wheel handler — page scroll must keep working over the canvas.
 
     const ro = new ResizeObserver(() => { if (!disposed) resize(); });
     ro.observe(mountEl);
@@ -796,6 +841,21 @@ export function YearOrbitView({
       if (state.optics.drift && !isDragging) targetRotation += dt * 0.015;
       currentRotation += (targetRotation - currentRotation) * 0.085;
       discGroup.rotation.z = currentRotation;
+      if (settleAnim && Math.abs(targetRotation - currentRotation) < 0.0015) {
+        settleAnim = false; // landed — front day == selectedKey again
+      }
+      // While the user orbits (drag/wheel), the day under the focal point
+      // becomes the selection — ONE source of truth: selectedKey. Ambient
+      // drift and programmatic animations are excluded on purpose.
+      const orbiting = isDragging || nowMs - lastOrbitAt < 300;
+      if (!settleAnim && orbiting) {
+        const frontKey = frontDayKey();
+        if (frontKey && frontKey !== state.selectedKey) {
+          state.selectedKey = frontKey;
+          drawDialTexture();
+          onSelectDateRef.current(frontKey);
+        }
+      }
       starMat.uniforms.uTime.value = elapsed;
       postMat.uniforms.uTime.value = elapsed;
       if (!lowQuality) {
@@ -811,9 +871,21 @@ export function YearOrbitView({
 
     engineRef.current = {
       setSelected(key, immediate = false) {
+        // Echo of the front-day sync: state already matches — don't redraw
+        // or retarget, the user's drag owns the rotation right now.
+        if (!immediate && key === state.selectedKey) return;
         state.selectedKey = key;
         drawDialTexture();
-        focusDateOnDial(key, immediate);
+        const idx = indexByKey.get(key);
+        if (idx === undefined) return;
+        const desired = orbitDayAngle(idx, days.length);
+        targetRotation = orbitTargetRotation(desired, currentRotation);
+        // Nearby targets (echo of the front-day sync, adjacent-day steps)
+        // don't need suppression — the front day already IS the target.
+        // Distant jumps (month strip, HOJE, year nav) suppress the sync so
+        // days sweeping past the front don't steal the selection mid-flight.
+        settleAnim = !immediate && orbitAngleDistance(currentRotation, desired) > daySpacing * 0.75;
+        if (immediate) currentRotation = targetRotation;
       },
       setTasks(map) {
         state.tasks = map;
@@ -829,11 +901,13 @@ export function YearOrbitView({
       dispose() {
         disposed = true;
         cancelAnimationFrame(rafId);
+        if (wheelIdleTimer) clearTimeout(wheelIdleTimer);
         ro.disconnect();
         document.removeEventListener("visibilitychange", onVis);
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
         renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+        renderer.domElement.removeEventListener("wheel", onWheel);
         discGeo.dispose();
         discMat.dispose();
         dialTexture.dispose();
@@ -885,12 +959,9 @@ export function YearOrbitView({
   );
 
   const goToday = useCallback(() => onSelectDate(todayIso()), [onSelectDate]);
+  // Month strip focuses the 1st of that month (spec), even the current one.
   const goMonth = useCallback(
-    (monthIndex: number) => {
-      const now = new Date();
-      const isCurrent = year === now.getFullYear() && monthIndex === now.getMonth();
-      onSelectDate(isCurrent ? todayIso() : isoKey(year, monthIndex + 1, 1));
-    },
+    (monthIndex: number) => onSelectDate(isoKey(year, monthIndex + 1, 1)),
     [onSelectDate, year],
   );
 
@@ -1035,8 +1106,33 @@ export function YearOrbitView({
           onEditPlan={onEditPlan}
           onDeletePlan={onDeletePlan}
           onQuickAdd={onQuickAdd}
-          reduced={Boolean(reduced)}
         />
+      ) : null}
+
+      {/* Edge arrows: previous/next day */}
+      {!zen ? (
+        <>
+          <button
+            type="button"
+            data-orbit-ui
+            className="orb-edge-arrow orb-edge-left"
+            onClick={() => onSelectDate(addDays(selectedDate, -1))}
+            aria-label="Dia anterior"
+            title="Dia anterior"
+          >
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            data-orbit-ui
+            className="orb-edge-arrow orb-edge-right"
+            onClick={() => onSelectDate(addDays(selectedDate, 1))}
+            aria-label="Próximo dia"
+            title="Próximo dia"
+          >
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </>
       ) : null}
 
       {/* Bottom hint */}

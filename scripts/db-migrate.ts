@@ -7,7 +7,7 @@
  * Usage: npx ts-node scripts/db-migrate.ts
  */
 
-import { Pool, PoolClient } from "pg";
+import { Pool } from "pg";
 import fs from "fs";
 import path from "path";
 
@@ -19,12 +19,18 @@ if (!DATABASE_URL) {
 
 const pool = new Pool({ connectionString: DATABASE_URL });
 
+interface SchemaMigration {
+  filename: string;
+}
+
+
+
 interface Migration {
   filename: string;
   content: string;
 }
 
-async function ensureMigrationsTable(client: PoolClient): Promise<void> {
+async function ensureMigrationsTable(client: any): Promise<void> {
   await client.query(`
     create table if not exists schema_migrations (
       id serial primary key,
@@ -34,11 +40,11 @@ async function ensureMigrationsTable(client: PoolClient): Promise<void> {
   `);
 }
 
-async function getAppliedMigrations(client: PoolClient): Promise<Set<string>> {
-  const result = await client.query<{ filename: string }>(
+async function getAppliedMigrations(client: any): Promise<Set<string>> {
+  const result = await client.query<SchemaMigration>(
     `select filename from schema_migrations order by applied_at`
   );
-  return new Set(result.rows.map((r) => r.filename));
+  return new Set(result.rows.map((r: SchemaMigration) => r.filename));
 }
 
 async function getMigrationFiles(): Promise<Migration[]> {
@@ -55,7 +61,7 @@ async function getMigrationFiles(): Promise<Migration[]> {
 }
 
 async function applyMigration(
-  client: PoolClient,
+  client: any,
   filename: string,
   content: string
 ): Promise<void> {

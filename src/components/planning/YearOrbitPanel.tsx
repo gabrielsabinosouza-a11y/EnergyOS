@@ -21,11 +21,9 @@ interface YearOrbitPanelProps {
   onEditPlan?: (plan: WeeklyPlanItem) => void;
   onDeletePlan?: (plan: WeeklyPlanItem) => void;
   onQuickAdd?: (input: { date: string; title: string; startTime?: string | null; chip: OrbitChip }) => Promise<void>;
-  reduced?: boolean;
 }
 
 const MONTHS_PT = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
-const WEEKDAYS_PT = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
 const WEEKDAYS_CAP = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 const CHIPS: { id: OrbitChip; label: string; color: string }[] = [
@@ -61,7 +59,6 @@ export function YearOrbitPanel({
   onEditPlan,
   onDeletePlan,
   onQuickAdd,
-  reduced,
 }: YearOrbitPanelProps) {
   const [filter, setFilter] = useState<FilterId>("all");
   const [title, setTitle] = useState("");
@@ -201,8 +198,8 @@ export function YearOrbitPanel({
           );
         })}
         {showMilestones
-          ? dayMilestones.map((m) => (
-              <div key={`milestone-${m.title}`} className="orb-task milestone">
+          ? dayMilestones.map((m, i) => (
+              <div key={`milestone-${m.title}-${i}`} className="orb-task milestone">
                 <span className="orb-check static" style={{ borderColor: "#fbbf24" }} aria-hidden="true">
                   <i className="orb-milestone-dot" />
                 </span>

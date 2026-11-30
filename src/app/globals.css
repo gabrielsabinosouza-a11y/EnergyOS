@@ -2749,6 +2749,7 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   max-width: calc(100vw - 24px);
   overflow-x: auto;
   scrollbar-width: none;
+  pointer-events: auto;
 }
 .orb-month-strip::-webkit-scrollbar { display: none; }
 
@@ -2788,6 +2789,7 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   letter-spacing: 0.1em;
   color: rgba(255, 255, 255, 0.75);
   cursor: pointer;
+  pointer-events: auto;
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 .orb-chip-btn:hover { border-color: rgba(255, 184, 107, 0.5); color: #ffb86b; }
@@ -3116,6 +3118,33 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
 .orb-add-btn:disabled { opacity: 0.45; cursor: default; }
 .orb-form-error { font-size: 11px; color: #fb7185; margin: 0; }
 
+/* Edge day arrows */
+.orb-edge-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 12;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 12, 16, 0.5);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: rgba(255, 255, 255, 0.6);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.orb-edge-arrow:hover { border-color: rgba(255, 184, 107, 0.5); color: #ffb86b; }
+.orb-edge-left { left: 10px; }
+.orb-edge-right { right: 10px; }
+@media (min-width: 768px) {
+  .orb-edge-left { left: 16px; }
+  .orb-edge-right { right: 16px; }
+}
+
 /* Bottom hint */
 .orb-hint {
   font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), 'IBM Plex Mono', monospace;
@@ -3143,6 +3172,7 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
     width: auto;
     max-height: 46vh;
     overflow-y: auto;
+    z-index: 25;
   }
   .orb-todo {
     left: 8px;

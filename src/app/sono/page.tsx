@@ -147,7 +147,6 @@ function SonoContent({
         title="Sono × Foco"
         subtitle="Quanto você foca, em média, depois de cada tipo de noite"
         icon={CARD2_ICON}
-        iconNode={<Moon size={18} className="text-[var(--purple)]" />}
         right={<MonoLabel>30 DIAS</MonoLabel>}
       >
         <SonoFocusByBucket data={data.sleepFocus} showLowDataMessage={showLowData} />

@@ -1112,30 +1112,34 @@ export async function listWeeklyPlanOccurrencesRange(
             c.created_at as override_category_created_at, o.reminder_offset_min
      from weekly_plan_occurrences o
      left join categories c on c.id = o.override_category_id
-     where o.series_id = any($1)
+     where o.series_id = any($1::int[])
        and o.occurrence_date >= $2::date and o.occurrence_date <= $3::date`,
     [seriesResult.rows.map((row) => Number(row.id)), rangeStart, rangeEnd],
   );
 
   const occBySeriesDate = new Map<string, RangeOccurrenceRow>();
+  // Completed-history dates grouped by series (dates no longer matching the
+  // active rule must still show, like the weekly path does).
+  const completedDatesBySeries = new Map<number, Set<string>>();
   for (const occ of occResult.rows) {
-    occBySeriesDate.set(`${Number(occ.series_id)}|${occ.occurrence_date}`, occ);
+    const seriesId = Number(occ.series_id);
+    occBySeriesDate.set(`${seriesId}|${occ.occurrence_date}`, occ);
+    if (occ.completed_at && !occ.skipped) {
+      const set = completedDatesBySeries.get(seriesId) ?? new Set<string>();
+      set.add(occ.occurrence_date);
+      completedDatesBySeries.set(seriesId, set);
+    }
   }
 
   // 4. Expand each series across the range week by week (pure JS) and merge
   //    generated dates with completed-history dates, exactly like the weekly path.
   for (const row of seriesResult.rows) {
     const series = mapSeries(row);
-    const dates = new Set<string>();
+    const dates = new Set<string>(completedDatesBySeries.get(series.id) ?? []);
     for (let ws = weekStart(rangeStart); ws <= rangeEnd; ws = addDays(ws, 7)) {
       for (const date of expandWeeklyPlanSeries(series, ws)) {
         if (date >= rangeStart && date <= rangeEnd) dates.add(date);
       }
-    }
-    // Completed history whose dates no longer match the active rule must still show.
-    for (const occ of occResult.rows) {
-      if (Number(occ.series_id) !== series.id) continue;
-      if (occ.completed_at && !occ.skipped) dates.add(occ.occurrence_date);
     }
 
     for (const date of [...dates].sort()) {

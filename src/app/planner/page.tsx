@@ -46,6 +46,13 @@ const YearOrbitView = dynamic(
 );
 
 type View = "month" | "week" | "day" | "year";
+
+// Quick-add chips (Ano view) → plan category name heuristics.
+const CHIP_CATEGORY_PATTERNS: Record<OrbitChip, RegExp> = {
+  marco: /marco|meta|goal|marco/i,
+  evento: /evento|reuni|meeting|compromisso|encontro/i,
+  tarefa: /tarefa|task|outros|geral|pessoal/i,
+};
 type PlanFormValues = {
   planDate?: string | null;
   title: string;
@@ -173,7 +180,7 @@ export default function PlanningPage() {
 
   useEffect(() => {
     if (!user || !dateReady) return;
-    const cacheKey = `${user.id}|${dataRange.start}|${dataRange.end}`;
+    const cacheKey = `${user.uid}|${dataRange.start}|${dataRange.end}`;
     if (plansCache.current.get(cacheKey) === mutationVersion.current) return;
     let current = true;
     const requestVersion = mutationVersion.current;
@@ -566,11 +573,6 @@ export default function PlanningPage() {
 
   // Quick-add from the "Ano" orbit panel: same savePlan/createWeeklyPlan path
   // as the PlanDialog — one-time plan on the selected date, optional time.
-  const CHIP_CATEGORY_PATTERNS: Record<OrbitChip, RegExp> = {
-    marco: /marco|meta|goal|marco/i,
-    evento: /evento|reuni|meeting|compromisso|encontro/i,
-    tarefa: /tarefa|task|outros|geral|pessoal/i,
-  };
   const quickAddPlan = useCallback(async (input: {
     date: string;
     title: string;

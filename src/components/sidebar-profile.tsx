@@ -7,10 +7,9 @@ import { AvatarWithFrame } from "@/components/avatar";
 import { api } from "@/lib/api-client";
 import { auth } from "@/lib/firebase";
 import { levelFromXP } from "@/lib/xp-levels";
-import { getRank, rankByTier } from "@/lib/ranks";
+import { rankByTier, rankForLevel } from "@/lib/ranks";
 import { phraseForDate, msUntilLocalMidnight } from "@/lib/sidebar-phrases";
 import type { User } from "@/types";
-import type { AchievementProgress } from "@/types";
 
 const PROFILE_ROUTE = "/perfil";
 
@@ -30,7 +29,6 @@ export function SidebarProfile() {
     photo: auth?.currentUser?.photoURL ?? null,
   }));
   const [totalXP, setTotalXP] = useState<number | null>(null);
-  const [achievements, setAchievements] = useState<AchievementProgress[]>([]);
   const [phrase, setPhrase] = useState<string>(() => phraseForDate(new Date()));
 
   /* dados existentes: perfil + XP + conquistas (reuso da camada api) */
@@ -40,12 +38,10 @@ export function SidebarProfile() {
     Promise.all([
       api.getProfile().catch(() => null),
       api.getFocusData().catch(() => null),
-      api.getAchievements().catch(() => null),
-    ]).then(([profileRes, focusRes, achRes]) => {
+    ]).then(([profileRes, focusRes]) => {
       if (!active) return;
       if (profileRes?.user) setProfile(profileRes.user);
       if (focusRes?.xp && typeof focusRes.xp.totalXP === "number") setTotalXP(focusRes.xp.totalXP);
-      if (achRes?.achievements) setAchievements(achRes.achievements);
     });
 
     return () => { active = false; };
@@ -73,11 +69,8 @@ export function SidebarProfile() {
 
   const xp = totalXP ?? 0;
   const levelInfo = levelFromXP(xp);
-  const unlockedCount = achievements.filter((a) => a.unlockedTier > 0).length;
-  const totalCount = achievements.length;
-  const rankResult = getRank({ level: levelInfo.level, unlockedAchievements: unlockedCount, totalAchievements: totalCount });
-  const displayTier = profile?.maxRankTier ? Math.max(rankResult.tier, profile.maxRankTier) : rankResult.tier;
-  const title = rankByTier(displayTier).name;
+  // título por faixa de nível, reutilizando os ranks existentes (@/lib/ranks)
+  const title = rankByTier(rankForLevel(levelInfo.level)).name;
   const progress =
     levelInfo.nextThreshold === null
       ? 100

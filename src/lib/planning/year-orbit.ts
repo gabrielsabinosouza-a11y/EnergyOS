@@ -51,6 +51,14 @@ export function orbitPickIndex(dayCount: number, worldAngle: number, rotation: n
   return ((idx % dayCount) + dayCount) % dayCount;
 }
 
+/**
+ * Smallest absolute angular distance between two dial rotations (radians).
+ */
+export function orbitAngleDistance(a: number, b: number): number {
+  const d = Math.abs(a - b) % ORBIT_TAU;
+  return Math.min(d, ORBIT_TAU - d);
+}
+
 /** ISO-8601 week number (Monday-start), matching the dial's SEM## labels. */
 export function isoWeekNumber(year: number, month: number, day: number): number {
   const d = new Date(Date.UTC(year, month - 1, day));
