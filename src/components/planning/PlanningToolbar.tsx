@@ -4,7 +4,7 @@ import type { ElementType } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 
-export type PlanningView = "month" | "week" | "day";
+export type PlanningView = "month" | "week" | "day" | "year";
 
 interface PlanningToolbarProps {
   view: PlanningView;
@@ -20,12 +20,14 @@ const VIEWS: { id: PlanningView; label: string; icon: ElementType }[] = [
   { id: "month", label: "Mês", icon: CalendarDays },
   { id: "week", label: "Semana", icon: CalendarDays },
   { id: "day", label: "Dia", icon: CalendarDays },
+  { id: "year", label: "Ano", icon: CalendarDays },
 ];
 
 const PERIOD_NAMES: Record<PlanningView, string> = {
   month: "mês",
   week: "semana",
   day: "dia",
+  year: "ano",
 };
 
 export function PlanningToolbar({ view, label, title, onPrev, onNext, onToday, onViewChange }: PlanningToolbarProps) {

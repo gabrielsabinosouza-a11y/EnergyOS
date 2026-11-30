@@ -1,16 +1,20 @@
 "use client";
 import { MonthlyWeeksOverview } from "@/components/planning/MonthlyWeeksOverview";
+import dynamic from "next/dynamic";
+import { SelectedDayPanel } from "@/components/planning/MonthView";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WeeklyPlan, WeeklyPlanItem, Category, PlanRepeatType } from "@/types";
 import { api } from "@/lib/api-client";
 import {
   addDays,
   addMonths,
+  addYears,
   formatLocalDate,
   monthRange,
   todayIso,
   viewLabel,
   weekRange,
+  yearRange,
 } from "@/lib/planning/dates";
 import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
@@ -28,7 +32,20 @@ import { PLANNER_TASK_REWARD } from "@/lib/daily-limits";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { scheduleReminder, createPermissionPromptHandler } from "@/lib/notifications";
 
-type View = "month" | "week" | "day";
+// Three.js is heavy — only downloaded when the user opens the "Ano" view.
+const YearOrbitView = dynamic(
+  () => import("@/components/planning/YearOrbitView").then((m) => m.YearOrbitView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid h-full min-h-[300px] place-items-center rounded-2xl border border-[var(--border-subtle)] bg-[#050608]">
+        <p className="font-mono text-[11px] tracking-[0.18em] text-white/40">CARREGANDO ANO…</p>
+      </div>
+    ),
+  },
+);
+
+type View = "month" | "week" | "day" | "year";
 type PlanFormValues = {
   planDate?: string | null;
   title: string;
@@ -142,7 +159,8 @@ export default function PlanningPage() {
   const month = useMemo(() => monthRange(planningDate), [planningDate]);
   const week = useMemo(() => weekRange(planningDate), [planningDate]);
   const monthRangeVisible = useMemo(() => monthGridRange(month), [month]);
-  const dataRange = view === "day" ? week : monthRangeVisible;
+  const year = useMemo(() => yearRange(planningDate), [planningDate]);
+  const dataRange = view === "day" ? week : view === "year" ? year : monthRangeVisible;
   const weekStarts = useMemo(() => {
     const starts: string[] = [];
     for (let date = dataRange.start; date <= dataRange.end; date = addDays(date, 7)) starts.push(date);
@@ -209,7 +227,7 @@ export default function PlanningPage() {
   }, [announce, user]);
 
   useEffect(() => {
-    if (!user || view !== "month") return;
+    if (!user || (view !== "month" && view !== "year")) return;
     let current = true;
     api.getGoals()
       .then((goals) => {
@@ -344,6 +362,10 @@ export default function PlanningPage() {
     () => tasks.filter(inRange(monthRangeVisible.start, monthRangeVisible.end)),
     [monthRangeVisible.end, monthRangeVisible.start, tasks],
   );
+  const yearTasks = useMemo(
+    () => tasks.filter(inRange(year.start, year.end)),
+    [tasks, year.end, year.start],
+  );
   const dayTasks = useMemo(() => tasks.filter((plan) => plan.planDate === planningDate), [planningDate, tasks]);
 
   // Unscheduled tasks (tasks without a date)
@@ -361,12 +383,14 @@ export default function PlanningPage() {
   const handlePrev = useCallback(() => {
     setNavDirection("prev");
     if (view === "month") setSelectedDate(addMonths(month.start, -1));
+    else if (view === "year") setSelectedDate(addYears(planningDate, -1));
     else if (view === "week") setSelectedDate(addDays(planningDate, -7));
     else setSelectedDate(addDays(planningDate, -1));
   }, [month.start, planningDate, view]);
   const handleNext = useCallback(() => {
     setNavDirection("next");
     if (view === "month") setSelectedDate(addMonths(month.start, 1));
+    else if (view === "year") setSelectedDate(addYears(planningDate, 1));
     else if (view === "week") setSelectedDate(addDays(planningDate, 7));
     else setSelectedDate(addDays(planningDate, 1));
   }, [month.start, planningDate, view]);
@@ -760,6 +784,40 @@ export default function PlanningPage() {
                   onDeletePlan={requestDelete}
                   onPlanCreate={openCreate}
                 />
+              </motion.div>
+            )}
+            {view === "year" && (
+              <motion.div
+                key="year"
+                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                exit={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }}
+                className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row"
+              >
+                <div className="min-h-[300px] flex-1 md:min-h-0">
+                  <YearOrbitView
+                    year={Number(year.start.slice(0, 4))}
+                    plans={yearTasks}
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                    onFallback={() => setView("month")}
+                  />
+                </div>
+                <div className="max-h-[38vh] w-full shrink-0 overflow-y-auto md:max-h-none md:w-80">
+                  <SelectedDayPanel
+                    date={selectedDate}
+                    plans={dayTasks}
+                    importantReasons={importantDays.get(selectedDate) ?? []}
+                    importantDaysError={goalDeadlinesError}
+                    plansError={plansError}
+                    onPlanCreate={openCreate}
+                    onToggleCompleted={handleToggleCompleted}
+                    onEditPlan={openEdit}
+                    onDeletePlan={requestDelete}
+                    reduced={Boolean(reduced)}
+                  />
+                </div>
               </motion.div>
             )}
           </AnimatePresence>

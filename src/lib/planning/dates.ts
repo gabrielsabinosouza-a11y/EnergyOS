@@ -141,6 +141,20 @@ export function addMonths(iso: string, n: number): string {
   return isoKey(targetYear, targetMonthNumber, Math.min(day, lastDay));
 }
 
+/** Adiciona N anos (calendário local) a uma chave YYYY-MM-DD. 29/fev → 28/fev. */
+export function addYears(iso: string, n: number): string {
+  const { year, month, day } = parseIsoKey(iso);
+  const targetYear = year + n;
+  const lastDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
+  return isoKey(targetYear, month, Math.min(day, lastDay));
+}
+
+/** Primeiro e último dia do ano que contém a data. */
+export function yearRange(iso: string): { start: string; end: string } {
+  const { year } = parseIsoKey(iso);
+  return { start: isoKey(year, 1, 1), end: isoKey(year, 12, 31) };
+}
+
 /** Nome curto do dia da semana em pt-BR (segunda = índice 0). */
 export const SHORT_WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
@@ -151,7 +165,10 @@ export function formatLocalDate(iso: string, options: Intl.DateTimeFormatOptions
 }
 
 /** Formata um rótulo de cabeçalho pt-BR de acordo com a vista. */
-export function viewLabel(iso: string, view: "month" | "week" | "day"): string {
+export function viewLabel(iso: string, view: "month" | "week" | "day" | "year"): string {
+  if (view === "year") {
+    return String(parseIsoKey(iso).year);
+  }
   if (view === "month") {
     return formatLocalDate(iso, { month: "long", year: "numeric" });
   }

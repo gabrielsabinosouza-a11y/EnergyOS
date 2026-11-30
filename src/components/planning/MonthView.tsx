@@ -539,7 +539,7 @@ const MonthCell = memo(function MonthCell({
   );
 });
 
-interface SelectedDayPanelProps {
+export interface SelectedDayPanelProps {
   date: string;
   plans: WeeklyPlanItem[];
   importantReasons: readonly string[];
@@ -549,11 +549,12 @@ interface SelectedDayPanelProps {
   onToggleCompleted?: (plan: WeeklyPlanItem, completed: boolean) => Promise<void>;
   onEditPlan?: (plan: WeeklyPlanItem) => void;
   onDeletePlan?: (plan: WeeklyPlanItem) => void;
-  onClose: () => void;
+  /** When omitted the close button is hidden (pinned panels, e.g. year view). */
+  onClose?: () => void;
   reduced: boolean;
 }
 
-function SelectedDayPanel({
+export function SelectedDayPanel({
   date,
   plans,
   importantReasons,
@@ -589,9 +590,11 @@ function SelectedDayPanel({
     <aside className="mv-day-panel">
       <div className="mv-panel-topline">
         <span className="mv-panel-eyebrow">Dia selecionado</span>
-        <button type="button" className="mv-panel-close" onClick={onClose} aria-label="Fechar agenda do dia">
-          <X size={16} />
-        </button>
+        {onClose ? (
+          <button type="button" className="mv-panel-close" onClick={onClose} aria-label="Fechar agenda do dia">
+            <X size={16} />
+          </button>
+        ) : null}
       </div>
 
       <AnimatePresence mode="wait" initial={false}>
