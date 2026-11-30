@@ -5,6 +5,7 @@ import type { HabitFrequency, HabitWithCompletion } from "@/lib/db/habits";
 import type { GoalWithProgress } from "@/lib/db/goals";
 import type { GroupAchievementUnlock } from "@/lib/db/group-achievement-config";
 import type { StreakInfo, TaskProgress } from "@/lib/db/tasks";
+import type { SonoData } from "@/lib/db/sono";
 
 export interface DashboardSnapshot {
   user: User;
@@ -230,6 +231,8 @@ export const api = {
     request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ photoUrl }) }),
   updateFeaturedAchievements: (achievementIds: string[]) =>
     request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ featuredAchievements: achievementIds }) }),
+  updateSeenRankTier: (seenRankTier: number) =>
+    request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ seenRankTier }) }),
 
   // Check-ins
   getCheckins: (from?: string, to?: string) => {
@@ -240,6 +243,7 @@ export const api = {
     return request<{ checkins: DailyCheckin[] }>(`/api/checkins${query ? `?${query}` : ""}`);
   },
   saveCheckin: (input: CheckinInput) => request<{ checkin: DailyCheckin; xpAwarded: number; coinsAwarded: number }>("/api/checkins", { method: "POST", body: JSON.stringify(input) }),
+  getSono: () => request<SonoData>("/api/sono"),
 
   // Tarefas
   getTasks: (date?: string) => request<TaskBundle>(`/api/tasks${date ? `?date=${date}` : ""}`),
@@ -342,6 +346,9 @@ export const api = {
   },
   /** Tarefas sem data (não agendadas) — ficam fora do calendário. */
   getUnscheduledWeeklyPlans: () => request<WeeklyPlanItem[]>("/api/weekly-plans?unscheduled=1"),
+  /** Todos os planos com data dentro de [from, to] (ISO YYYY-MM-DD, inclusivo). */
+  getWeeklyPlansRange: (from: string, to: string) =>
+    request<WeeklyPlanItem[]>(`/api/weekly-plans?from=${from}&to=${to}`),
   createWeeklyPlan: (input: { planDate?: string | null; title: string; categoryId?: number; taskId?: number; startTime?: string | null; endTime?: string | null; allDay?: boolean; reminderOffsetMin?: number | null }) =>
     request<{ plan: WeeklyPlan }>("/api/weekly-plans", { method: "POST", body: JSON.stringify(input) }),
   completeWeeklyPlan: (id: number) =>

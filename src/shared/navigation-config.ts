@@ -1,6 +1,7 @@
 export type NavigationItem = {
   id:
     | "overview"
+    | "sleep"
     | "planner"
     | "consistency"
     | "focusRooms"
@@ -17,6 +18,7 @@ export type NavigationItem = {
   mobileRoute: string;
   icon:
     | "dashboard"
+    | "sono"
     | "planner"
     | "consistency"
     | "rooms"
@@ -42,13 +44,22 @@ export const navigationItems: readonly NavigationItem[] = [
     order: 1,
   },
   {
+    id: "sleep",
+    label: "Sono",
+    shortLabel: "Sono",
+    route: "/sono",
+    mobileRoute: "/sono",
+    icon: "sono",
+    order: 2,
+  },
+  {
     id: "planner",
     label: "Planejamento",
     shortLabel: "Planejar",
     route: "/planner",
     mobileRoute: "/planner",
     icon: "planner",
-    order: 2,
+    order: 3,
   },
   {
     id: "consistency",
@@ -57,7 +68,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/dashboard/consistencia",
     mobileRoute: "/more/reports",
     icon: "consistency",
-    order: 3,
+    order: 4,
   },
   {
     id: "focusRooms",
@@ -66,7 +77,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/salas-de-foco",
     mobileRoute: "/focus",
     icon: "rooms",
-    order: 4,
+    order: 5,
   },
   {
     id: "friends",
@@ -75,7 +86,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/amigos",
     mobileRoute: "/social",
     icon: "friends",
-    order: 5,
+    order: 6,
     badge: "dm",
   },
   {
@@ -85,7 +96,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/liga",
     mobileRoute: "/more/league",
     icon: "league",
-    order: 6,
+    order: 7,
   },
   {
     id: "groups",
@@ -94,7 +105,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/grupos",
     mobileRoute: "/social",
     icon: "groups",
-    order: 7,
+    order: 8,
     badge: "group",
   },
   {
@@ -104,7 +115,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/loja",
     mobileRoute: "/more/store",
     icon: "store",
-    order: 8,
+    order: 9,
     badge: "season",
   },
   {
@@ -114,7 +125,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/jardim",
     mobileRoute: "/more/garden",
     icon: "garden",
-    order: 9,
+    order: 10,
   },
   {
     id: "profile",
@@ -123,7 +134,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/perfil",
     mobileRoute: "/profile",
     icon: "profile",
-    order: 10,
+    order: 11,
   },
   {
     id: "settings",
@@ -132,7 +143,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/configuracoes",
     mobileRoute: "/more/settings",
     icon: "settings",
-    order: 11,
+    order: 12,
   },
 ] as const;
 

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
-import { getProfile, upsertAndGetProfile, updateDisplayName, updatePhotoUrl, updateFeaturedAchievements } from "@/lib/db/profiles";
+import { getProfile, upsertAndGetProfile, updateDisplayName, updatePhotoUrl, updateFeaturedAchievements, updateSeenRankTier } from "@/lib/db/profiles";
 import { assertObject, parseTitle, ValidationError } from "@/lib/db/validation";
 
 export async function GET(request: NextRequest) {
@@ -29,6 +29,9 @@ export async function PATCH(request: NextRequest) {
         throw new ValidationError("Destaques inválidos.");
       }
       return jsonOk({ user: await updateFeaturedAchievements(profileId, body.featuredAchievements) });
+    }
+    if (typeof body.seenRankTier === "number") {
+      return jsonOk({ user: await updateSeenRankTier(profileId, body.seenRankTier) });
     }
     return jsonOk({ user: await getProfile(profileId) });
   });

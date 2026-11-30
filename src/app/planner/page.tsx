@@ -1,7 +1,6 @@
 "use client";
 import { MonthlyWeeksOverview } from "@/components/planning/MonthlyWeeksOverview";
 import dynamic from "next/dynamic";
-import { SelectedDayPanel } from "@/components/planning/MonthView";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WeeklyPlan, WeeklyPlanItem, Category, PlanRepeatType } from "@/types";
 import { api } from "@/lib/api-client";
@@ -16,6 +15,7 @@ import {
   weekRange,
   yearRange,
 } from "@/lib/planning/dates";
+import type { OrbitChip } from "@/lib/planning/year-orbit";
 import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { PlanningToolbar } from "@/components/planning/PlanningToolbar";
@@ -161,11 +161,9 @@ export default function PlanningPage() {
   const monthRangeVisible = useMemo(() => monthGridRange(month), [month]);
   const year = useMemo(() => yearRange(planningDate), [planningDate]);
   const dataRange = view === "day" ? week : view === "year" ? year : monthRangeVisible;
-  const weekStarts = useMemo(() => {
-    const starts: string[] = [];
-    for (let date = dataRange.start; date <= dataRange.end; date = addDays(date, 7)) starts.push(date);
-    return starts;
-  }, [dataRange.end, dataRange.start]);
+  // Cache of already-fetched ranges → mutationVersion at fetch time. Switching
+  // Ano → Mês → Ano reuses the merged `tasks` state instead of refetching.
+  const plansCache = useRef(new Map<string, number>());
 
   useEffect(() => {
     if (!feedback) return;
@@ -175,20 +173,24 @@ export default function PlanningPage() {
 
   useEffect(() => {
     if (!user || !dateReady) return;
+    const cacheKey = `${user.id}|${dataRange.start}|${dataRange.end}`;
+    if (plansCache.current.get(cacheKey) === mutationVersion.current) return;
     let current = true;
     const requestVersion = mutationVersion.current;
     Promise.all([
-      Promise.all(weekStarts.map((weekStart) => api.getWeeklyPlans(weekStart))),
+      // Uma única chamada por período — a visão "Ano" cobre ~53 semanas.
+      api.getWeeklyPlansRange(dataRange.start, dataRange.end),
       // Tarefas sem data não pertencem a nenhuma semana: vêm em uma lista própria.
       api.getUnscheduledWeeklyPlans(),
     ])
-      .then(([weeks, unscheduled]) => {
+      .then(([scheduled, unscheduled]) => {
         if (!current) return;
         if (requestVersion !== mutationVersion.current) return;
         setPlansError(null);
+        plansCache.current.set(cacheKey, mutationVersion.current);
         // Planos agendados do período + tarefas sem data (que não têm semana).
         const incoming = [
-          ...weeks.flat().filter((plan) =>
+          ...scheduled.filter((plan) =>
             !plan.planDate || (plan.planDate >= dataRange.start && plan.planDate <= dataRange.end)
           ),
           ...unscheduled,
@@ -205,7 +207,7 @@ export default function PlanningPage() {
         }
       });
     return () => { current = false; };
-  }, [dataRange.end, dataRange.start, dateReady, updateTasks, user, weekStarts]);
+  }, [dataRange.end, dataRange.start, dateReady, updateTasks, user]);
 
   useEffect(() => {
     if (selectedDate !== null) return;
@@ -438,8 +440,8 @@ export default function PlanningPage() {
       }
       mutationVersion.current += 1;
       if (scope === "series") {
-        const weeks = await Promise.all(weekStarts.map((weekStart) => api.getWeeklyPlans(weekStart)));
-        const incoming = weeks.flat().filter((item) =>
+        const scheduled = await api.getWeeklyPlansRange(dataRange.start, dataRange.end);
+        const incoming = scheduled.filter((item) =>
           !item.planDate || (item.planDate >= dataRange.start && item.planDate <= dataRange.end)
         );
         updateTasks((current) => mergePlans(
@@ -486,8 +488,8 @@ export default function PlanningPage() {
           reminderOffsetMin: values.reminderOffsetMin,
         });
         mutationVersion.current += 1;
-        const weeks = await Promise.all(weekStarts.map((weekStart) => api.getWeeklyPlans(weekStart)));
-        const incoming = weeks.flat().filter((item) =>
+        const scheduled = await api.getWeeklyPlansRange(dataRange.start, dataRange.end);
+        const incoming = scheduled.filter((item) =>
           !item.planDate || (item.planDate >= dataRange.start && item.planDate <= dataRange.end)
         );
         updateTasks((current) => mergePlans(
@@ -536,8 +538,8 @@ export default function PlanningPage() {
         reminderOffsetMin: values.reminderOffsetMin,
       });
       mutationVersion.current += 1;
-      const weeks = await Promise.all(weekStarts.map((weekStart) => api.getWeeklyPlans(weekStart)));
-      const incoming = weeks.flat().filter((item) =>
+      const scheduled = await api.getWeeklyPlansRange(dataRange.start, dataRange.end);
+      const incoming = scheduled.filter((item) =>
         !item.planDate || (item.planDate >= dataRange.start && item.planDate <= dataRange.end)
       );
       updateTasks((current) => mergePlans(
@@ -560,7 +562,38 @@ export default function PlanningPage() {
     mutationVersion.current += 1;
     updateTasks((current) => mergePlans(current, [fromWeeklyPlan(created)]));
     announce("Plano criado.");
-  }, [announce, categories, dataRange.end, dataRange.start, updateTasks, weekStarts]);
+  }, [announce, categories, dataRange.end, dataRange.start, updateTasks]);
+
+  // Quick-add from the "Ano" orbit panel: same savePlan/createWeeklyPlan path
+  // as the PlanDialog — one-time plan on the selected date, optional time.
+  const CHIP_CATEGORY_PATTERNS: Record<OrbitChip, RegExp> = {
+    marco: /marco|meta|goal|marco/i,
+    evento: /evento|reuni|meeting|compromisso|encontro/i,
+    tarefa: /tarefa|task|outros|geral|pessoal/i,
+  };
+  const quickAddPlan = useCallback(async (input: {
+    date: string;
+    title: string;
+    startTime?: string | null;
+    chip: OrbitChip;
+  }) => {
+    const match = categories.find((c) => CHIP_CATEGORY_PATTERNS[input.chip].test(c.name));
+    const fallback = categories.find((c) => c.name.toLowerCase() === "outros") ?? categories[0];
+    const categoryId = (match ?? fallback)?.id;
+    await savePlan(null, {
+      planDate: input.date,
+      title: input.title,
+      categoryId,
+      startTime: input.startTime ?? null,
+      endTime: null,
+      repeatType: "once",
+      repeatDays: [],
+      repeatEndType: "never",
+      repeatEndCount: null,
+      repeatUntil: null,
+      reminderOffsetMin: null,
+    });
+  }, [categories, savePlan]);
 
   const completionRequests = useRef(new Map<string, Promise<{ xpAwarded: number; coinsAwarded: number; balance?: number }>>());
   const completionSequence = useRef(new Map<string, number>());
@@ -793,37 +826,27 @@ export default function PlanningPage() {
                 animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
                 transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }}
-                className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row"
+                className="-mx-4 -mt-3 flex min-h-0 flex-1 flex-col sm:-mx-6"
               >
-                <div className="min-h-[300px] flex-1 md:min-h-0">
-                  <YearOrbitView
-                    year={Number(year.start.slice(0, 4))}
-                    plans={yearTasks}
-                    selectedDate={selectedDate}
-                    onSelectDate={setSelectedDate}
-                    onFallback={() => setView("month")}
-                  />
-                </div>
-                <div className="max-h-[38vh] w-full shrink-0 overflow-y-auto md:max-h-none md:w-80">
-                  <SelectedDayPanel
-                    date={selectedDate}
-                    plans={dayTasks}
-                    importantReasons={importantDays.get(selectedDate) ?? []}
-                    importantDaysError={goalDeadlinesError}
-                    plansError={plansError}
-                    onPlanCreate={openCreate}
-                    onToggleCompleted={handleToggleCompleted}
-                    onEditPlan={openEdit}
-                    onDeletePlan={requestDelete}
-                    reduced={Boolean(reduced)}
-                  />
-                </div>
+                <YearOrbitView
+                  year={Number(year.start.slice(0, 4))}
+                  plans={yearTasks}
+                  milestones={goalDeadlines}
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  onToggleCompleted={handleToggleCompleted}
+                  onEditPlan={openEdit}
+                  onDeletePlan={requestDelete}
+                  onQuickAdd={quickAddPlan}
+                  onFallback={() => setView("month")}
+                />
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* Tarefas sem data — ficam fora do calendário, mas continuam acessíveis. */}
-          {unscheduledTasks.length > 0 ? (
+          {/* Tarefas sem data — ficam fora do calendário, mas continuam acessíveis.
+              Na visão "Ano" o canvas é full-bleed, então a seção fica oculta. */}
+          {view !== "year" && unscheduledTasks.length > 0 ? (
             <section
               aria-label="Tarefas sem data"
               className="shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 px-3 py-2.5"

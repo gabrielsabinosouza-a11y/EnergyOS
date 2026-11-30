@@ -3,7 +3,7 @@ import { requireAuth } from "@/lib/server-auth";
 import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { listWeeklyPlans, createWeeklyPlan } from "@/lib/db/weekly-plans";
-import { ensureWeeklyPlanSeriesSchema, listWeeklyPlanOccurrences, listUnscheduledPlanItems } from "@/lib/db/weekly-plans-series";
+import { ensureWeeklyPlanSeriesSchema, listWeeklyPlanOccurrences, listWeeklyPlanOccurrencesRange, listUnscheduledPlanItems } from "@/lib/db/weekly-plans-series";
 
 export async function GET(request: NextRequest) {
   return handleRoute(async () => {
@@ -12,11 +12,19 @@ export async function GET(request: NextRequest) {
     await ensureWeeklyPlanSeriesSchema();
     const url = new URL(request.url);
     const weekStart = url.searchParams.get("weekStart") ?? undefined;
+    const rangeFrom = url.searchParams.get("from") ?? undefined;
+    const rangeTo = url.searchParams.get("to") ?? undefined;
     const unscheduled = url.searchParams.get("unscheduled");
 
     // Tarefas sem data: não pertencem a nenhuma semana do calendário.
     if (unscheduled) {
       return jsonOk(await listUnscheduledPlanItems(profileId));
+    }
+
+    // Período arbitrário (ex.: ano inteiro da visão "Ano") — uma query agrupada
+    // em vez de ~53 chamadas semanais.
+    if (rangeFrom && rangeTo) {
+      return jsonOk(await listWeeklyPlanOccurrencesRange(profileId, rangeFrom, rangeTo));
     }
 
     if (weekStart) {

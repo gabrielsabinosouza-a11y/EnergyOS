@@ -8,6 +8,7 @@ import { navigationItems } from "@/shared/navigation-config";
 import type { NavigationItem } from "@/shared/navigation-config";
 import { SeasonalLogoAccessory } from "@/components/seasonal/seasonal-decorations";
 import { useStoreSeen } from "@/lib/store-seen";
+import { SidebarProfile } from "@/components/sidebar-profile";
 
 function iconPath(icon: NavigationItem["icon"]) {
   return `/sidebar_menu/${icon === "league" ? "leaderboard" : icon}.png`;
@@ -73,7 +74,7 @@ export function Sidebar({ pathname }: { pathname: string }) {
   const storeSeen = useStoreSeen();
 
   return (
-    <aside className="hidden w-[252px] shrink-0 flex-col border-r border-[var(--border-subtle)] px-6 py-8 lg:fixed lg:inset-y-0 lg:flex">
+    <aside className="hidden w-[252px] shrink-0 flex-col border-r border-[var(--border-subtle)] px-6 py-8 lg:fixed lg:inset-y-0 lg:flex lg:h-full">
       <Link href="/" className="mb-16 flex items-center gap-3 px-2">
         <span className="relative inline-flex">
           <Image src="/icons_8bits/logo.png" alt="energyOS" width={28} height={28} className="pixelated" />
@@ -84,7 +85,7 @@ export function Sidebar({ pathname }: { pathname: string }) {
         </span>
       </Link>
 
-      <nav className="space-y-1">
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto">
         {navigationItems.map(({ route, label, icon, badge }) => {
           const isActive = pathname === route;
           const unreadCount = badgeCountFor(badge, unreadCounts);
@@ -136,6 +137,9 @@ export function Sidebar({ pathname }: { pathname: string }) {
           );
         })}
       </nav>
+
+      {/* Part 2 — perfil no rodapé da sidebar */}
+      <SidebarProfile />
     </aside>
   );
 }

@@ -68,6 +68,9 @@ export function CoinBalanceChip() {
 
   // Don't navigate if already on the store page
   const isOnStorePage = pathname === STORE_ROUTE;
+  // The planner toolbar owns the top-right corner (view switcher) — the chip
+  // would overlap the "Ano" tab, so it stays hidden there.
+  const isPlannerPage = pathname === "/planner";
 
   function handleClick() {
     if (!isOnStorePage) {
@@ -77,7 +80,7 @@ export function CoinBalanceChip() {
 
   return (
     <AnimatePresence>
-      {balance !== null && (
+      {balance !== null && !isPlannerPage && (
         <motion.button
           id="energyos-coin-chip"
           initial={{ opacity: 0, y: -8, scale: 0.9 }}

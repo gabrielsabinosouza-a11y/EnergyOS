@@ -994,3 +994,167 @@ export async function listWeeklyPlanOccurrences(profileId: string, weekStart: st
 
   return items;
 }
+
+// ── Ranged listing (year view) ─────────────────────────────────────────────────
+
+interface RangeOccurrenceRow {
+  id: string | number;
+  series_id: string | number;
+  occurrence_date: string;
+  completed_at: Date | string | null;
+  skipped: boolean;
+  override_title: string | null;
+  override_start_time: string | null;
+  override_category_id: string | number | null;
+  override_category_user_id: string | null;
+  override_category_name: string | null;
+  override_category_color: string | null;
+  override_category_icon: string | null;
+  override_category_is_custom: boolean | null;
+  override_category_created_at: Date | string | null;
+  reminder_offset_min: number | null;
+}
+
+function mapRangeOccurrenceItem(
+  series: WeeklyPlanSeries,
+  date: string,
+  occ: RangeOccurrenceRow | undefined,
+): WeeklyPlanItem {
+  const category: Category = occ?.override_category_id != null
+    && occ.override_category_name !== null
+    && occ.override_category_color !== null
+    && occ.override_category_is_custom !== null
+    && occ.override_category_created_at !== null
+    ? {
+        id: Number(occ.override_category_id),
+        userId: occ.override_category_user_id,
+        name: occ.override_category_name,
+        color: occ.override_category_color,
+        icon: occ.override_category_icon,
+        isCustom: occ.override_category_is_custom,
+        createdAt: typeof occ.override_category_created_at === "string"
+          ? occ.override_category_created_at
+          : occ.override_category_created_at.toISOString(),
+      }
+    : series.category;
+
+  return {
+    id: occ ? Number(occ.id) : series.id,
+    seriesId: series.id,
+    planDate: date,
+    title: occ?.override_title || series.title,
+    categoryId: category.id,
+    category,
+    iconType: series.iconType,
+    iconValue: series.iconValue,
+    color: series.color,
+    note: series.note,
+    completedAt: occ?.completed_at ? (typeof occ.completed_at === "string" ? occ.completed_at : occ.completed_at.toISOString()) : null,
+    skipped: occ?.skipped ?? false,
+    startTime: occ?.override_start_time?.slice(0, 5) || series.startTime,
+    durationMinutes: series.durationMinutes,
+    repeatType: series.repeatType,
+    repeatDays: series.repeatDays,
+    isRecurring: series.repeatType !== "once",
+    seriesStartDate: series.startDate,
+    repeatInterval: series.repeatInterval,
+    repeatEndType: series.endType,
+    repeatEndDate: series.endDate,
+    repeatEndCount: series.endCount,
+    reminderOffsetMin: occ?.reminder_offset_min ?? series.reminderOffsetMin,
+  };
+}
+
+/**
+ * All plan items whose planDate falls inside [rangeStart, rangeEnd] (ISO dates,
+ * inclusive). Same shape as listWeeklyPlanOccurrences but batched: 3 queries
+ * total instead of one per series per week — built for the "Ano" view which
+ * spans ~53 weeks.
+ */
+export async function listWeeklyPlanOccurrencesRange(
+  profileId: string,
+  rangeStart: string,
+  rangeEnd: string,
+): Promise<WeeklyPlanItem[]> {
+  parseProfileId(profileId);
+  rangeStart = parseDate(rangeStart, "Data inicial");
+  rangeEnd = parseDate(rangeEnd, "Data final");
+  if (rangeEnd < rangeStart) throw new ValidationError("O período final é anterior ao inicial.");
+
+  const items: WeeklyPlanItem[] = [];
+
+  // 1. Legacy one-time plans inside the range.
+  const legacyResult = await pool.query<LegacyPlanRow>(
+    `${LEGACY_PLAN_SELECT}
+     where w.profile_id = $1 and w.plan_date >= $2::date and w.plan_date <= $3::date
+     order by w.plan_date, w.id`,
+    [profileId, rangeStart, rangeEnd],
+  );
+  for (const row of legacyResult.rows) items.push(mapLegacyPlanRow(row));
+
+  // 2. Every active series (single query).
+  const seriesResult = await pool.query<SeriesRow>(
+    `${SERIES_SELECT} where s.profile_id = $1 and s.archived = false`,
+    [profileId],
+  );
+  if (seriesResult.rows.length === 0) {
+    items.sort(sortPlanItems);
+    return items;
+  }
+
+  // 3. Every occurrence row inside the range (single query, overrides joined).
+  const occResult = await pool.query<RangeOccurrenceRow>(
+    `select o.id, o.series_id, o.occurrence_date::text as occurrence_date,
+            o.completed_at, o.skipped, o.override_title, o.override_start_time,
+            o.override_category_id, c.user_id as override_category_user_id,
+            c.name as override_category_name, c.color as override_category_color,
+            c.icon as override_category_icon, c.is_custom as override_category_is_custom,
+            c.created_at as override_category_created_at, o.reminder_offset_min
+     from weekly_plan_occurrences o
+     left join categories c on c.id = o.override_category_id
+     where o.series_id = any($1)
+       and o.occurrence_date >= $2::date and o.occurrence_date <= $3::date`,
+    [seriesResult.rows.map((row) => Number(row.id)), rangeStart, rangeEnd],
+  );
+
+  const occBySeriesDate = new Map<string, RangeOccurrenceRow>();
+  for (const occ of occResult.rows) {
+    occBySeriesDate.set(`${Number(occ.series_id)}|${occ.occurrence_date}`, occ);
+  }
+
+  // 4. Expand each series across the range week by week (pure JS) and merge
+  //    generated dates with completed-history dates, exactly like the weekly path.
+  for (const row of seriesResult.rows) {
+    const series = mapSeries(row);
+    const dates = new Set<string>();
+    for (let ws = weekStart(rangeStart); ws <= rangeEnd; ws = addDays(ws, 7)) {
+      for (const date of expandWeeklyPlanSeries(series, ws)) {
+        if (date >= rangeStart && date <= rangeEnd) dates.add(date);
+      }
+    }
+    // Completed history whose dates no longer match the active rule must still show.
+    for (const occ of occResult.rows) {
+      if (Number(occ.series_id) !== series.id) continue;
+      if (occ.completed_at && !occ.skipped) dates.add(occ.occurrence_date);
+    }
+
+    for (const date of [...dates].sort()) {
+      const occ = occBySeriesDate.get(`${series.id}|${date}`);
+      if (occ?.skipped) continue;
+      items.push(mapRangeOccurrenceItem(series, date, occ));
+    }
+  }
+
+  items.sort(sortPlanItems);
+  return items;
+}
+
+function sortPlanItems(a: WeeklyPlanItem, b: WeeklyPlanItem): number {
+  const dateA = a.planDate ?? "";
+  const dateB = b.planDate ?? "";
+  if (dateA !== dateB) return dateA.localeCompare(dateB);
+  if (a.startTime && b.startTime) return a.startTime.localeCompare(b.startTime);
+  if (a.startTime) return -1;
+  if (b.startTime) return 1;
+  return a.id - b.id;
+}

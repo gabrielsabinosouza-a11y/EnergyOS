@@ -19,9 +19,11 @@ interface ProfileRow {
   has_custom_banner: boolean | null;
   banner_image_url: string | null;
   featured_achievements: string[] | null;
+  max_rank_tier: number | null;
+  seen_rank_tier: number | null;
 }
 
-const PROFILE_COLUMNS = `id, display_name, email, username, photo_url, created_at, last_active_at, current_streak, longest_streak, role, equipped_decoration_id, equipped_shield_design_id, has_custom_banner, banner_image_url, featured_achievements`;
+const PROFILE_COLUMNS = `id, display_name, email, username, photo_url, created_at, last_active_at, current_streak, longest_streak, role, equipped_decoration_id, equipped_shield_design_id, has_custom_banner, banner_image_url, featured_achievements, max_rank_tier, seen_rank_tier`;
 
 function mapToUser(row: ProfileRow): User {
   return {
@@ -40,6 +42,8 @@ function mapToUser(row: ProfileRow): User {
     hasCustomBanner: row.has_custom_banner ?? false,
     bannerImageUrl: row.banner_image_url ?? undefined,
     featuredAchievementIds: row.featured_achievements ?? undefined,
+    maxRankTier: row.max_rank_tier ?? 1,
+    seenRankTier: row.seen_rank_tier ?? 1,
   };
 }
 
@@ -85,6 +89,22 @@ export async function updateFeaturedAchievements(profileId: string, achievementI
     client.release();
   }
   return getProfile(profileId);
+}
+
+/**
+ * Atualiza seen_rank_tier apenas para cima (never decreases).
+ * Retorna o perfil atualizado.
+ */
+export async function updateSeenRankTier(profileId: string, seenRankTier: number): Promise<User> {
+  parseProfileId(profileId);
+  const tier = Math.max(1, Math.min(4, Math.floor(seenRankTier)));
+  const result = await pool.query<ProfileRow>(
+    `update profiles set seen_rank_tier = greatest(seen_rank_tier, $2) where id = $1
+     returning ${PROFILE_COLUMNS}`,
+    [profileId, tier],
+  );
+  if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
+  return mapToUser(result.rows[0]);
 }
 
 function slugifyName(name: string): string {

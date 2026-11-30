@@ -2691,3 +2691,466 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   Ano view — ORBITAL glass HUD (port of the CodePen overlays)
+   ========================================================================== */
+
+.orb-root {
+  color: #f1f5f9;
+}
+
+/* Shared glass surface */
+.orb-brand,
+.orb-month-strip,
+.orb-chip-btn,
+.orb-optics,
+.orb-todo {
+  background: rgba(10, 12, 16, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.orb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #f8fafc;
+}
+
+.orb-brand-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffb86b;
+  box-shadow: 0 0 10px rgba(255, 184, 107, 0.9);
+  animation: orb-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes orb-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+.orb-month-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 999px;
+  padding: 4px;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.orb-month-strip::-webkit-scrollbar { display: none; }
+
+.orb-month-btn {
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  padding: 6px 9px;
+  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.orb-month-btn:hover { color: #fff; }
+.orb-month-btn.active {
+  background: #f8fafc;
+  color: #0a0c10;
+}
+
+.orb-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(10, 12, 16, 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  padding: 7px 12px;
+  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.orb-chip-btn:hover { border-color: rgba(255, 184, 107, 0.5); color: #ffb86b; }
+.orb-chip-btn.active { border-color: rgba(255, 184, 107, 0.6); color: #ffb86b; background: rgba(255, 184, 107, 0.08); }
+
+/* Optics panel */
+.orb-optics {
+  position: absolute;
+  left: 16px;
+  bottom: 76px;
+  z-index: 15;
+  width: 264px;
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.orb-optics-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: rgba(255, 255, 255, 0.55);
+}
+.orb-slider { display: block; }
+.orb-slider-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.7);
+  margin-bottom: 4px;
+}
+.orb-slider-label span:last-child { font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), monospace; font-size: 10px; color: #ffb86b; }
+.orb-slider input[type="range"] {
+  width: 100%;
+  accent-color: #ffb86b;
+  height: 18px;
+}
+.orb-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.orb-switch {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.orb-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+.orb-switch.on { background: rgba(255, 184, 107, 0.35); border-color: rgba(255, 184, 107, 0.6); }
+.orb-switch.on::after { transform: translateX(16px); background: #ffb86b; }
+
+/* Day panel (todo drawer) */
+.orb-todo {
+  position: absolute;
+  right: 16px;
+  bottom: 76px;
+  z-index: 15;
+  width: 356px;
+  max-width: calc(100vw - 24px);
+  max-height: min(62vh, 560px);
+  border-radius: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+.orb-todo-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.orb-kicker {
+  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #ffb86b;
+}
+.orb-date-heading {
+  margin-top: 5px;
+  font-family: var(--font-space-grotesk, 'Space Grotesk'), 'Inter', sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+  line-height: 1.1;
+}
+.orb-day-nav { display: flex; gap: 6px; flex-shrink: 0; }
+.orb-nav-arrow {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.orb-nav-arrow:hover { border-color: rgba(255, 184, 107, 0.5); color: #ffb86b; }
+
+.orb-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.orb-filter-pills { display: flex; gap: 4px; }
+.orb-pill {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.orb-pill:hover { color: #fff; border-color: rgba(255, 255, 255, 0.3); }
+.orb-pill.active { background: #f8fafc; color: #0a0c10; border-color: #f8fafc; }
+.orb-task-count {
+  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), monospace;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
+}
+
+.orb-task-list {
+  flex: 1;
+  min-height: 60px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+.orb-empty {
+  margin: auto;
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.45);
+}
+.orb-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+  padding: 8px 10px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.orb-task:hover { border-color: rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); }
+.orb-task.done { opacity: 0.55; }
+.orb-check {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+.orb-check:hover { transform: scale(1.12); }
+.orb-check.static { cursor: default; display: flex; align-items: center; justify-content: center; }
+.orb-milestone-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fbbf24;
+  display: block;
+}
+.orb-task-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.orb-task-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.orb-task.done .orb-task-title {
+  text-decoration: line-through;
+  color: rgba(255, 255, 255, 0.45);
+}
+.orb-task-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.45);
+}
+.orb-task-meta i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.orb-task-del {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.4);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.orb-task:hover .orb-task-del { opacity: 1; }
+.orb-task-del:hover { color: #fb7185; background: rgba(251, 113, 133, 0.12); }
+
+/* Add form */
+.orb-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 12px;
+}
+.orb-input-row { display: flex; gap: 8px; }
+.orb-text-input,
+.orb-time-input {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  padding: 9px 11px;
+  font-size: 12px;
+  color: #f1f5f9;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+.orb-text-input { flex: 1; min-width: 0; }
+.orb-time-input { width: 86px; flex-shrink: 0; color-scheme: dark; }
+.orb-text-input::placeholder { color: rgba(255, 255, 255, 0.35); }
+.orb-text-input:focus,
+.orb-time-input:focus { border-color: rgba(255, 184, 107, 0.55); }
+.orb-form-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.orb-cat-selector { display: flex; gap: 4px; flex-wrap: wrap; }
+.orb-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.orb-cat-chip:hover { color: #fff; border-color: rgba(255, 255, 255, 0.3); }
+.orb-cat-chip.selected { border-color: rgba(255, 255, 255, 0.45); color: #fff; background: rgba(255, 255, 255, 0.08); }
+.orb-cat-dot { width: 7px; height: 7px; border-radius: 50%; }
+.orb-add-btn {
+  border: 0;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #0a0c10;
+  padding: 9px 14px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), 'IBM Plex Mono', monospace;
+}
+.orb-add-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.orb-add-btn:disabled { opacity: 0.45; cursor: default; }
+.orb-form-error { font-size: 11px; color: #fb7185; margin: 0; }
+
+/* Bottom hint */
+.orb-hint {
+  font-family: var(--font-jetbrains-mono, 'JetBrains Mono'), 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.5);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.orb-hint-right { color: rgba(255, 184, 107, 0.75); }
+
+/* ZEN — hide every HUD overlay, keep only the top-right control cluster */
+.orb-zen .orb-hud:not(.orb-controls) { display: none !important; }
+.orb-controls { /* marker class kept for clarity */ }
+
+/* Mobile: canvas fills, panel = bottom sheet, month strip hidden */
+@media (max-width: 767px) {
+  .orb-month-strip { display: none; }
+  .orb-optics {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 46vh;
+    overflow-y: auto;
+  }
+  .orb-todo {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 46vh;
+    border-radius: 16px;
+  }
+  .orb-hint { font-size: 9px; }
+}

@@ -1,6 +1,7 @@
 export const protectedRoutes = [
   "/dashboard",
   "/dashboard/consistencia",
+  "/sono",
   "/salas-de-foco",
   "/amigos",
   "/liga",

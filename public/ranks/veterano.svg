@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="g-vet" cx="50%" cy="50%" r="50%" fx="40%" fy="40%">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.95"/>
+      <stop offset="60%" stop-color="#b69cff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#b69cff" stop-opacity="0.55"/>
+    </radialGradient>
+    <filter id="glow-vet" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="12" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+  <path d="M256 38 C334 38 408 104 450 204 C472 292 436 368 372 396 C348 412 296 412 260 424 C224 412 172 412 148 396 C84 368 48 292 70 204 C112 104 186 38 256 38 Z" fill="url(#g-vet)" stroke="#b69cff" stroke-width="10" filter="url(#glow-vet)"/>
+  <text x="256" y="292" text-anchor="middle" font-family="serif" font-size="170" fill="#0b1016" font-weight="900" letter-spacing="-8">🏅</text>
+</svg>

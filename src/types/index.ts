@@ -35,6 +35,10 @@ export interface User {
   equippedShieldDesignId?: string;
   featuredAchievementIds?: string[];
   role?: UserRole;
+  /** Rank mais alto já alcançado (1-4). Nunca diminui. Usado para o rank exibido nunca descer. */
+  maxRankTier?: number;
+  /** Último rank já celebrado (1-4). Usado para a celebração de rank-up disparar uma vez. */
+  seenRankTier?: number;
 }
 
 export type FriendshipStatus = "pending" | "accepted";

@@ -100,6 +100,9 @@ alter table user_settings add column if not exists reminder_focus_enabled boolea
 alter table user_settings add column if not exists reminder_sleep_enabled boolean not null default false;
 alter table user_settings add column if not exists seasonal_themes_enabled boolean not null default true;
 
+-- Fuso horário local do usuário (atribuição de dia; default produto).
+alter table user_settings add column if not exists timezone text not null default 'America/Sao_Paulo';
+
 create index if not exists goals_profile_idx on goals(profile_id);
 create index if not exists habits_goal_idx on habits(goal_id);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { updateProfile } from "firebase/auth";
 import { useAuthRedirect } from "@/lib/auth-context";
@@ -41,6 +41,8 @@ import {
   Top1GlobalBadge,
 } from "@/lib/achievement-ui";
 import { MonthlyRecapPremium } from "@/components/dashboard/monthly-recap-premium";
+import { RankBadgeFromData, RankBadge } from "@/components/rank-badge";
+import type { RankTier } from "@/lib/ranks";
 // Keep the old import for fallback if needed
 import { MonthlyRecap } from "@/components/dashboard/monthly-recap";
 import type { MonthlyRecap as MonthlyRecapType } from "@/types";
@@ -256,9 +258,30 @@ export default function PerfilPage() {
   const [recapSuccess, setRecapSuccess] = useState("");
   const [envStatus, setEnvStatus] = useState<{ groups: { label: string; vars: { key: string; set: boolean; value: string | null }[] }[]; allSet: boolean } | null>(null);
   const [showEnv, setShowEnv] = useState(false);
+  const [rankDataReady, setRankDataReady] = useState(false);
+  const [seenRankTier, setSeenRankTier] = useState<RankTier | null>(
+    dbUser?.seenRankTier ?? null,
+  );
+
+  const handleMarkSeen = useCallback(
+    async (tier: RankTier) => {
+      try {
+        await api.updateSeenRankTier(tier);
+        setSeenRankTier(tier);
+      } catch (e) {
+        console.error("[perfil] falha ao marcar rank como visto:", e);
+      }
+    },
+    [setSeenRankTier],
+  );
+
   const fileRef = useRef<HTMLInputElement>(null);
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const reduced = useReducedMotion();
+
+  const xp = focusResult?.xp ?? null;
+  const unlockedCount = achievements.filter((a) => a.unlockedTier > 0).length;
+  const totalCount = achievements.length;
 
   useEffect(() => {
     if (!user) return;
@@ -299,6 +322,7 @@ export default function PerfilPage() {
       if (profileResult?.user?.bannerImageUrl) setBannerImageUrl(profileResult.user.bannerImageUrl);
       if (profileResult?.user?.hasCustomBanner) setHasCustomBanner(profileResult.user.hasCustomBanner);
       if (settingsResult) setSettingsCoins(settingsResult.coins);
+      setRankDataReady(true);
 
       // Fetch env-status only for admin users (role-based check, not hardcoded email)
       const dbUser = profileResult?.user;
@@ -709,6 +733,22 @@ export default function PerfilPage() {
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {createdAt}</p>
                   {saved && <p className="mt-1 text-xs text-[var(--accent)]">Salvo!</p>}
                   {photoError && <p className="mt-1 text-xs text-[var(--red)]">{photoError}</p>}
+                </div>
+
+                {/* ─── Rank badge (right side on desktop, below name on mobile) ─── */}
+                <div className="shrink-0 sm:ml-auto mt-4 sm:mt-0">
+                  <RankBadgeFromData
+                    xp={xp}
+                    unlockedAchievements={unlockedCount}
+                    totalAchievements={totalCount}
+                    size="lg"
+                    maxRankTier={dbUser?.maxRankTier ?? undefined}
+                    seenRankTier={seenRankTier ?? undefined}
+                    onRankUp={(from, to, rank) => {
+                      console.log(`[perfil] rank-up: tier ${from} → tier ${to} (${rank.name})`);
+                    }}
+                    markSeen={handleMarkSeen}
+                  />
                 </div>
               </div>
 

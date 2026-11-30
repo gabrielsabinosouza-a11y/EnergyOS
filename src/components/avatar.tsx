@@ -85,6 +85,8 @@ interface AvatarProps {
   size?: number;
   equippedDecorationId?: string;
   className?: string;
+  /** Override das iniciais (fallback sem foto). Default: iniciais do nome. */
+  initials?: string;
 }
 
 /**
@@ -109,8 +111,9 @@ export function Avatar({
   size = 48,
   equippedDecorationId,
   className = "",
+  initials: initialsOverride,
 }: AvatarProps) {
-  const initials = (name ?? "?")
+  const initials = initialsOverride ?? (name ?? "?")
     .split(" ")
     .map((w) => w[0])
     .join("")
@@ -173,6 +176,8 @@ interface AvatarWithFrameProps {
   className?: string;
   /** Additional glow color override (e.g. streak heat) when no frame is equipped. */
   glowColor?: string;
+  /** Override das iniciais (fallback sem foto). Default: iniciais do nome. */
+  initials?: string;
 }
 
 /**
@@ -187,6 +192,7 @@ export function AvatarWithFrame({
   equippedDecorationId,
   className = "",
   glowColor,
+  initials,
 }: AvatarWithFrameProps) {
   const frame = equippedDecorationId ? FRAME_ASSETS[equippedDecorationId] : undefined;
   const halo = glowColor ?? (frame ? RARITY_GLOW[frame.rarity] : undefined);
@@ -217,6 +223,7 @@ export function AvatarWithFrame({
           name={name}
           size={size}
           equippedDecorationId={equippedDecorationId}
+          initials={initials}
         />
       </div>
     </div>
