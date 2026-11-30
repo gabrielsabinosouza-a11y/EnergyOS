@@ -38,7 +38,7 @@ const YearOrbitView = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="grid h-full min-h-[300px] place-items-center rounded-2xl border border-[var(--border-subtle)] bg-[#050608]">
+      <div className="grid h-full min-h-[300px] place-items-center rounded-2xl border border-[var(--border-subtle)] bg-[#020306]">
         <p className="font-mono text-[11px] tracking-[0.18em] text-white/40">CARREGANDO ANO…</p>
       </div>
     ),

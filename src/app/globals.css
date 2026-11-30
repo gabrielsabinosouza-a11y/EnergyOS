@@ -2698,6 +2698,7 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
 
 .orb-root {
   color: #f1f5f9;
+  background: #020306;
 }
 
 /* Shared glass surface */

@@ -105,6 +105,7 @@ export function RankBadge({
   onRankUp,
   seenRankTier,
   markSeen,
+  maxRankTier,
   "aria-labelledby": ariaLabelledBy,
 }: RankBadgeProps) {
   const reduced = useReducedMotion() ?? false;
@@ -133,7 +134,7 @@ export function RankBadge({
   const cfg = SIZE_CONFIG[size];
 
   // O rank exibido nunca desce abaixo do mais alto já atingido (maxRankTier).
-  const displayTier = maxRankTier ? Math.max(result.tier, maxRankTier) : result.tier;
+  const displayTier = (maxRankTier ? Math.max(result.tier, maxRankTier) : result.tier) as RankTier;
   const displayRank = rankByTier(displayTier);
   const isMax = displayTier >= 4;
   const nextRank = isMax ? null : rankByTier((displayTier + 1) as RankTier);
@@ -290,7 +291,7 @@ export function RankBadge({
           ) : null}
           {!isMax ? (
             <p className="mt-0.5 text-[10px] text-[var(--text-faint)] leading-tight">
-              Próximo: {nextRank.name}
+              Próximo: {nextRank?.name}
             </p>
           ) : (
             <p className="mt-0.5 text-[10px] font-bold text-[var(--accent)]">Rank máximo</p>
@@ -299,10 +300,10 @@ export function RankBadge({
       </button>
 
       {popoverOpen && !isMax && (
-        <RankPopover anchor={btnRef.current} result={result} rank={rank} onClose={() => setPopoverOpen(false)} />
+        <RankPopover anchor={btnRef.current} result={result} rank={displayRank} onClose={() => setPopoverOpen(false)} />
       )}
       {popoverOpen && isMax && (
-        <RankMaxPopover anchor={btnRef.current} rank={rank} onClose={() => setPopoverOpen(false)} />
+        <RankMaxPopover anchor={btnRef.current} rank={displayRank} onClose={() => setPopoverOpen(false)} />
       )}
       {celebrating && celebrationRank && (
         <RankUpCelebration
@@ -345,6 +346,7 @@ function RankPopover({
   rank: RankDef;
   onClose: () => void;
 }) {
+  const popoverRef = useRef<HTMLDivElement>(null);
   const req = result.requirements;
   const tick = (met: boolean) => (
     <span className={met ? "text-green-400" : "text-red-400"} aria-hidden="true">
@@ -398,6 +400,7 @@ function RankMaxPopover({
   rank: RankDef;
   onClose: () => void;
 }) {
+  const popoverRef = useRef<HTMLDivElement>(null);
   const rect = anchor?.getBoundingClientRect();
   return (
     <div

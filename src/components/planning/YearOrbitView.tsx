@@ -262,7 +262,7 @@ export function YearOrbitView({
     renderer.domElement.style.cursor = "grab";
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x050608);
+    scene.background = new THREE.Color(0x020306);
 
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 120);
 
@@ -283,7 +283,81 @@ export function YearOrbitView({
     dialTexture.magFilter = THREE.LinearFilter;
 
     const discGeo = new THREE.CircleGeometry(DISC_RADIUS, 160);
-    const discMat = new THREE.MeshBasicMaterial({ map: dialTexture });
+    // Week-depth shader: the dial texture is sampled with a tangent-direction
+    // blur whose radius grows with the circular day-distance (in weeks) from
+    // the focused day, plus a brightness falloff for distant weeks. The sharp
+    // band lives in TEXTURE space, so it stays glued to the selected week
+    // while the dial rotates.
+    const discMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: dialTexture },
+        uFocusDay: { value: 0 },
+        uDayCount: { value: days.length },
+        // ÓTICA → Desfoque (0–2.50) scales the max blur radius; Faixa focal
+        // (focusY 0.20–0.80) sets the sharp-zone edge in weeks-away units.
+        uBlurMax: { value: OPTICS_DEFAULTS.blur * 1.35 }, // ≈1.55 world units at default
+        uDimFar: { value: 0.5 },   // brightness floor for distant weeks
+        uFocusEdge0: { value: 0.75 + OPTICS_DEFAULTS.focusY * 0.5 },
+        uFocusEdge1: { value: 0.75 + OPTICS_DEFAULTS.focusY * 0.5 + 2.8 },
+        uDimStrength: { value: 1 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec2 vLocal;
+        void main() {
+          vUv = uv;
+          vLocal = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform float uFocusDay;
+        uniform float uDayCount;
+        uniform float uBlurMax;
+        uniform float uDimFar;
+        uniform float uFocusEdge0;
+        uniform float uFocusEdge1;
+        uniform float uDimStrength;
+        varying vec2 vUv;
+        varying vec2 vLocal;
+        const float TAU = 6.283185307179586;
+        void main() {
+          vec2 p = vLocal;
+          float r = length(p);
+          // Day index under this fragment — same convention as picking:
+          // canvas angle theta = atan(-y, x), day i at theta_i = i/N * TAU.
+          float theta = atan(-p.y, p.x);
+          if (theta < 0.0) theta += TAU;
+          float dayIdx = mod(floor(theta * uDayCount / TAU + 0.5), uDayCount);
+          float dd = abs(dayIdx - uFocusDay);
+          dd = min(dd, uDayCount - dd); // circular: Dec 31 ↔ Jan 1 are adjacent
+          float weeksAway = dd / 7.0;
+          // Same ISO week (≤6 days) stays perfectly sharp; the Faixa focal
+          // slider widens/narrows this edge and Desfoque scales uBlurMax.
+          // blur = 0 → arc = 0 → single sharp tap (effect fully disabled).
+          float blurT = smoothstep(uFocusEdge0, uFocusEdge1, weeksAway);
+          float arc = blurT * uBlurMax;
+
+          vec3 col;
+          if (arc < 0.002) {
+            col = texture2D(uMap, vUv).rgb;
+          } else {
+            vec2 tangent = vec2(-p.y, p.x) / max(r, 0.0001);
+            vec3 acc = vec3(0.0);
+            for (int i = 0; i < 12; i++) {
+              float f = float(i) / 11.0;
+              vec2 q = p + tangent * ((f * 2.0 - 1.0) * arc);
+              float qr = length(q);
+              if (qr > 15.9) q *= 15.9 / qr;
+              vec2 uvq = vec2(q.x / 16.0, q.y / 16.0) * 0.5 + 0.5;
+              acc += texture2D(uMap, uvq).rgb;
+            }
+            col = acc / 12.0;
+          }
+          float dim = 1.0 - (1.0 - uDimFar) * uDimStrength * smoothstep(1.2, 8.5, weeksAway);
+          gl_FragColor = vec4(col * dim, 1.0);
+        }`,
+    });
     const discGroup = new THREE.Group();
     const discMesh = new THREE.Mesh(discGeo, discMat);
     discGroup.add(discMesh);
@@ -337,7 +411,7 @@ export function YearOrbitView({
           float d = length(gl_PointCoord - vec2(0.5));
           if (d > 0.5) discard;
           float soft = smoothstep(0.5, 0.12, d);
-          gl_FragColor = vec4(vColor, soft * vAlpha * 0.78);
+          gl_FragColor = vec4(vColor, soft * vAlpha * 0.58);
         }`,
       transparent: true,
       depthWrite: false,
@@ -387,9 +461,9 @@ export function YearOrbitView({
             }
             col /= float(SAMPLES);
           }
-          float grain = (hash(vUv * uResolution + fract(uTime) * 100.0) - 0.5) * 0.018;
+          float grain = (hash(vUv * uResolution + fract(uTime) * 100.0) - 0.5) * 0.014;
           float vig = 1.0 - smoothstep(0.55, 1.25, length((vUv - 0.5) * vec2(1.1, 1.0)));
-          col.rgb = col.rgb * mix(0.84, 1.04, vig) + grain;
+          col.rgb = col.rgb * mix(0.78, 1.03, vig) + grain;
           gl_FragColor = col;
         }`,
     });
@@ -413,6 +487,7 @@ export function YearOrbitView({
     // only runs while orbiting — ambient drift must not march the selection.
     let lastOrbitAt = 0;
     let wheelIdleTimer: ReturnType<typeof setTimeout> | undefined;
+    let blurKey: string | null = null; // last key pushed to the week-blur shader
     let rafId = 0;
     let disposed = false;
     // Adaptive quality: silently drop the DOF pass + pixel ratio if fps stays low.
@@ -438,12 +513,12 @@ export function YearOrbitView({
 
     function drawDialTexture() {
       dctx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
-      dctx.fillStyle = "#07080b";
+      dctx.fillStyle = "#030409";
       dctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
       const bg = dctx.createRadialGradient(HALF, HALF, HALF * 0.1, HALF, HALF, HALF * 0.98);
-      bg.addColorStop(0, "#0a0c10");
-      bg.addColorStop(0.62, "#06070a");
-      bg.addColorStop(1, "#030406");
+      bg.addColorStop(0, "#070b13");
+      bg.addColorStop(0.62, "#04060c");
+      bg.addColorStop(1, "#010308");
       dctx.fillStyle = bg;
       dctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
 
@@ -457,7 +532,7 @@ export function YearOrbitView({
         dctx.beginPath();
         dctx.arc(HALF, HALF, radius, 0, Math.PI * 2);
         dctx.setLineDash([3, 7]);
-        dctx.strokeStyle = ring % 2 === 0 ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.075)";
+        dctx.strokeStyle = ring % 2 === 0 ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.05)";
         dctx.lineWidth = 1.6;
         dctx.stroke();
         dctx.restore();
@@ -472,7 +547,7 @@ export function YearOrbitView({
 
       dctx.beginPath();
       dctx.arc(HALF, HALF, HALF * 0.58, 0, Math.PI * 2);
-      dctx.strokeStyle = "rgba(255,255,255,0.07)";
+      dctx.strokeStyle = "rgba(255,255,255,0.05)";
       dctx.lineWidth = 1.2;
       dctx.stroke();
 
@@ -506,7 +581,7 @@ export function YearOrbitView({
           dctx.translate(rMonth, 0);
           dctx.rotate(-Math.PI / 2);
           dctx.font = `600 40px ${fontGrotesk()}, ${fontInter()}, sans-serif`;
-          dctx.fillStyle = dayData.month === activeMonthDraw ? "#f8fafc" : "rgba(255,255,255,0.72)";
+          dctx.fillStyle = dayData.month === activeMonthDraw ? "#f8fafc" : "rgba(255,255,255,0.60)";
           dctx.textAlign = "center";
           dctx.textBaseline = "middle";
           dctx.fillText(dayData.monthShort, 0, 0);
@@ -517,7 +592,7 @@ export function YearOrbitView({
           dctx.beginPath();
           dctx.moveTo(rCW + 8, 0);
           dctx.lineTo(rDateNum - 14, 0);
-          dctx.strokeStyle = "rgba(255,255,255,0.42)";
+          dctx.strokeStyle = "rgba(255,255,255,0.34)";
           dctx.lineWidth = 1.4;
           dctx.stroke();
           dctx.beginPath();
@@ -525,7 +600,7 @@ export function YearOrbitView({
           dctx.fillStyle = "#e5e7eb";
           dctx.fill();
           dctx.font = `400 14px ${fontMono()}, 'IBM Plex Mono', monospace`;
-          dctx.fillStyle = "rgba(255,255,255,0.55)";
+          dctx.fillStyle = "rgba(255,255,255,0.45)";
           dctx.textAlign = "right";
           dctx.textBaseline = "middle";
           dctx.fillText(dayData.isoWeek, rCW, 0);
@@ -544,7 +619,7 @@ export function YearOrbitView({
         dctx.font = isSelected || isToday
           ? `600 17px ${fontMono()}, 'IBM Plex Mono', monospace`
           : `400 15.5px ${fontMono()}, 'IBM Plex Mono', monospace`;
-        dctx.fillStyle = isSelected ? AMBER : isToday ? TODAY_PINK : hasTasks ? "#f1f5f9" : "rgba(255,255,255,0.58)";
+        dctx.fillStyle = isSelected ? AMBER : isToday ? TODAY_PINK : hasTasks ? "#f1f5f9" : "rgba(255,255,255,0.50)";
         dctx.textAlign = "left";
         dctx.textBaseline = "middle";
         dctx.fillText(dayData.dayPad, rDateNum, 0);
@@ -553,8 +628,8 @@ export function YearOrbitView({
         dctx.fillStyle = isSelected
           ? "#f8fafc"
           : dayData.weekday === 0 || dayData.weekday === 6
-            ? "rgba(255,255,255,0.45)"
-            : "rgba(255,255,255,0.65)";
+            ? "rgba(255,255,255,0.38)"
+            : "rgba(255,255,255,0.55)";
         dctx.fillText(dayData.weekdayShort, rDateDay, 0);
 
         if (isToday && !hasTasks) {
@@ -607,7 +682,7 @@ export function YearOrbitView({
             const lane = index % 3;
             const labelStart = rEventStart + 20 + lane * 54;
             dctx.font = `400 15px ${fontInter()}, sans-serif`;
-            dctx.fillStyle = task.done ? "rgba(255,255,255,0.34)" : "rgba(241,245,249,0.92)";
+            dctx.fillStyle = task.done ? "rgba(255,255,255,0.30)" : "rgba(241,245,249,0.85)";
             dctx.textAlign = "left";
             dctx.textBaseline = "middle";
             const timePrefix = task.time ? `${task.time} · ` : "";
@@ -856,6 +931,13 @@ export function YearOrbitView({
           onSelectDateRef.current(frontKey);
         }
       }
+      // Week-blur focus follows selectedKey through EVERY path (sync,
+      // setSelected, finalizeOrbit) — uniform-only update, no texture redraw.
+      if (state.selectedKey !== blurKey) {
+        blurKey = state.selectedKey;
+        const fi = indexByKey.get(blurKey);
+        if (fi !== undefined) discMat.uniforms.uFocusDay.value = fi;
+      }
       starMat.uniforms.uTime.value = elapsed;
       postMat.uniforms.uTime.value = elapsed;
       if (!lowQuality) {
@@ -897,6 +979,13 @@ export function YearOrbitView({
         postMat.uniforms.uBlurAmount.value = o.blur;
         postMat.uniforms.uFocusY.value = o.focusY;
         starMat.uniforms.uShimmer.value = reducedMotion ? 0 : o.shimmer;
+        // Week-depth DOF on the dial texture itself — Desfoque scales the
+        // blur radius linearly (0 = fully sharp), Faixa focal sets the
+        // sharp-zone width, and the dim falloff fades in with Desfoque.
+        discMat.uniforms.uBlurMax.value = o.blur * 1.35;
+        discMat.uniforms.uFocusEdge0.value = 0.75 + o.focusY * 0.5;
+        discMat.uniforms.uFocusEdge1.value = 0.75 + o.focusY * 0.5 + 2.8;
+        discMat.uniforms.uDimStrength.value = Math.min(1, o.blur / OPTICS_DEFAULTS.blur);
       },
       dispose() {
         disposed = true;
@@ -971,7 +1060,7 @@ export function YearOrbitView({
 
   if (webglFailed) {
     return (
-      <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-3 bg-[#050608] p-8 text-center">
+      <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-3 bg-[#020306] p-8 text-center">
         <p className="text-sm text-white/60">
           A visualização anual precisa de WebGL, que não está disponível neste navegador.
         </p>
@@ -993,7 +1082,7 @@ export function YearOrbitView({
       ref={wrapRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      className={`orb-root relative h-full min-h-0 w-full flex-1 overflow-hidden bg-[#050608] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] ${zen ? "orb-zen" : ""}`}
+      className={`orb-root relative h-full min-h-0 w-full flex-1 overflow-hidden bg-[#020306] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] ${zen ? "orb-zen" : ""}`}
       role="application"
       aria-label={`Calendário anual ${year}. Use as setas para mover o dia selecionado.`}
     >

@@ -11,7 +11,7 @@ import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
 import { api } from "@/lib/api-client";
 import type { DashboardSnapshot } from "@/lib/api-client";
-import type { AchievementProgress, User } from "@/types";
+import type { AchievementProgress, User, UserXP } from "@/types";
 import { AvatarWithFrame } from "@/components/avatar";
 import { ProfileBanner } from "@/components/profile-banner";
 import { CoinIcon } from "@/components/coin-icon";
@@ -83,6 +83,17 @@ const fadeUp = {
 const FEATURED_SIZE = 92;
 const GRID_SIZE = 104;
 const MAX_FEATURED_ACHIEVEMENTS = 6;
+/**
+ * Converts database rank values into valid RankTier values.
+ * Valid tiers are strictly 1, 2, 3 and 4.
+ */
+function toRankTier(value: number | null | undefined): RankTier | null {
+  if (value === 1 || value === 2 || value === 3 || value === 4) {
+    return value;
+  }
+
+  return null;
+}
 
 /* ------------------------------------------------------------------ */
 /*  Achievement detail modal                                          */
@@ -245,6 +256,7 @@ export default function PerfilPage() {
   const [settingsCoins, setSettingsCoins] = useState<number | null>(null);
   const [profileStreak, setProfileStreak] = useState<{ current: number; longest: number } | null>(null);
   const [lifetimeFocusMinutes, setLifetimeFocusMinutes] = useState(0);
+  const [focusXp, setFocusXp] = useState<UserXP | null>(null);
   const [achievements, setAchievements] = useState<AchievementProgress[]>([]);
   const [featuredAchievementIds, setFeaturedAchievementIds] = useState<string[]>([]);
   const [savedFeaturedAchievementIds, setSavedFeaturedAchievementIds] = useState<string[]>([]);
@@ -259,9 +271,8 @@ export default function PerfilPage() {
   const [envStatus, setEnvStatus] = useState<{ groups: { label: string; vars: { key: string; set: boolean; value: string | null }[] }[]; allSet: boolean } | null>(null);
   const [showEnv, setShowEnv] = useState(false);
   const [rankDataReady, setRankDataReady] = useState(false);
-  const [seenRankTier, setSeenRankTier] = useState<RankTier | null>(
-    dbUser?.seenRankTier ?? null,
-  );
+  const [focusResult, setFocusResult] = useState<{ xp: UserXP; lifetimeFocusMinutes: number } | null>(null);
+  const [seenRankTier, setSeenRankTier] = useState<RankTier | null>(null);
 
   const handleMarkSeen = useCallback(
     async (tier: RankTier) => {
@@ -279,7 +290,8 @@ export default function PerfilPage() {
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const reduced = useReducedMotion();
 
-  const xp = focusResult?.xp ?? null;
+
+  const xp = focusXp;
   const unlockedCount = achievements.filter((a) => a.unlockedTier > 0).length;
   const totalCount = achievements.length;
 
@@ -310,15 +322,14 @@ export default function PerfilPage() {
       }
       if (recapResult?.recaps) setRecaps(recapResult.recaps);
       if (profileResult?.user?.photoUrl) setPhotoUrl(profileResult.user.photoUrl);
-      if (profileResult?.user) {
-        setDbUser(profileResult.user);
-        setProfileStreak({
-          current: profileResult.user.currentStreak ?? 0,
-          longest: profileResult.user.longestStreak ?? 0,
-        });
-      }
+      
+      if (focusResult) {
+  setLifetimeFocusMinutes(focusResult.lifetimeFocusMinutes);
+  setFocusXp(focusResult.xp ?? null);
+}
+      
       if (profileResult?.user?.equippedDecorationId) setEquippedDecorationId(profileResult.user.equippedDecorationId);
-      if (focusResult) setLifetimeFocusMinutes(focusResult.lifetimeFocusMinutes);
+      if (focusResult) { setLifetimeFocusMinutes(focusResult.lifetimeFocusMinutes); setFocusResult({ xp: focusResult.xp, lifetimeFocusMinutes: focusResult.lifetimeFocusMinutes }); }
       if (profileResult?.user?.bannerImageUrl) setBannerImageUrl(profileResult.user.bannerImageUrl);
       if (profileResult?.user?.hasCustomBanner) setHasCustomBanner(profileResult.user.hasCustomBanner);
       if (settingsResult) setSettingsCoins(settingsResult.coins);
@@ -742,7 +753,7 @@ export default function PerfilPage() {
                     unlockedAchievements={unlockedCount}
                     totalAchievements={totalCount}
                     size="lg"
-                    maxRankTier={dbUser?.maxRankTier ?? undefined}
+                    maxRankTier={(dbUser?.maxRankTier as RankTier | undefined) ?? undefined}
                     seenRankTier={seenRankTier ?? undefined}
                     onRankUp={(from, to, rank) => {
                       console.log(`[perfil] rank-up: tier ${from} → tier ${to} (${rank.name})`);

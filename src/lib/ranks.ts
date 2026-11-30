@@ -19,6 +19,9 @@
 
 import type { UserXP } from "@/types";
 
+/** Re-exportado para consumidores (ex.: rank-badge). */
+export type { UserXP };
+
 /** IDs estáveis de cada rank. Nunca mude: usados como chave de imagem e CSS. */
 export const RANK_IDS = {
   explorador: "explorador",
