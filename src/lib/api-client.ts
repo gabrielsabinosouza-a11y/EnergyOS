@@ -6,6 +6,7 @@ import type { GoalWithProgress } from "@/lib/db/goals";
 import type { GroupAchievementUnlock } from "@/lib/db/group-achievement-config";
 import type { StreakInfo, TaskProgress } from "@/lib/db/tasks";
 import type { SonoData } from "@/lib/db/sono";
+import type { DailyFocusLeaderboardResponse } from "@/lib/daily-focus-leaderboard";
 
 export interface DashboardSnapshot {
   user: User;
@@ -244,6 +245,8 @@ export const api = {
   },
   saveCheckin: (input: CheckinInput) => request<{ checkin: DailyCheckin; xpAwarded: number; coinsAwarded: number }>("/api/checkins", { method: "POST", body: JSON.stringify(input) }),
   getSono: () => request<SonoData>("/api/sono"),
+  getDailyFocusLeaderboard: (limit = 50) =>
+    request<DailyFocusLeaderboardResponse>(`/api/social/daily-focus?limit=${limit}`),
 
   // Tarefas
   getTasks: (date?: string) => request<TaskBundle>(`/api/tasks${date ? `?date=${date}` : ""}`),
@@ -301,6 +304,8 @@ export const api = {
   // "Já visitei a loja" — upsert pontual, sem tocar nas demais preferências.
   updateStoreNotificationSeen: (seen: boolean) =>
     request<UserSettings>("/api/settings", { method: "PATCH", body: JSON.stringify({ storeNotificationSeen: seen }) }),
+  updateDailyFocusRankingVisible: (visible: boolean) =>
+    request<UserSettings>("/api/settings", { method: "PATCH", body: JSON.stringify({ dailyFocusRankingVisible: visible }) }),
 
   // Insights
   getInsights: (weekStart?: string) => request<{ insights: Insight[] }>(`/api/insights${weekStart ? `?weekStart=${weekStart}` : ""}`),

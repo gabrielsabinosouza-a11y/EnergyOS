@@ -27,6 +27,7 @@ interface SettingsRow {
   seasonal_themes_enabled: boolean;
   seasonal_theme: string | null;
   store_notification_seen: boolean | null;
+  daily_focus_ranking_visible?: boolean | null;
 }
 
 function toSettings(profileId: string, row: SettingsRow): UserSettings {
@@ -46,6 +47,7 @@ function toSettings(profileId: string, row: SettingsRow): UserSettings {
     seasonalThemesEnabled: row.seasonal_themes_enabled ?? true,
     seasonalTheme: row.seasonal_theme ?? undefined,
     storeNotificationSeen: row.store_notification_seen ?? false,
+    dailyFocusRankingVisible: row.daily_focus_ranking_visible ?? true,
   };
 }
 
@@ -54,7 +56,7 @@ export async function getSettings(profileId: string): Promise<UserSettings> {
   const result = await pool.query<SettingsRow>(
     `select notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
             onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-            seasonal_themes_enabled, seasonal_theme, store_notification_seen
+            seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible
      from user_settings where profile_id = $1`,
     [profileId],
   );
@@ -72,6 +74,7 @@ export async function getSettings(profileId: string): Promise<UserSettings> {
       seasonalThemesEnabled: true,
       seasonalTheme: undefined,
       storeNotificationSeen: false,
+      dailyFocusRankingVisible: true,
     };
   }
   return toSettings(profileId, result.rows[0]);
@@ -104,7 +107,7 @@ export async function setStoreNotificationSeen(profileId: string, seen: boolean)
      on conflict (profile_id) do update set store_notification_seen = excluded.store_notification_seen
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
     [profileId, seen],
   );
   return toSettings(profileId, result.rows[0]);
@@ -159,7 +162,7 @@ export async function saveSettings(profileId: string, input: SaveSettingsInput):
        seasonal_theme = case when $13::boolean then excluded.seasonal_theme else user_settings.seasonal_theme end
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
     [profileId, notificationsEnabled, preferredTheme, sleepTime, focusTime, soundNotificationsEnabled,
      onboardingCompleted, reminderCheckinEnabled, reminderFocusEnabled, reminderSleepEnabled,
      seasonalThemesEnabled, seasonalTheme, seasonalThemeProvided],
@@ -177,7 +180,7 @@ export async function addCoins(profileId: string, amount: number, db: Pool | Poo
      on conflict (profile_id) do update set coins = user_settings.coins + excluded.coins
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
     [profileId, amount],
   );
   return toSettings(profileId, result.rows[0]);
@@ -210,8 +213,25 @@ export async function setLastSelectedAura(profileId: string, auraType: string | 
      on conflict (profile_id) do update set last_selected_aura = excluded.last_selected_aura
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
     [profileId, auraType],
+  );
+  return toSettings(profileId, result.rows[0]);
+}
+
+export async function setDailyFocusRankingVisible(profileId: string, visible: boolean): Promise<UserSettings> {
+  parseProfileId(profileId);
+  if (typeof visible !== "boolean") throw new ValidationError("Preferência de ranking inválida.");
+  await ensureProfile(profileId);
+  const result = await pool.query<SettingsRow>(
+    `insert into user_settings (profile_id, daily_focus_ranking_visible)
+     values ($1, $2)
+     on conflict (profile_id) do update
+       set daily_focus_ranking_visible = excluded.daily_focus_ranking_visible
+     returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
+               onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
+    [profileId, visible],
   );
   return toSettings(profileId, result.rows[0]);
 }

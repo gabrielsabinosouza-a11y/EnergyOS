@@ -1,14 +1,7 @@
 import pool from "../db";
 import type { DailyCheckin } from "@/types";
-import { ValidationError, parseDate, parseNumber, parseProfileId } from "./validation";
-import { creditXP } from "./xp";
-import { addCoins } from "./settings";
-import {
-  CHECKIN_XP,
-  CHECKIN_COINS,
-  STREAK_BONUS_XP_PER_DAY,
-  STREAK_BONUS_CAP,
-} from "../daily-limits";
+import { ValidationError, parseNumber, parseProfileId } from "./validation";
+import { grantCheckinRewards, updateCheckinLeagueXP } from "./checkin-rewards";
 
 interface CheckinRow {
   id: string | number;
@@ -67,11 +60,16 @@ export async function upsertCheckin(
   const trainingMinutes = input.trainingMinutes === undefined ? null : parseNumber(input.trainingMinutes, "Minutos de treino", { min: 0, max: 1440, integer: true });
   const energyScore = input.energyScore === undefined ? null : parseNumber(input.energyScore, "Nível de energia", { min: 1, max: 5, integer: true });
 
+  const client = await pool.connect();
   try {
+    await client.query("begin");
+
     // Atomic first-save detection: on a fresh INSERT xmax is 0; on a
     // conflict-update it is set. This closes the TOCTOU race where two
-    // concurrent first saves would both award the daily reward.
-    const result = await pool.query<CheckinRow & { inserted: boolean }>(
+    // concurrent first saves would both award the daily reward. The unique
+    // (profile_id, checkin_date) constraint serializes concurrent inserts —
+    // the loser takes the update path and sees xmax <> 0.
+    const result = await client.query<CheckinRow & { inserted: boolean }>(
       `insert into daily_checkins (profile_id, checkin_date, sleep_hours, study_minutes, training_minutes, energy_score)
        values ($1, $2, $3, $4, $5, $6)
        on conflict (profile_id, checkin_date) do update set
@@ -86,36 +84,42 @@ export async function upsertCheckin(
     if (!row) throw new Error("Failed to upsert checkin");
     const isNew = Boolean(row?.inserted);
 
-    if (isNew) {
-      // Base check-in reward (creditXP is idempotent via the ledger unique index)
-      const xpBase = await creditXP(profileId, "checkin", row.id, CHECKIN_XP);
-      await addCoins(profileId, CHECKIN_COINS);
+    let xpAwarded = 0;
+    let coinsAwarded = 0;
+    let leagueXp: number[] = [];
 
-      // Per-day streak bonus (capped). The ledger key is a numeric YYYYMMDD
-      // derived from the date (source_id is bigint; the raw "YYYY-MM-DD" string
-      // would not cast), so it can only be awarded once per day even under
-      // retries while matching the same per-day idempotency intent.
-      const streakRow = await pool.query<{ current_streak: number }>(
+    if (isNew) {
+      // Rewards commit atomically with the check-in row: a crash can never
+      // leave a saved check-in that "used up" the day without paying out,
+      // and a replayed/concurrent request can never pay twice.
+      const streakRow = await client.query<{ current_streak: number }>(
         `select current_streak from profiles where id = $1`,
         [profileId],
       );
       const streak = streakRow.rows[0]?.current_streak ?? 0;
-      const streakBonus = streak > 0 ? Math.min(streak * STREAK_BONUS_XP_PER_DAY, STREAK_BONUS_CAP) : 0;
-      const xpStreak = streakBonus > 0
-        ? await creditXP(profileId, "checkin_streak", Number(date.replaceAll("-", "")), streakBonus)
-        : 0;
 
-      return {
-        checkin: mapCheckin(row),
-        xpAwarded: xpBase + xpStreak,
-        coinsAwarded: CHECKIN_COINS,
-      };
+      const reward = await grantCheckinRewards(profileId, row.id, date, streak, client);
+      xpAwarded = reward.xpAwarded;
+      coinsAwarded = reward.coinsAwarded;
+      leagueXp = reward.leagueXp;
     }
 
-    return { checkin: mapCheckin(row), xpAwarded: 0, coinsAwarded: 0 };
+    await client.query("commit");
+
+    // League board is a separate aggregate — post it only after commit.
+    await updateCheckinLeagueXP(profileId, leagueXp);
+
+    return {
+      checkin: mapCheckin(row),
+      xpAwarded,
+      coinsAwarded,
+    };
   } catch (error) {
+    await client.query("rollback").catch(() => undefined);
     console.error('[checkins db] Error upserting checkin:', error);
     throw error;
+  } finally {
+    client.release();
   }
 }
 

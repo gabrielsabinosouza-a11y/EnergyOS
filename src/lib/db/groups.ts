@@ -196,10 +196,18 @@ export async function listGroups(profileId: string): Promise<GroupSummary[]> {
             ) as ment`
     : ", 0 as ment";
   const result = await pool.query<
-    GroupRow & { member_count: string | number; unread: string | number; ment: string | number }
+    GroupRow & { member_count: string | number; unread: string | number; ment: string | number; focus_now_count: string | number }
   >(
     `select g.id, g.name, g.avatar_emoji, g.avatar_url, g.created_by, g.created_at,
             (select count(*) from group_members m where m.group_id = g.id) as member_count,
+            (select count(*)::int from group_members active_member
+              where active_member.group_id = g.id
+                and exists (
+                  select 1 from focus_sessions active_session
+                   where active_session.profile_id = active_member.profile_id
+                     and active_session.ended_at is null
+                )
+            ) as focus_now_count,
             (
               select count(*)::int from group_messages gm
               where gm.group_id = g.id and gm.sender_id <> $1
@@ -241,6 +249,7 @@ export async function listGroups(profileId: string): Promise<GroupSummary[]> {
     avatarEmoji: row.avatar_emoji,
     avatarUrl: row.avatar_url ?? undefined,
     memberCount: Number(row.member_count),
+    focusNowCount: Number(row.focus_now_count),
     weeklyFocusMinutes: minutesByGroup.get(Number(row.id)) ?? 0,
     unreadCount: Number(row.unread),
     mentionCount: Number(row.ment),

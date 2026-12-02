@@ -11,6 +11,7 @@ import { useStoreSeen } from "@/lib/store-seen";
 import { SidebarProfile } from "@/components/sidebar-profile";
 
 function iconPath(icon: NavigationItem["icon"]) {
+  if (icon === "social") return "/icons/social.png";
   return `/sidebar_menu/${icon === "league" ? "leaderboard" : icon}.png`;
 }
 
@@ -61,9 +62,8 @@ function useUnreadCounts() {
 }
 
 /** Badge count for a nav item given its badge kind and the unread counts. */
-function badgeCountFor(kind: "dm" | "group" | "season" | null | undefined, counts: { dmUnread: number; groupUnread: number; seasonNew: boolean }): number {
-  if (kind === "dm") return counts.dmUnread;
-  if (kind === "group") return counts.groupUnread;
+function badgeCountFor(kind: "social" | "season" | null | undefined, counts: { dmUnread: number; groupUnread: number; seasonNew: boolean }): number {
+  if (kind === "social") return counts.dmUnread + counts.groupUnread;
   if (kind === "season") return counts.seasonNew ? 1 : 0;
   return 0;
 }

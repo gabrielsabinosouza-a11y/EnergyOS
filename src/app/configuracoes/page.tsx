@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, LayoutGroup } from "framer-motion";
 import { deleteUser, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "firebase/auth";
 import { useAuthRedirect } from "@/lib/auth-context";
@@ -15,7 +15,7 @@ import { AppShell } from "@/components/app-shell";
 import { Header } from "@/components/navigation";
 import { requestNotificationPermission, notificationPermission } from "@/lib/reminders";
 
-type SettingsForm = Omit<UserSettings, "profileId">;
+type SettingsForm = Omit<UserSettings, "profileId" | "dailyFocusRankingVisible">;
 
 const defaultSettings: SettingsForm = {
   notificationsEnabled: true,
@@ -34,12 +34,12 @@ const defaultSettings: SettingsForm = {
 
 export default function ConfiguracoesPage() {
   const { user, loading, logout } = useAuthRedirect({ ifGuest: "/" });
+  const userId = user?.uid;
   const { setTheme: setUITheme } = useTheme();
   const router = useRouter();
 
-  // Last-saved snapshot — used to compute dirty state
-  const savedRef = useRef<SettingsForm>(defaultSettings);
   const [form, setForm] = useState<SettingsForm>(defaultSettings);
+  const [savedForm, setSavedForm] = useState<SettingsForm>(defaultSettings);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -47,6 +47,8 @@ export default function ConfiguracoesPage() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [permTick, setPermTick] = useState(0);
+  const [dailyFocusRankingVisible, setDailyFocusRankingVisible] = useState(true);
+  const [savingDailyFocusVisibility, setSavingDailyFocusVisibility] = useState(false);
 
   // Password change state
   const [pwdCurrent, setPwdCurrent] = useState("");
@@ -59,10 +61,10 @@ export default function ConfiguracoesPage() {
   // Check if user has a password provider (email/password auth)
   const hasPassword = user?.providerData?.some((p) => p.providerId === "password") ?? false;
 
-  const isDirty = JSON.stringify(form) !== JSON.stringify(savedRef.current);
+  const isDirty = JSON.stringify(form) !== JSON.stringify(savedForm);
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     let active = true;
     void api.getSettings().then((s) => {
       if (!active) return;
@@ -80,14 +82,15 @@ export default function ConfiguracoesPage() {
         seasonalThemesEnabled: s.seasonalThemesEnabled ?? true,
         seasonalTheme: s.seasonalTheme ?? "auto",
       };
-      savedRef.current = loaded;
+      setSavedForm(loaded);
       setForm(loaded);
+      setDailyFocusRankingVisible(s.dailyFocusRankingVisible ?? true);
       setUITheme(s.preferredTheme);
     }).catch(() => {
       if (active) setLoadError("Não foi possível carregar suas preferências.");
     });
     return () => { active = false; };
-  }, [user?.uid, setUITheme]);
+  }, [userId, setUITheme]);
 
   if (loading || !user) return <LoadingScreen />;
 
@@ -95,6 +98,22 @@ export default function ConfiguracoesPage() {
     setForm((prev) => ({ ...prev, [key]: value }));
     // Apply theme to UI immediately for live preview — but don't persist yet
     if (key === "preferredTheme") setUITheme(value as SettingsForm["preferredTheme"]);
+  }
+
+  async function handleDailyFocusVisibilityChange(visible: boolean) {
+    if (savingDailyFocusVisibility) return;
+    const previous = dailyFocusRankingVisible;
+    setDailyFocusRankingVisible(visible);
+    setSavingDailyFocusVisibility(true);
+    setSaveError("");
+    try {
+      await api.updateDailyFocusRankingVisible(visible);
+    } catch (error) {
+      setDailyFocusRankingVisible(previous);
+      setSaveError(`Não foi possível salvar a privacidade do ranking: ${error instanceof Error ? error.message : "Erro desconhecido."}`);
+    } finally {
+      setSavingDailyFocusVisibility(false);
+    }
   }
 
   // Enabling a reminder requests notification permission on the gesture when
@@ -143,7 +162,7 @@ export default function ConfiguracoesPage() {
         seasonalThemesEnabled: form.seasonalThemesEnabled,
         seasonalTheme: form.seasonalTheme ?? "auto",
       });
-      savedRef.current = { ...form };
+      setSavedForm({ ...form });
       setSaveSuccess(true);
       // Re-apply reminders app-wide without waiting for the next focus/visibility.
       window.dispatchEvent(new Event("energyos:settings-changed"));
@@ -152,8 +171,8 @@ export default function ConfiguracoesPage() {
       const msg = err instanceof Error ? err.message : "Erro desconhecido.";
       setSaveError(`Não foi possível salvar as preferências: ${msg}`);
       // Revert theme preview to last saved value on failure
-      setUITheme(savedRef.current.preferredTheme);
-      setForm({ ...savedRef.current });
+      setUITheme(savedForm.preferredTheme);
+      setForm({ ...savedForm });
     } finally {
       setSaving(false);
     }
@@ -299,6 +318,17 @@ export default function ConfiguracoesPage() {
                 </div>
               </div>
             </div>
+          </motion.div>
+
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.07 } }} className="panel p-6">
+            <span className="eyebrow muted mb-4 block">SOCIAL</span>
+            <ToggleRow
+              label="Aparecer no ranking de foco do dia"
+              description="Quando desativado, seu perfil não aparece para outras pessoas. Sua posição continua visível somente para você."
+              checked={dailyFocusRankingVisible}
+              onChange={handleDailyFocusVisibilityChange}
+            />
+            {savingDailyFocusVisibility && <p className="mt-3 text-xs text-[var(--text-muted)]">Salvando preferência…</p>}
           </motion.div>
 
           {/* Horários */}

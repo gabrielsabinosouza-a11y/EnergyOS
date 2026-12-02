@@ -102,6 +102,7 @@ alter table user_settings add column if not exists seasonal_themes_enabled boole
 
 -- Fuso horário local do usuário (atribuição de dia; default produto).
 alter table user_settings add column if not exists timezone text not null default 'America/Sao_Paulo';
+alter table user_settings add column if not exists daily_focus_ranking_visible boolean not null default true;
 
 create index if not exists goals_profile_idx on goals(profile_id);
 create index if not exists habits_goal_idx on habits(goal_id);
@@ -405,6 +406,7 @@ create table if not exists focus_sessions (
   target_duration_minutes integer not null default 25,
   started_at timestamptz not null default now(),
   ended_at timestamptz,
+  focus_date date,
   task_id bigint references tasks(id) on delete set null,
   xp_earned integer not null default 0,
   paused_count integer
@@ -414,6 +416,7 @@ alter table focus_sessions add column if not exists room_id bigint references fo
 alter table focus_sessions add column if not exists energy_type text;
 alter table focus_sessions add column if not exists paused_count integer;
 alter table focus_sessions add column if not exists end_reason text;
+alter table focus_sessions add column if not exists focus_date date;
 alter table focus_sessions add column if not exists focused_seconds integer not null default 0;
 alter table focus_sessions add column if not exists paused_at timestamptz;
 alter table focus_sessions add column if not exists total_paused_seconds integer not null default 0;
@@ -423,6 +426,10 @@ alter table focus_sessions add constraint focus_sessions_end_reason_check
   check (end_reason is null or end_reason in ('completed', 'gave_up'));
 
 create index if not exists focus_sessions_profile_idx on focus_sessions(profile_id, started_at desc);
+create index if not exists focus_sessions_daily_leaderboard_idx
+  on focus_sessions(focus_date, profile_id)
+  include (duration_minutes, end_reason)
+  where focus_date is not null and duration_minutes > 0;
 create index if not exists focus_sessions_room_idx on focus_sessions(room_id);
 
 -- ── Garden (Meu Jardim) ─────────────────────────────────────────────────────

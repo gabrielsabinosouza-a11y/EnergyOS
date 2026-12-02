@@ -5,9 +5,8 @@ export type NavigationItem = {
     | "planner"
     | "consistency"
     | "focusRooms"
-    | "friends"
+    | "social"
     | "league"
-    | "groups"
     | "store"
     | "garden"
     | "profile"
@@ -22,15 +21,14 @@ export type NavigationItem = {
     | "planner"
     | "consistency"
     | "rooms"
-    | "friends"
+    | "social"
     | "league"
-    | "groups"
     | "store"
     | "garden"
     | "profile"
     | "settings";
   order: number;
-  badge?: "dm" | "group" | "season";
+  badge?: "social" | "season";
 };
 
 export const navigationItems: readonly NavigationItem[] = [
@@ -80,14 +78,14 @@ export const navigationItems: readonly NavigationItem[] = [
     order: 5,
   },
   {
-    id: "friends",
-    label: "Amigos",
+    id: "social",
+    label: "Social",
     shortLabel: "Social",
-    route: "/amigos",
+    route: "/social",
     mobileRoute: "/social",
-    icon: "friends",
+    icon: "social",
     order: 6,
-    badge: "dm",
+    badge: "social",
   },
   {
     id: "league",
@@ -99,23 +97,13 @@ export const navigationItems: readonly NavigationItem[] = [
     order: 7,
   },
   {
-    id: "groups",
-    label: "Grupos",
-    shortLabel: "Grupos",
-    route: "/grupos",
-    mobileRoute: "/social",
-    icon: "groups",
-    order: 8,
-    badge: "group",
-  },
-  {
     id: "store",
     label: "Loja",
     shortLabel: "Loja",
     route: "/loja",
     mobileRoute: "/more/store",
     icon: "store",
-    order: 9,
+    order: 8,
     badge: "season",
   },
   {
@@ -125,7 +113,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/jardim",
     mobileRoute: "/more/garden",
     icon: "garden",
-    order: 10,
+    order: 9,
   },
   {
     id: "profile",
@@ -134,7 +122,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/perfil",
     mobileRoute: "/profile",
     icon: "profile",
-    order: 11,
+    order: 10,
   },
   {
     id: "settings",
@@ -143,7 +131,7 @@ export const navigationItems: readonly NavigationItem[] = [
     route: "/configuracoes",
     mobileRoute: "/more/settings",
     icon: "settings",
-    order: 12,
+    order: 11,
   },
 ] as const;
 

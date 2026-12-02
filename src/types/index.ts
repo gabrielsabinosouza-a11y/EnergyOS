@@ -334,6 +334,7 @@ export interface GroupSummary {
   avatarEmoji: string;
   avatarUrl?: string;
   memberCount: number;
+  focusNowCount?: number;
   weeklyFocusMinutes: number;
   unreadCount: number;
   /** Unread group messages where the current user was @-mentioned (or @everyone). */
@@ -535,6 +536,7 @@ export interface UserSettings {
   seasonalTheme?: string | null;
   /** True once the user has visited /loja — hides the seasonal dot forever. */
   storeNotificationSeen?: boolean | null;
+  dailyFocusRankingVisible?: boolean;
 }
 
 export interface Metric {

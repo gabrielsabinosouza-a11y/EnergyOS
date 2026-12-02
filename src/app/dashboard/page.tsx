@@ -1068,7 +1068,7 @@ function DashboardContent() {
 
             <motion.button
               onClick={saveCheckin}
-              disabled={checkinSaving}
+              disabled={checkinSaving || checkinSaved}
               whileTap={reduced ? undefined : { scale: 0.97 }}
               whileHover={reduced ? undefined : { scale: 1.02 }}
               transition={{ type: "spring", stiffness: 400, damping: 20 }}
