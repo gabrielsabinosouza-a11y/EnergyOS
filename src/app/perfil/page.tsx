@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { updateProfile } from "firebase/auth";
 import { useAuthRedirect } from "@/lib/auth-context";
@@ -11,9 +11,8 @@ import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
 import { api } from "@/lib/api-client";
 import type { DashboardSnapshot } from "@/lib/api-client";
-import type { AchievementProgress, User, UserXP } from "@/types";
+import type { AchievementProgress, User } from "@/types";
 import { AvatarWithFrame } from "@/components/avatar";
-import { ProfileBanner } from "@/components/profile-banner";
 import { CoinIcon } from "@/components/coin-icon";
 import { XpIcon } from "@/components/xp-icon";
 import Image from "next/image";
@@ -41,8 +40,6 @@ import {
   Top1GlobalBadge,
 } from "@/lib/achievement-ui";
 import { MonthlyRecapPremium } from "@/components/dashboard/monthly-recap-premium";
-import { RankBadgeFromData, RankBadge } from "@/components/rank-badge";
-import type { RankTier } from "@/lib/ranks";
 // Keep the old import for fallback if needed
 import { MonthlyRecap } from "@/components/dashboard/monthly-recap";
 import type { MonthlyRecap as MonthlyRecapType } from "@/types";
@@ -83,17 +80,6 @@ const fadeUp = {
 const FEATURED_SIZE = 92;
 const GRID_SIZE = 104;
 const MAX_FEATURED_ACHIEVEMENTS = 6;
-/**
- * Converts database rank values into valid RankTier values.
- * Valid tiers are strictly 1, 2, 3 and 4.
- */
-function toRankTier(value: number | null | undefined): RankTier | null {
-  if (value === 1 || value === 2 || value === 3 || value === 4) {
-    return value;
-  }
-
-  return null;
-}
 
 /* ------------------------------------------------------------------ */
 /*  Achievement detail modal                                          */
@@ -247,16 +233,11 @@ export default function PerfilPage() {
   const [photoError, setPhotoError] = useState("");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [equippedDecorationId, setEquippedDecorationId] = useState<string | undefined>();
-  const [bannerImageUrl, setBannerImageUrl] = useState<string | null>(null);
-  const [hasCustomBanner, setHasCustomBanner] = useState(false);
-  const [bannerSaving, setBannerSaving] = useState(false);
-  const [bannerError, setBannerError] = useState("");
   const [dashboard, setDashboard] = useState<DashboardSnapshot | null>(null);
   const [dbUser, setDbUser] = useState<User | null>(null);
   const [settingsCoins, setSettingsCoins] = useState<number | null>(null);
   const [profileStreak, setProfileStreak] = useState<{ current: number; longest: number } | null>(null);
   const [lifetimeFocusMinutes, setLifetimeFocusMinutes] = useState(0);
-  const [focusXp, setFocusXp] = useState<UserXP | null>(null);
   const [achievements, setAchievements] = useState<AchievementProgress[]>([]);
   const [featuredAchievementIds, setFeaturedAchievementIds] = useState<string[]>([]);
   const [savedFeaturedAchievementIds, setSavedFeaturedAchievementIds] = useState<string[]>([]);
@@ -268,32 +249,8 @@ export default function PerfilPage() {
   const [generatingRecap, setGeneratingRecap] = useState(false);
   const [recapError, setRecapError] = useState("");
   const [recapSuccess, setRecapSuccess] = useState("");
-  const [envStatus, setEnvStatus] = useState<{ groups: { label: string; vars: { key: string; set: boolean; value: string | null }[] }[]; allSet: boolean } | null>(null);
-  const [showEnv, setShowEnv] = useState(false);
-  const [rankDataReady, setRankDataReady] = useState(false);
-  const [focusResult, setFocusResult] = useState<{ xp: UserXP; lifetimeFocusMinutes: number } | null>(null);
-  const [seenRankTier, setSeenRankTier] = useState<RankTier | null>(null);
-
-  const handleMarkSeen = useCallback(
-    async (tier: RankTier) => {
-      try {
-        await api.updateSeenRankTier(tier);
-        setSeenRankTier(tier);
-      } catch (e) {
-        console.error("[perfil] falha ao marcar rank como visto:", e);
-      }
-    },
-    [setSeenRankTier],
-  );
-
   const fileRef = useRef<HTMLInputElement>(null);
-  const bannerFileRef = useRef<HTMLInputElement>(null);
   const reduced = useReducedMotion();
-
-
-  const xp = focusXp;
-  const unlockedCount = achievements.filter((a) => a.unlockedTier > 0).length;
-  const totalCount = achievements.length;
 
   useEffect(() => {
     if (!user) return;
@@ -323,28 +280,10 @@ export default function PerfilPage() {
       if (recapResult?.recaps) setRecaps(recapResult.recaps);
       if (profileResult?.user?.photoUrl) setPhotoUrl(profileResult.user.photoUrl);
       
-      if (focusResult) {
-  setLifetimeFocusMinutes(focusResult.lifetimeFocusMinutes);
-  setFocusXp(focusResult.xp ?? null);
-}
-      
+      if (focusResult) setLifetimeFocusMinutes(focusResult.lifetimeFocusMinutes);
+      if (profileResult?.user) setDbUser(profileResult.user);
       if (profileResult?.user?.equippedDecorationId) setEquippedDecorationId(profileResult.user.equippedDecorationId);
-      if (focusResult) { setLifetimeFocusMinutes(focusResult.lifetimeFocusMinutes); setFocusResult({ xp: focusResult.xp, lifetimeFocusMinutes: focusResult.lifetimeFocusMinutes }); }
-      if (profileResult?.user?.bannerImageUrl) setBannerImageUrl(profileResult.user.bannerImageUrl);
-      if (profileResult?.user?.hasCustomBanner) setHasCustomBanner(profileResult.user.hasCustomBanner);
       if (settingsResult) setSettingsCoins(settingsResult.coins);
-      setRankDataReady(true);
-
-      // Fetch env-status only for admin users (role-based check, not hardcoded email)
-      const dbUser = profileResult?.user;
-      if (dbUser?.role === "admin") {
-        api
-          .getEnvStatus()
-          .then((env) => { if (active) setEnvStatus(env); })
-          .catch((e) => { console.error("[perfil] falha ao carregar env-status:", e); });
-      } else {
-        setEnvStatus(null);
-      }
     });
     return () => { active = false; };
   }, [user?.uid]);
@@ -436,43 +375,6 @@ export default function PerfilPage() {
       setPhotoError("Não foi possível enviar a foto.");
     } finally {
       setPhotoSaving(false);
-      event.target.value = "";
-    }
-  }
-
-  async function uploadBanner(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
-      setBannerError("Escolha uma imagem de até 5 MB.");
-      return;
-    }
-    setBannerSaving(true);
-    setBannerError("");
-    try {
-      const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-      const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-      if (!cloudName || !uploadPreset) {
-        throw new Error("Cloudinary is not configured");
-      }
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("upload_preset", uploadPreset);
-      const res = await fetch(
-        `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-        { method: "POST", body: formData },
-      );
-      if (!res.ok) throw new Error("Upload failed");
-      const data = await res.json();
-      await api.updateBannerImage(data.secure_url);
-      setBannerImageUrl(data.secure_url);
-      setHasCustomBanner(true);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } catch {
-      setBannerError("Não foi possível enviar o banner.");
-    } finally {
-      setBannerSaving(false);
       event.target.value = "";
     }
   }
@@ -582,49 +484,6 @@ export default function PerfilPage() {
         <div className="mx-auto max-w-3xl">
           <Header eyebrow="CONTA" title="Meu perfil" />
 
-          {/* ─── Env / config status (diagnostic) ─────────────── */}
-          {envStatus && (
-            <button
-              onClick={() => setShowEnv((v) => !v)}
-              className="mb-6 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-4 py-3 text-left text-sm transition-colors hover:border-[var(--accent-border)]"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-[var(--text)]">Status do ambiente</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    envStatus.allSet
-                      ? "bg-green-500/15 text-green-400"
-                      : "bg-amber-500/15 text-amber-400"
-                  }`}
-                >
-                  {envStatus.allSet ? "Todas configuradas" : "Faltam variáveis"}
-                </span>
-              </div>
-              {showEnv && (
-                <div className="mt-3 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                  {envStatus.groups.map((group) => (
-                    <div key={group.label}>
-                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">
-                        {group.label}
-                      </p>
-                      <ul className="space-y-0.5">
-                        {group.vars.map((v) => (
-                          <li key={v.key} className="flex items-center justify-between gap-2 text-xs">
-                            <span className="truncate font-mono text-[var(--text-muted)]">{v.key}</span>
-                            <span className={v.set ? "text-green-400" : "text-red-400"}>
-                              {v.set ? `✓ ${v.value ?? ""}` : "não definida"}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                  <p className="text-[10px] text-[var(--text-faint)]">Valores mascarados por segurança.</p>
-                </div>
-              )}
-            </button>
-          )}
-
           <input
             ref={fileRef}
             type="file"
@@ -634,21 +493,12 @@ export default function PerfilPage() {
             disabled={photoSaving}
           />
 
-          <input
-            ref={bannerFileRef}
-            type="file"
-            accept="image/*"
-            onChange={uploadBanner}
-            className="sr-only"
-            disabled={bannerSaving}
-          />
-
           {/* ─── Hero header ───────────────────────────────────── */}
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className={`glass-card relative mb-6 overflow-hidden`}
+            className="glass-card relative mb-6 overflow-hidden"
           >
             {/* subtle ambient tint matching equipped frame rarity */}
             <div
@@ -659,27 +509,8 @@ export default function PerfilPage() {
               }}
             />
 
-            {hasCustomBanner && (
-              <ProfileBanner imageUrl={bannerImageUrl} alt="Banner do perfil">
-                <button
-                  type="button"
-                  onClick={() => bannerFileRef.current?.click()}
-                  disabled={bannerSaving}
-                  className="pointer-events-auto absolute bottom-3 right-3 z-20 flex items-center gap-1.5 rounded-lg bg-black/55 px-2.5 py-1.5 text-[11px] font-medium text-white backdrop-blur transition hover:bg-black/75 disabled:opacity-60"
-                >
-                  {bannerSaving ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}
-                  {bannerSaving ? "Enviando..." : bannerImageUrl ? "Trocar banner" : "Enviar banner"}
-                </button>
-                {bannerError && (
-                  <p className="pointer-events-auto absolute left-3 top-3 z-20 max-w-[70%] truncate rounded-lg bg-black/55 px-2.5 py-1.5 text-[11px] text-[var(--red)] backdrop-blur">
-                    {bannerError}
-                  </p>
-                )}
-              </ProfileBanner>
-            )}
-
-            <div className={`relative z-[1] p-6 sm:p-8 ${hasCustomBanner ? "pt-0" : ""}`}>
-              <div className={`flex flex-col items-center gap-5 text-center ${hasCustomBanner ? "-mt-10" : ""} sm:flex-row sm:text-left`}>
+            <div className="relative z-[1] p-6 sm:p-8">
+              <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
                 <div className="relative z-10 shrink-0">
                   <AvatarWithFrame
                     photoUrl={avatarSrc}
@@ -744,22 +575,6 @@ export default function PerfilPage() {
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {createdAt}</p>
                   {saved && <p className="mt-1 text-xs text-[var(--accent)]">Salvo!</p>}
                   {photoError && <p className="mt-1 text-xs text-[var(--red)]">{photoError}</p>}
-                </div>
-
-                {/* ─── Rank badge (right side on desktop, below name on mobile) ─── */}
-                <div className="shrink-0 sm:ml-auto mt-4 sm:mt-0">
-                  <RankBadgeFromData
-                    xp={xp}
-                    unlockedAchievements={unlockedCount}
-                    totalAchievements={totalCount}
-                    size="lg"
-                    maxRankTier={(dbUser?.maxRankTier as RankTier | undefined) ?? undefined}
-                    seenRankTier={seenRankTier ?? undefined}
-                    onRankUp={(from, to, rank) => {
-                      console.log(`[perfil] rank-up: tier ${from} → tier ${to} (${rank.name})`);
-                    }}
-                    markSeen={handleMarkSeen}
-                  />
                 </div>
               </div>
 
