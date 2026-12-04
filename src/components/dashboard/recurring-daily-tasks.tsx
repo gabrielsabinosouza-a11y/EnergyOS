@@ -88,7 +88,7 @@ function SortableHabitRow({
         <GripVertical size={14} />
       </button>
 
-      <HabitIcon habit={task} size="sm" />
+      <HabitIcon habit={task} completed={task.isCompleted} size="sm" />
 
       {task.dailyTarget === 1 ? (
         <button

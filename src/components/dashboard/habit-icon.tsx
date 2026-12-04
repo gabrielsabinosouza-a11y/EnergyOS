@@ -11,6 +11,7 @@ type HabitIconSize = keyof typeof TILE_SIZES;
 
 interface HabitIconProps {
   habit: Pick<UserDailyTask, "iconType" | "iconValue" | "color" | "title">;
+  completed?: boolean;
   /** Preset tile size. Default "md" (48px). */
   size?: HabitIconSize;
   className?: string;
@@ -24,13 +25,15 @@ interface HabitIconProps {
  * - App icons: ~70% of tile, object-fit: contain, centered.
  * - Emoji: fixed font size scaled to tile, centered.
  */
-export function HabitIcon({ habit, size = "md", className = "" }: HabitIconProps) {
+export function HabitIcon({ habit, completed = false, size = "md", className = "" }: HabitIconProps) {
   const [failedSource, setFailedSource] = useState("");
   const tilePx = TILE_SIZES[size];
-  const isEmoji = habit.iconType === "emoji" && Boolean(habit.iconValue);
-  const requestedSource = habit.iconType === "image" && Boolean(habit.iconValue)
-    ? habit.iconValue
-    : getHabitAsset(habit.iconValue).path;
+  const isEmoji = !completed && habit.iconType === "emoji" && Boolean(habit.iconValue);
+  const requestedSource = completed
+    ? "/habit-icons/check.png"
+    : habit.iconType === "image" && Boolean(habit.iconValue)
+      ? habit.iconValue
+      : getHabitAsset(habit.iconValue).path;
   const src = failedSource === requestedSource
     ? getHabitAsset(DEFAULT_HABIT_ICON_ID).path
     : requestedSource;
@@ -56,7 +59,7 @@ export function HabitIcon({ habit, size = "md", className = "" }: HabitIconProps
       ) : (
         <Image
           src={src}
-          alt={`${habit.title} ícone`}
+          alt={completed ? `${habit.title} concluído` : `${habit.title} ícone`}
           width={assetPx}
           height={assetPx}
           unoptimized

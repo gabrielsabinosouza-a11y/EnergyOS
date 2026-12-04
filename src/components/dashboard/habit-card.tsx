@@ -107,7 +107,7 @@ export function HabitCard({ task, logs, today, year, tab, busyTaskId, onProgress
     >
       {/* Header row: icon + name/streak + edit + check */}
       <div className="flex items-center gap-3">
-        <HabitIcon habit={task} size="md" />
+        <HabitIcon habit={task} completed={doneToday} size="md" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold text-[15px] text-[var(--text)]">{task.title}</p>
           <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--text-muted)]">
