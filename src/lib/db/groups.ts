@@ -7,6 +7,7 @@ import { getWeeklyFocusMinutesForProfiles } from "./focus";
 import { sundayWeekStartIso, todayIso } from "./dates";
 import { xpFromMinutes } from "./league";
 import { getGroupTotalMinutes, getGroupMemberContributions, getGroupGlobalRank, getPeriodRange, type Period } from "./group-leaderboard";
+import { tryCreateNotification } from "./notifications";
 
 const GROUP_EMOJIS = new Set(["⚡", "🔥", "✨", "💎", "🌙", "☀️", "🌊", "🌿", "🎯", "💜", "🌀", "⭐", "🚀", "🧠"]);
 
@@ -1210,17 +1211,36 @@ export async function inviteToGroup(profileId: string, groupId: number, inviteId
     }
   }
 
+  const [group, inviter] = await Promise.all([
+    pool.query<{ name: string }>(`select name from groups where id = $1`, [groupId]),
+    pool.query<{ display_name: string }>(`select display_name from profiles where id = $1`, [profileId]),
+  ]);
+  if (!group.rows[0]) throw new NotFoundError("Grupo não encontrado.");
+  const groupName = group.rows[0].name;
+  const inviterName = inviter.rows[0]?.display_name ?? "Alguém";
+
   for (const id of uniqueIds) {
-    await pool.query(
+    const invite = await pool.query<{ id: string | number }>(
       `insert into group_invites (group_id, invited_profile_id, invited_by_profile_id)
        select $1, $2, $3
        where not exists (
          select 1 from group_members
           where group_id = $1 and profile_id = $2
        )
-       on conflict (group_id, invited_profile_id) where status = 'pending' do nothing`,
+       on conflict (group_id, invited_profile_id) where status = 'pending' do nothing
+       returning id`,
       [groupId, id, profileId],
     );
+    if (invite.rows[0]) {
+      await tryCreateNotification({
+        userId: id,
+        type: "group_invite",
+        title: "Convite para um grupo",
+        body: `${inviterName} convidou você para ${groupName}.`,
+        data: { url: `/social?panel=groups&group=${groupId}` },
+        idempotencyKey: `group-invite:${invite.rows[0].id}`,
+      });
+    }
   }
 }
 

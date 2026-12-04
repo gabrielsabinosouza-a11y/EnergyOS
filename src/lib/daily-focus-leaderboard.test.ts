@@ -42,6 +42,7 @@ test("the endpoint payload hides opted-out users but keeps the viewer's private 
       displayName: "Private",
       avatarUrl: "https://example.test/avatar.png",
       badge: "TOP 1",
+      rankTitle: "Veterano",
       totalMinutes: 30,
       reachedAt: "2026-12-02T11:00:00.000Z",
       visible: false,
@@ -61,6 +62,7 @@ test("the endpoint payload hides opted-out users but keeps the viewer's private 
     displayName: "Private",
     avatarUrl: "https://example.test/avatar.png",
     badge: "TOP 1",
+    rankTitle: "Veterano",
     rank: 2,
     totalMinutes: 30,
     visible: false,
@@ -130,9 +132,41 @@ test("the endpoint response exposes only the documented leaderboard fields", () 
   );
   assert.deepEqual(Object.keys(response).sort(), ["date", "resetAt", "timezone", "top", "yourPosition"]);
   assert.deepEqual(Object.keys(response.top[0]).sort(), [
-    "avatarUrl", "badge", "displayName", "isCurrentUser", "rank", "totalMinutes", "userId",
+    "avatarUrl", "badge", "displayName", "isCurrentUser", "rank", "rankTitle", "totalMinutes", "userId",
   ]);
   assert.deepEqual(Object.keys(response.yourPosition ?? {}).sort(), [
-    "avatarUrl", "badge", "displayName", "rank", "totalMinutes", "userId", "visible",
+    "avatarUrl", "badge", "displayName", "rank", "rankTitle", "totalMinutes", "userId", "visible",
   ]);
+});
+
+test("rank titles flow from rows into top entries and the pinned viewer row", () => {
+  const rows: DailyFocusResponseRow[] = [
+    {
+      bucket: "top",
+      userId: "u1",
+      displayName: "One",
+      avatarUrl: null,
+      badge: null,
+      rankTitle: "Mestre",
+      totalMinutes: 200,
+      reachedAt: "2026-12-02T10:00:00.000Z",
+      visible: true,
+      rank: 1,
+    },
+    {
+      bucket: "viewer",
+      userId: "me",
+      displayName: "Me",
+      avatarUrl: null,
+      badge: null,
+      rankTitle: "Aprendiz",
+      totalMinutes: 60,
+      reachedAt: "2026-12-02T11:00:00.000Z",
+      visible: true,
+      rank: 11,
+    },
+  ];
+  const response = buildDailyFocusResponse(rows, "me", "2026-12-02", "UTC", "2026-12-03T00:00:00.000Z");
+  assert.equal(response.top[0].rankTitle, "Mestre");
+  assert.equal(response.yourPosition?.rankTitle, "Aprendiz");
 });

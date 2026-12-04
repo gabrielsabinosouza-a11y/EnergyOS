@@ -10,9 +10,11 @@ import { api } from "@/lib/api-client";
 import { SPRING } from "@/lib/design-tokens";
 import { useRouter } from "next/navigation";
 import { levelFromXP } from "@/lib/xp-levels";
+import { NotificationCenter } from "./notification-center";
 
 export const COIN_BALANCE_EVENT = "energyos:coin-balance";
 export const XP_BALANCE_EVENT = "energyos:xp-balance";
+const HEADER_POPOVER_OPEN_EVENT = "energyos:header-popover-open";
 
 export function publishCoinBalance(balance: number): void {
   window.dispatchEvent(new CustomEvent(COIN_BALANCE_EVENT, { detail: { balance } }));
@@ -67,6 +69,12 @@ export function HeaderPills({
       if (coinPulseTimer.current) clearTimeout(coinPulseTimer.current);
     };
   }, [onCoinsChange]);
+
+  useEffect(() => {
+    const closeXp = () => setXpOpen(false);
+    window.addEventListener(HEADER_POPOVER_OPEN_EVENT, closeXp);
+    return () => window.removeEventListener(HEADER_POPOVER_OPEN_EVENT, closeXp);
+  }, []);
 
   // Listen for XP balance updates
   useEffect(() => {
@@ -166,7 +174,10 @@ export function HeaderPills({
               borderColor: "rgba(182,156,255,.4)",
             }}
             whileTap={{ scale: 0.97 }}
-            onClick={() => setXpOpen(!xpOpen)}
+            onClick={() => {
+              window.dispatchEvent(new Event(HEADER_POPOVER_OPEN_EVENT));
+              setXpOpen(!xpOpen);
+            }}
             className="flex items-center gap-1.5 rounded-full border border-[#b69cff]/30 bg-[color-mix(in_srgb,var(--bg-surface)_88%,transparent)] px-3 py-1.5 shadow-lg backdrop-blur-md transition hover:border-[#b69cff]/50"
             style={{
               boxShadow:
@@ -262,6 +273,7 @@ export function HeaderPills({
           </AnimatePresence>
         </div>
       )}
+      <NotificationCenter />
     </div>
   );
 }

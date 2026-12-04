@@ -7,6 +7,7 @@ import { addCoins } from "./settings";
 import { addLeagueXP } from "./league-new";
 import { calculateXPWithBoost } from "./xp-boost";
 import { levelFromXP } from "../xp-levels";
+import { createNotification } from "./notifications";
 
 interface XPRow {
   profile_id: string;
@@ -71,12 +72,33 @@ export async function creditXP(
   );
   if (!ledger.rows[0]) return 0;
 
-  await db.query(
+  const previous = await db.query<{ total_xp: string | number }>(
+    `select total_xp from user_xp where profile_id = $1`,
+    [profileId],
+  );
+  const previousTotal = Number(previous.rows[0]?.total_xp ?? 0);
+  const updated = await db.query<{ total_xp: string | number }>(
     `insert into user_xp (profile_id, total_xp, level, updated_at)
      values ($1, $2, 1, now())
-     on conflict (profile_id) do update set total_xp = user_xp.total_xp + $2, updated_at = now()`,
+     on conflict (profile_id) do update set total_xp = user_xp.total_xp + $2, updated_at = now()
+     returning total_xp`,
     [profileId, finalXP],
   );
+  const nextTotal = Number(updated.rows[0]?.total_xp ?? previousTotal + finalXP);
+  const previousLevel = levelFromXP(previousTotal);
+  const nextLevel = levelFromXP(nextTotal);
+  if (nextLevel.level > previousLevel.level) {
+    const notification = {
+      userId: profileId,
+      type: "level_up" as const,
+      title: "Novo nível alcançado!",
+      body: `Você chegou ao nível ${nextLevel.label}.`,
+      data: { url: "/perfil", level: nextLevel.level },
+      idempotencyKey: `level:${nextLevel.level}`,
+    };
+    if (options?.db) await createNotification(notification, options.db);
+    else await createNotification(notification);
+  }
   if (options?.recordMission !== false) {
     await recordMissionProgress(profileId, "XP_EARNED", {
       incrementBy: finalXP,

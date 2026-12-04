@@ -10,6 +10,7 @@ import { ENERGY_TYPES } from "../energy-assets";
 import { getOwnedAuras } from "./store";
 import { APP_TIMEZONE } from "./dates";
 import { STREAK_TIERS, streakTierForValue } from "../streak-tiers";
+import { tryCreateNotification } from "./notifications";
 
 export const ACHIEVEMENT_THRESHOLDS: Record<string, number[]> = {
   streak_master: [...STREAK_TIERS],
@@ -411,6 +412,16 @@ export async function listAchievementProgress(profileId: string): Promise<Achiev
     // surfaced exactly once; `!prev.seen_at` additionally re-surfaces a tier that
     // was unlocked but never confirmed (e.g. tab refreshed before dismiss).
     const justUnlocked = unlockedTier > 0 && (newlyUnlocked || !prev?.seen_at);
+    if (newlyUnlocked) {
+      await tryCreateNotification({
+        userId: profileId,
+        type: "achievement",
+        title: "Conquista desbloqueada",
+        body: `${meta.title} · nível ${unlockedTier}`,
+        data: { url: "/perfil", achievementId: id, tier: unlockedTier },
+        idempotencyKey: `achievement:${id}:${unlockedTier}`,
+      });
+    }
 
     if (!prev || prev.current_value !== currentValue || newlyUnlocked) {
       try {

@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { Check, Loader2, Shield, Sparkles } from "lucide-react";
+import { Check, Loader2, Sparkles } from "lucide-react";
 import Image from "next/image";
 import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
@@ -1034,15 +1034,13 @@ function DashboardContent() {
             </h1>
           </motion.div>
           <div className="flex items-center gap-3">
-            {focusData?.xp && (
-              <HeaderPills
-                xp={focusData.xp.totalXP}
-                coins={coins}
-                boostExpiresAt={xpBoostUntil}
-                onCoinsChange={setCoins}
-                onBoostChange={setXpBoostUntil}
-              />
-            )}
+            <HeaderPills
+              xp={focusData?.xp?.totalXP ?? null}
+              coins={coins}
+              boostExpiresAt={xpBoostUntil}
+              onCoinsChange={setCoins}
+              onBoostChange={setXpBoostUntil}
+            />
             {xpBoostUntil && <XpBoostIndicator expiresAt={xpBoostUntil} />}
           </div>
         </header>
@@ -1068,7 +1066,6 @@ function DashboardContent() {
                   yesterdayStatus={snapshot.streak.yesterdayStatus ?? null}
                   shieldCount={snapshot.streak.shieldCount}
                   shouldPop={streakPop}
-                  equippedShieldIconUrl={snapshot.streak.equippedShieldIconUrl}
                   onOpen={() => setStreakCalendarOpen(true)}
                 />
               )}
@@ -1200,7 +1197,6 @@ function StreakBadge({
   yesterdayStatus,
   shieldCount,
   shouldPop,
-  equippedShieldIconUrl,
   onOpen,
 }: {
   streak: number;
@@ -1209,7 +1205,6 @@ function StreakBadge({
   yesterdayStatus: StreakDayStatus | null;
   shieldCount: number;
   shouldPop: boolean;
-  equippedShieldIconUrl?: string;
   onOpen?: () => void;
 }) {
   const progress = Math.min(streak / 30, 1);
@@ -1326,18 +1321,13 @@ function StreakBadge({
           </svg>
           <div className="flame-value">
             <Image src={iconSrc} alt={statusLabel} title={statusLabel} width={30} height={30} style={{ objectFit: "contain" }} unoptimized className="streak-flame" draggable={false} />
-            {state === "protected" && protectedNow && (
-              <span className="streak-shield-mark" title={statusLabel}>
-                {equippedShieldIconUrl ? (
-                  <img src={equippedShieldIconUrl} alt="Escudo equipado" className="h-11 w-11 object-contain" draggable={false} />
-                ) : (
-                  <Shield size={11} strokeWidth={2.5} fill="currentColor" />
-                )}
-              </span>
-            )}
           </div>
           {shieldCount > 0 && (
-            <span className="streak-shield-count" title={`${shieldCount} escudo${shieldCount > 1 ? "s" : ""} disponíve${shieldCount > 1 ? "is" : "l"}`}>
+            <span
+              className="streak-shield-count"
+              title={`${shieldCount} escudo${shieldCount === 1 ? "" : "s"} de streak`}
+              aria-label={`${shieldCount} escudo${shieldCount === 1 ? "" : "s"} de streak`}
+            >
               <span>{shieldCount}</span>
             </span>
           )}

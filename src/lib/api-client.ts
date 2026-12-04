@@ -7,6 +7,7 @@ import type { GroupAchievementUnlock } from "@/lib/db/group-achievement-config";
 import type { StreakInfo, TaskProgress } from "@/lib/db/tasks";
 import type { SonoData } from "@/lib/db/sono";
 import type { DailyFocusLeaderboardResponse } from "@/lib/daily-focus-leaderboard";
+import type { AppNotification } from "@/lib/db/notifications";
 
 export interface DashboardSnapshot {
   user: User;
@@ -245,7 +246,7 @@ export const api = {
   },
   saveCheckin: (input: CheckinInput) => request<{ checkin: DailyCheckin; xpAwarded: number; coinsAwarded: number }>("/api/checkins", { method: "POST", body: JSON.stringify(input) }),
   getSono: () => request<SonoData>("/api/sono"),
-  getDailyFocusLeaderboard: (limit = 50) =>
+  getDailyFocusLeaderboard: (limit = 10) =>
     request<DailyFocusLeaderboardResponse>(`/api/social/daily-focus?limit=${limit}`),
 
   // Tarefas
@@ -306,6 +307,18 @@ export const api = {
     request<UserSettings>("/api/settings", { method: "PATCH", body: JSON.stringify({ storeNotificationSeen: seen }) }),
   updateDailyFocusRankingVisible: (visible: boolean) =>
     request<UserSettings>("/api/settings", { method: "PATCH", body: JSON.stringify({ dailyFocusRankingVisible: visible }) }),
+
+  // Notifications
+  getNotifications: (limit = 20, offset = 0) =>
+    request<{ notifications: AppNotification[]; unreadCount: number; total: number; hasMore: boolean }>(
+      `/api/notifications?limit=${limit}&offset=${offset}`,
+    ),
+  markNotificationRead: (id: number) =>
+    request<{ ok: true }>(`/api/notifications/${id}`, { method: "PATCH" }),
+  markAllNotificationsRead: () =>
+    request<{ ok: true }>("/api/notifications", { method: "PATCH", body: JSON.stringify({ action: "read-all" }) }),
+  dismissNotification: (id: number) =>
+    request<{ ok: true }>(`/api/notifications/${id}`, { method: "DELETE" }),
 
   // Insights
   getInsights: (weekStart?: string) => request<{ insights: Insight[] }>(`/api/insights${weekStart ? `?weekStart=${weekStart}` : ""}`),

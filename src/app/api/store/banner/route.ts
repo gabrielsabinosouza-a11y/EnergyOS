@@ -4,6 +4,7 @@ import { AppError } from "@/lib/errors";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { readJsonBody } from "@/lib/http";
 import { getBannerStatus, unlockBanner, updateBannerImage } from "@/lib/db/store";
+import { tryCreateNotification } from "@/lib/db/notifications";
 
 export async function GET(request: NextRequest) {
   try {
@@ -26,6 +27,14 @@ export async function POST(request: NextRequest) {
     const body = await readJsonBody(request);
     if (body.action === "unlock") {
       const result = await unlockBanner(profileId);
+      await tryCreateNotification({
+        userId: profileId,
+        type: "store_event",
+        title: "Compra confirmada",
+        body: "O recurso de banner personalizado foi desbloqueado.",
+        data: { url: "/loja", itemType: "banner" },
+        idempotencyKey: "store-banner:unlock",
+      });
       return NextResponse.json(result);
     }
     if (body.action === "update" && body.imageUrl) {

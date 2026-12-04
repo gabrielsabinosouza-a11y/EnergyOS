@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/store";
 import { AppError } from "@/lib/errors";
 import { readJsonBody } from "@/lib/http";
+import { tryCreateNotification } from "@/lib/db/notifications";
 
 // GET /api/store/shield-designs - Get all available shield designs
 export async function GET(request: NextRequest) {
@@ -54,6 +55,14 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await purchaseStreakShieldDesign(profileId, shieldDesignId);
+    await tryCreateNotification({
+      userId: profileId,
+      type: "store_event",
+      title: "Compra confirmada",
+      body: "O design do escudo foi adicionado à sua coleção.",
+      data: { url: "/loja", itemType: "shield_design", itemId: shieldDesignId },
+      idempotencyKey: `store-shield-design:${shieldDesignId}`,
+    });
 
     return NextResponse.json({
       success: true,

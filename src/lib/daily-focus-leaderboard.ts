@@ -3,6 +3,7 @@ export interface DailyFocusEntry {
   displayName: string;
   avatarUrl: string | null;
   badge: "TOP 1" | "CREATOR" | null;
+  rankTitle?: string | null;
   totalMinutes: number;
   reachedAt: string;
   visible: boolean;
@@ -25,6 +26,7 @@ export interface DailyFocusLeaderboardResponse {
     displayName: string;
     avatarUrl: string | null;
     badge: "TOP 1" | "CREATOR" | null;
+    rankTitle?: string | null;
     totalMinutes: number;
     rank: number;
     isCurrentUser: boolean;
@@ -34,6 +36,7 @@ export interface DailyFocusLeaderboardResponse {
     displayName: string;
     avatarUrl: string | null;
     badge: "TOP 1" | "CREATOR" | null;
+    rankTitle?: string | null;
     rank: number;
     totalMinutes: number;
     visible: boolean;
@@ -59,11 +62,12 @@ export function buildDailyFocusResponse(
 ): DailyFocusLeaderboardResponse {
   const top = rows
     .filter((row) => row.bucket === "top")
-    .map(({ userId, displayName, avatarUrl, badge, totalMinutes, rank }) => ({
+    .map(({ userId, displayName, avatarUrl, badge, rankTitle, totalMinutes, rank }) => ({
       userId,
       displayName,
       avatarUrl,
       badge,
+      rankTitle,
       totalMinutes,
       rank,
       isCurrentUser: userId === viewerId,
@@ -81,6 +85,7 @@ export function buildDailyFocusResponse(
           displayName: viewer.displayName,
           avatarUrl: viewer.avatarUrl,
           badge: viewer.badge,
+          rankTitle: viewer.rankTitle,
           rank: viewer.rank,
           totalMinutes: viewer.totalMinutes,
           visible: viewer.visible,

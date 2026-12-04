@@ -7,6 +7,7 @@ import { getWeeklyFocusMinutesForProfiles } from "./focus";
 import { sundayWeekStartIso, todayIso } from "./dates";
 import { listAchievementProgress } from "./achievements";
 import { getUserXP } from "./xp";
+import { tryCreateNotification } from "./notifications";
 
 interface ProfileLiteRow {
   id: string;
@@ -214,7 +215,10 @@ export async function sendFriendRequest(profileId: string, addresseeId: string):
   const otherId = parseProfileId(addresseeId);
   if (otherId === profileId) throw new ValidationError("Você não pode adicionar a si mesmo.");
 
-  const other = await pool.query(`select id from profiles where id = $1`, [otherId]);
+  const other = await pool.query<{ id: string; display_name: string }>(
+    `select id, display_name from profiles where id = $1`,
+    [otherId],
+  );
   if (!other.rows[0]) throw new NotFoundError("Usuário não encontrado.");
 
   const existing = await pool.query<{
@@ -239,24 +243,66 @@ export async function sendFriendRequest(profileId: string, addresseeId: string):
       `update friendships set status = 'accepted', accepted_at = now() where id = $1`,
       [row.id],
     );
+    const accepter = await pool.query<{ display_name: string }>(
+      `select display_name from profiles where id = $1`,
+      [profileId],
+    );
+    await tryCreateNotification({
+      userId: row.requester_id,
+      type: "friend_request",
+      title: "Pedido de amizade aceito",
+      body: `${accepter.rows[0]?.display_name ?? "Alguém"} aceitou seu pedido de amizade.`,
+      data: { url: "/social?panel=friends" },
+      idempotencyKey: `friend-accepted:${row.id}`,
+    });
     return { status: "accepted" };
   }
 
-  await pool.query(
-    `insert into friendships (requester_id, addressee_id, status) values ($1, $2, 'pending')`,
+  const inserted = await pool.query<{ id: string | number }>(
+    `insert into friendships (requester_id, addressee_id, status)
+     values ($1, $2, 'pending') returning id`,
     [profileId, otherId],
   );
+  const requester = await pool.query<{ display_name: string }>(
+    `select display_name from profiles where id = $1`,
+    [profileId],
+  );
+  const friendshipId = inserted.rows[0]?.id;
+  if (friendshipId !== undefined) {
+    await tryCreateNotification({
+      userId: otherId,
+      type: "friend_request",
+      title: "Novo pedido de amizade",
+      body: `${requester.rows[0]?.display_name ?? "Alguém"} quer adicionar você.`,
+      data: { url: "/social?panel=friends" },
+      idempotencyKey: `friend-request:${friendshipId}`,
+    });
+  }
   return { status: "pending" };
 }
 
 export async function acceptFriendRequest(profileId: string, friendshipId: number): Promise<void> {
   parseProfileId(profileId);
-  const result = await pool.query(
+  const result = await pool.query<{ requester_id: string }>(
     `update friendships set status = 'accepted', accepted_at = now()
-     where id = $1 and addressee_id = $2 and status = 'pending'`,
+     where id = $1 and addressee_id = $2 and status = 'pending'
+     returning requester_id`,
     [friendshipId, profileId],
   );
-  if ((result.rowCount ?? 0) === 0) throw new NotFoundError("Pedido não encontrado.");
+  const requester = result.rows[0];
+  if (!requester) throw new NotFoundError("Pedido não encontrado.");
+  const accepter = await pool.query<{ display_name: string }>(
+    `select display_name from profiles where id = $1`,
+    [profileId],
+  );
+  await tryCreateNotification({
+    userId: requester.requester_id,
+    type: "friend_request",
+    title: "Pedido de amizade aceito",
+    body: `${accepter.rows[0]?.display_name ?? "Alguém"} aceitou seu pedido de amizade.`,
+    data: { url: "/social?panel=friends" },
+    idempotencyKey: `friend-accepted:${friendshipId}`,
+  });
 }
 
 export async function declineOrCancelFriendship(profileId: string, friendshipId: number): Promise<void> {

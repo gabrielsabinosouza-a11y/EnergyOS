@@ -3,6 +3,7 @@ import type { DirectMessage, DirectMessageType, MessageReactionSummary } from "@
 import { parseEnum, parseMessage, parseProfileId, ValidationError } from "./validation";
 import { assertFriends, getUserByUsername, sendFriendRequest } from "./social";
 import { ConflictError, NotFoundError } from "../errors";
+import { tryUpsertGroupedNotification } from "./notifications";
 
 /** Detect whether a column exists on the direct_messages table (cached). */
 const dmColumnCache = new Map<string, Promise<boolean>>();
@@ -283,6 +284,21 @@ export async function sendDirectMessage(
         : [profileId, other, text],
   );
   const row = result.rows[0];
+  if (row.recipient_id !== profileId) {
+    const sender = await pool.query<{ display_name: string }>(
+      `select display_name from profiles where id = $1`,
+      [profileId],
+    );
+    const senderName = sender.rows[0]?.display_name ?? "Alguém";
+    await tryUpsertGroupedNotification({
+      userId: row.recipient_id,
+      type: "message",
+      title: `Mensagem de ${senderName}`,
+      body: text || (messageType === "IMAGE" ? "Enviou uma imagem." : "Enviou uma mensagem."),
+      data: { url: `/social?panel=friends&chat=${encodeURIComponent(profileId)}` },
+      idempotencyKey: `dm:${dmConversationId(profileId, other)}`,
+    });
+  }
   // Fetch join info for reply
   if (hasReplyCols && hasMediaCols && effectiveReplyId != null && row.reply_to_id != null) {
     const full = await pool.query<DmRow>(

@@ -5,6 +5,7 @@ import { AppError, BadRequestError } from "@/lib/errors";
 import { getActiveBoost, getUserPotionInventory, purchaseXpBoost } from "@/lib/db/xp-boost";
 import { XP_BOOST_ITEM_TYPE, XP_BOOST_MAX_HELD } from "@/lib/xp-boost";
 import { assertObject, parseNumber, ValidationError } from "@/lib/db/validation";
+import { tryCreateNotification } from "@/lib/db/notifications";
 
 export async function GET(request: NextRequest) {
   try {
@@ -60,6 +61,14 @@ export async function POST(request: NextRequest) {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const result = await purchaseXpBoost(profileId, quantity, payload.idempotencyKey);
+    await tryCreateNotification({
+      userId: profileId,
+      type: "store_event",
+      title: "Compra confirmada",
+      body: `${quantity} poção${quantity === 1 ? "" : "s"} de XP adicionada${quantity === 1 ? "" : "s"} à sua mochila.`,
+      data: { url: "/loja", itemType: "xp_boost", quantity },
+      idempotencyKey: `store-xp-boost:${payload.idempotencyKey}`,
+    });
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof AppError) {

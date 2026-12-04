@@ -341,7 +341,7 @@ export default function ConfiguracoesPage() {
           </motion.div>
 
           {/* Lembretes */}
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.11 } }} className="panel p-6">
+          <motion.div id="lembretes" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.11 } }} className="panel p-6">
             <span className="eyebrow muted mb-4 flex items-center gap-2"><Bell size={14} /> LEMBRETES</span>
             <p className="mb-5 text-xs leading-relaxed text-[var(--text-muted)]">
               Notificações locais no seu navegador (ou app instalado) quando você estiver com o energyOS aberto. O check-in usa o horário de foco como referência.

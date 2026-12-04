@@ -52,7 +52,7 @@ export default function SocialHome() {
   const loadLeaderboard = useCallback(async () => {
     try {
       setLeaderboardError("");
-      setLeaderboard(await api.getDailyFocusLeaderboard(50));
+      setLeaderboard(await api.getDailyFocusLeaderboard());
     } catch {
       setLeaderboardError("Não foi possível atualizar o ranking agora.");
     }
@@ -94,7 +94,9 @@ export default function SocialHome() {
     [friends, now],
   );
   const countdown = leaderboard ? Math.max(0, new Date(leaderboard.resetAt).getTime() - now) : 0;
-  const countdownText = `${String(Math.floor(countdown / 3_600_000)).padStart(2, "0")}:${String(Math.floor((countdown % 3_600_000) / 60_000)).padStart(2, "0")}:${String(Math.floor((countdown % 60_000) / 1_000)).padStart(2, "0")}`;
+  const countdownText = leaderboard
+    ? `${String(Math.floor(countdown / 3_600_000)).padStart(2, "0")}:${String(Math.floor((countdown % 3_600_000) / 60_000)).padStart(2, "0")}:${String(Math.floor((countdown % 60_000) / 1_000)).padStart(2, "0")}`
+    : "—";
   const dateLabel = leaderboard
     ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "UTC" }).format(new Date(`${leaderboard.date}T12:00:00Z`))
     : "";
@@ -131,7 +133,7 @@ export default function SocialHome() {
             <SliderSection
               title="Amigos"
               eyebrow="SUAS CONEXÕES EM DESTAQUE"
-              href="/social?view=friends"
+              href="/social?panel=friends"
               sliderRef={friendSliderRef}
               onSliderKeyDown={handleSliderKeyDown}
               onScrollLeft={() => scrollSlider(friendSliderRef, -1)}
@@ -142,7 +144,7 @@ export default function SocialHome() {
               emptyAction="Encontrar pessoas"
             >
               <Link
-                href="/social?view=friends"
+                href="/social?panel=friends"
                 className="snap-start flex w-[92px] shrink-0 flex-col items-center gap-2 rounded-2xl p-2 text-center transition hover:bg-white/[.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
               >
                 <span className="grid h-[72px] w-[72px] place-items-center rounded-full border border-dashed border-cyan-100/25 bg-cyan-200/[.05] text-cyan-100"><Plus size={25} /></span>
@@ -166,7 +168,7 @@ export default function SocialHome() {
                       {friend.displayName}
                     </Link>
                     <span className="mt-1 flex items-center gap-1 text-[10px] text-amber-200/85"><Flame size={11} /> {friend.currentStreak} dias</span>
-                    <Link href={`/social?view=friends&chat=${encodeURIComponent(friend.id)}`} className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] text-cyan-100/80 hover:bg-cyan-100/10 focus-visible:outline-2 focus-visible:outline-cyan-200">
+                    <Link href={`/social?panel=friends&chat=${encodeURIComponent(friend.id)}`} className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] text-cyan-100/80 hover:bg-cyan-100/10 focus-visible:outline-2 focus-visible:outline-cyan-200">
                       <MessageCircle size={11} /> Conversar
                     </Link>
                   </div>
@@ -177,7 +179,7 @@ export default function SocialHome() {
             <SliderSection
               title="Grupos"
               eyebrow="FOCO EM BOA COMPANHIA"
-              href="/social?view=groups"
+              href="/social?panel=groups"
               sliderRef={groupSliderRef}
               onSliderKeyDown={handleSliderKeyDown}
               onScrollLeft={() => scrollSlider(groupSliderRef, -1)}
@@ -188,7 +190,7 @@ export default function SocialHome() {
               emptyAction="Criar ou entrar em grupo"
             >
               <Link
-                href="/social?view=groups"
+                href="/social?panel=groups"
                 className="panel snap-start flex aspect-square w-[168px] shrink-0 flex-col items-center justify-center gap-3 border-dashed bg-[#0b1b25]/70 text-center transition hover:border-cyan-200/30 focus-visible:outline-2 focus-visible:outline-cyan-200 sm:w-[190px]"
               >
                 <span className="grid h-14 w-14 place-items-center rounded-2xl border border-cyan-100/15 bg-cyan-100/[.06] text-cyan-100"><Plus size={25} /></span>
@@ -198,7 +200,7 @@ export default function SocialHome() {
               {groups.slice(0, 16).map((group) => (
                 <Link
                   key={group.id}
-                  href={`/social?view=groups&group=${group.id}`}
+                  href={`/social?panel=groups&group=${group.id}`}
                   aria-label={`Abrir grupo ${group.name}`}
                   className="panel group snap-start relative flex aspect-square w-[168px] shrink-0 flex-col justify-end overflow-hidden border border-white/10 bg-[#102c35] p-4 transition hover:-translate-y-1 hover:border-emerald-200/30 focus-visible:outline-2 focus-visible:outline-cyan-200 sm:w-[190px]"
                   style={group.avatarUrl ? { backgroundImage: `linear-gradient(180deg,rgba(5,15,23,.06),rgba(5,15,23,.94)),url("${group.avatarUrl}")`, backgroundPosition: "center", backgroundSize: "cover" } : undefined}
@@ -232,12 +234,26 @@ export default function SocialHome() {
               </div>
             </div>
 
-            {leaderboardError && <p role="alert" className="px-5 pt-4 text-xs text-amber-200">{leaderboardError}</p>}
+            {leaderboardError && (
+              <div role="alert" className="flex items-center justify-between gap-3 px-5 pt-4 text-xs text-amber-200">
+                <span>{leaderboardError}</span>
+                <button type="button" onClick={() => { void loadLeaderboard(); }} className="shrink-0 rounded-lg border border-amber-200/20 bg-amber-200/[.07] px-2.5 py-1 font-medium text-amber-100 transition hover:bg-amber-200/[.12] focus-visible:outline-2 focus-visible:outline-cyan-200">Tentar novamente</button>
+              </div>
+            )}
             {!leaderboard && !leaderboardError ? (
-              <div className="grid min-h-64 place-items-center text-sm text-[var(--text-muted)]">Carregando ranking…</div>
+              <div className="space-y-1 p-3" aria-label="Carregando ranking" aria-busy="true">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="flex items-center gap-2.5 rounded-xl px-2.5 py-2">
+                    <span className="h-7 w-7 animate-pulse rounded-lg bg-white/[.05]" />
+                    <span className="h-8 w-8 animate-pulse rounded-full bg-white/[.05]" />
+                    <span className="h-3 flex-1 animate-pulse rounded bg-white/[.05]" style={{ maxWidth: `${180 - i * 12}px` }} />
+                    <span className="h-3 w-14 animate-pulse rounded bg-white/[.05]" />
+                  </div>
+                ))}
+              </div>
             ) : leaderboard && leaderboard.top.length === 0 && !leaderboard.yourPosition ? (
               <div className="grid min-h-64 place-items-center px-6 text-center">
-                <div><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-200/[.07] text-emerald-100"><Zap size={22} /></div><p className="font-medium">Seja o primeiro a focar hoje</p><p className="mt-1 text-xs text-[var(--text-muted)]">Sua próxima sessão pode inaugurar o ranking.</p></div>
+                <div><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-200/[.07] text-emerald-100"><Zap size={22} /></div><p className="font-medium">Ninguém focou ainda hoje. Seja o primeiro!</p><p className="mt-1 text-xs text-[var(--text-muted)]">Sua próxima sessão pode inaugurar o ranking.</p></div>
               </div>
             ) : (
               <>
@@ -259,6 +275,7 @@ export default function SocialHome() {
                         <Link href={`/perfil/${encodeURIComponent(entry.userId)}`} className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text)] hover:text-cyan-100">
                           {entry.displayName}
                         </Link>
+                        {entry.rankTitle && <span className="hidden shrink-0 rounded-full border border-cyan-100/15 bg-cyan-100/[.06] px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-cyan-100/80 sm:inline">{entry.rankTitle}</span>}
                         {entry.badge && <span className="hidden shrink-0 rounded-full border border-amber-200/20 bg-amber-200/[.08] px-1.5 py-0.5 text-[8px] font-bold tracking-wide text-amber-100 sm:inline">{entry.badge}</span>}
                         <span className="shrink-0 text-right text-[11px] font-semibold tabular-nums text-emerald-100">{formatFocusTime(entry.totalMinutes)}</span>
                       </motion.div>
@@ -276,7 +293,7 @@ export default function SocialHome() {
                       <Link href={`/perfil/${encodeURIComponent(pinnedPosition.userId)}`} className="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-cyan-200" aria-label="Abrir seu perfil">
                         <AvatarWithFrame photoUrl={pinnedPosition.avatarUrl ?? undefined} name={pinnedPosition.displayName} size={34} />
                       </Link>
-                      <Link href={`/perfil/${encodeURIComponent(pinnedPosition.userId)}`} className="min-w-0 flex-1 truncate text-xs font-semibold text-cyan-50">Você</Link>
+                      <Link href={`/perfil/${encodeURIComponent(pinnedPosition.userId)}`} className="min-w-0 flex-1 truncate text-xs font-semibold text-cyan-50">Você{pinnedPosition.rankTitle ? <span className="ml-1.5 rounded-full border border-cyan-100/15 bg-cyan-100/[.06] px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-cyan-100/80 align-middle">{pinnedPosition.rankTitle}</span> : null}</Link>
                       <span className="shrink-0 text-right text-[11px] font-semibold tabular-nums text-emerald-100">{formatFocusTime(pinnedPosition.totalMinutes)}</span>
                     </div>
                   </div>
@@ -284,7 +301,7 @@ export default function SocialHome() {
               </>
             )}
             <div className="flex items-center justify-between gap-2 border-t border-white/[.06] px-5 py-3 text-[10px] text-[var(--text-muted)]">
-              <span>Atualiza a cada 30 s · até 50 posições</span>
+              <span>Atualiza a cada 30 s · top 10</span>
               <span className="inline-flex items-center gap-1"><Zap size={11} /> foco concluído</span>
             </div>
           </section>
