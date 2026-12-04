@@ -39,6 +39,7 @@ import {
   updateCountdownTabTitle,
 } from "@/lib/session-alerts";
 import { ambientEngine } from "@/lib/ambient-sounds/engine";
+import { useRewardNotifications } from "@/lib/reward-notification-context";
 import { AmbientSoundButton } from "@/components/dashboard/ambient-sound-button";
 import {
   focusPhaseAt,
@@ -198,6 +199,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   const [showPicker, setShowPicker] = useState(false);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission>("default");
   const [ownedAuras, setOwnedAuras] = useState<string[]>(["flame", "water"]);
+  const { notifyReward } = useRewardNotifications();
   const [mounted, setMounted] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [promptDismissed, setPromptDismissed] = useState(false);
@@ -693,6 +695,16 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
         streakCurrent: result.streak?.currentStreak,
         auraId: growthAuraRef.current,
       });
+
+      // Notify reward
+      if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
+        notifyReward({
+          type: "xp",
+          amount: result.xpAwarded,
+          title: "Sessão de Foco Concluída",
+          subtitle: `+${result.coinsAwarded} moedas`,
+        });
+      }
 
       // Multi-layered alerting — the chime plays regardless of tab focus; the
       // native notification + tab-title flash only apply to out-of-view ends.

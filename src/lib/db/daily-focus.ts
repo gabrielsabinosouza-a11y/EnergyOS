@@ -57,7 +57,7 @@ export async function getDailyFocusLeaderboardRows(
        select 'top'::text as bucket, user_id, display_name, avatar_url, badge,
               total_minutes, reached_at, visible, rank
          from public_ranked
-        where rank <= $4
+        where rank <= $3
        union all
        select 'viewer'::text as bucket, user_id, display_name, avatar_url, badge,
               total_minutes, reached_at, visible, rank

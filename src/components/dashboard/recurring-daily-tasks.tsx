@@ -6,6 +6,7 @@ import { Check, Plus, Minus, Loader2, Trash2, Pencil, GripVertical, Sparkles, Al
 import type { UserDailyTask } from "@/types";
 import { api } from "@/lib/api-client";
 import { useDailyQuests } from "@/lib/quest-store";
+import { useRewardNotifications } from "@/lib/reward-notification-context";
 import { CoinIcon } from "@/components/coin-icon";
 import { RewardClaimModal } from "@/components/reward-claim-modal";
 import { IconButton } from "@/components/ui";
@@ -198,11 +199,13 @@ function SortableHabitRow({
 
 export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: RecurringDailyTasksProps) {
   const { refresh: refreshQuests } = useDailyQuests();
+  const { notifyReward } = useRewardNotifications();
   const [tasks, setTasks] = useState<UserDailyTask[]>([]);
   const [habitCount, setHabitCount] = useState(0);
   const [saveNotice, setSaveNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [rewardModal, setRewardModal] = useState<{ coins: number; xp: number; balance: number } | null>(null);
   const [progressBusyId, setProgressBusyId] = useState<number | null>(null);
   const [modalState, setModalState] = useState<{ mode: "create" | "edit"; habit?: UserDailyTask } | null>(null);
@@ -254,6 +257,7 @@ export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: Recurrin
     if (progressBusyId !== null) return;
     const nextCount = Math.max(0, Math.min(task.dailyTarget, completedCount));
     const prev = tasks;
+    setActionError(null);
     setProgressBusyId(task.id);
     setTasks((ts) => ts.map((t) => t.id === task.id ? { ...t, completedCount: nextCount, isCompleted: nextCount >= task.dailyTarget } : t));
     try {
@@ -264,10 +268,23 @@ export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: Recurrin
         onCoinsChange(newCoins);
         setRewardModal({ coins: data.coinsAwarded, xp: data.xpAwarded, balance: newCoins });
       }
-      if (data.xpAwarded > 0) onXpGain?.(data.xpAwarded);
+      if (data.xpAwarded > 0) {
+        onXpGain?.(data.xpAwarded);
+        notifyReward({
+          type: "habit",
+          amount: data.xpAwarded,
+          title: "Hábito Concluído",
+          subtitle: task.title,
+        });
+      }
       void refreshQuests();
-    } catch {
+    } catch (err) {
+      // Roll back the optimistic update, but make the failure visible instead
+      // of silently reverting: one clear message, no double toasts.
       setTasks(prev);
+      setActionError(err instanceof Error && err.message
+        ? `Não foi possível salvar "${task.title}": ${err.message}`
+        : `Não foi possível salvar "${task.title}". Verifique sua conexão e tente novamente.`);
       void refreshQuests();
     } finally {
       setProgressBusyId(null);
@@ -359,6 +376,23 @@ export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: Recurrin
           <span className="text-xs text-[var(--text-secondary)]">{completed}/{total}</span>
           {allDone && <span className="text-[10px] text-[var(--green)] font-medium">✦ tudo feito hoje!</span>}
         </div>
+      )}
+
+      {/* Single visible error when a toggle/create/delete fails after the
+          optimistic update was rolled back */}
+      {actionError && (
+        <p role="alert" className="mb-3 flex items-center gap-2 rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-xs text-red-300">
+          <AlertCircle size={14} className="shrink-0" aria-hidden="true" />
+          <span className="flex-1">{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold text-red-200 transition hover:bg-red-400/20"
+            aria-label="Dispensar erro"
+          >
+            OK
+          </button>
+        </p>
       )}
 
       {/* Error state */}

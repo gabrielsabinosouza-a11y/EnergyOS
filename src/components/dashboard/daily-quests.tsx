@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRewardNotifications } from "@/lib/reward-notification-context";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, Sparkles, Loader2, AlertTriangle, Moon } from "lucide-react";
 import type { QuestProgressWithQuest } from "@/types";
@@ -45,6 +46,10 @@ type SleepCheckin = {
   checkinDate: string;
   windowOpensAt: string;
   windowClosesAt: string;
+  title: string;
+  description: string;
+  opensLabel: string;
+  sleepLabel: string;
 };
 
 export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidgetProps) {
@@ -52,13 +57,14 @@ export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidge
   // action (daily task checked, focus session completed, kanban "Feito", ...)
   // updates this widget instantly — no refetch needed.
   const { quests, ready, resetAt, markClaimed, refresh } = useDailyQuests();
+  const { notifyReward } = useRewardNotifications();
   const [countdown, setCountdown] = useState({ hours: 0, minutes: 0 });
   const [claimingId, setClaimingId] = useState<number | null>(null);
   const [showClaimAnimation, setShowClaimAnimation] = useState<{ coins: number; xp: number; baseXp: number; balance: number } | null>(null);
   const [claimError, setClaimError] = useState<{ message: string; questId: number | null } | null>(null);
   const [loadError, setLoadError] = useState(false);
-  // Fixed daily mission: "Durma antes das 22h" — server is the source of truth
-  // for the 18:00–22:00 window; the client only counts down to windowClosesAt.
+  // Fixed daily mission: "Durma antes das {horário de sono}" — server is the
+  // source of truth for the window and labels; client only counts down.
   const [sleep, setSleep] = useState<SleepCheckin | null>(null);
   const [sleepClaiming, setSleepClaiming] = useState(false);
   const [sleepNow, setSleepNow] = useState(() => Date.now());
@@ -109,11 +115,16 @@ export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidge
 
   useEffect(() => {
     const t = setTimeout(() => void refreshSleep(), 0);
-    return () => clearTimeout(t);
+    // Settings saves (e.g. "Horário de sono") re-derive the mission window.
+    window.addEventListener("energyos:settings-changed", refreshSleep);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("energyos:settings-changed", refreshSleep);
+    };
   }, [refreshSleep]);
 
   // Tick the sleep-mission countdown and auto-transition at the server-provided
-  // window bounds (opens at 18:00, locks at 22:00) without a page refresh.
+  // window bounds without a page refresh.
   useEffect(() => {
     const t = setInterval(() => {
       setSleepNow(Date.now());
@@ -142,6 +153,15 @@ export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidge
       const newCoins = coins + result.coinsAwarded;
       if (onCoinsChange) onCoinsChange(newCoins);
       setShowClaimAnimation({ coins: result.coinsAwarded, xp: result.xpAwarded, baseXp: result.xpAwarded, balance: newCoins });
+      
+      // Notify reward
+      notifyReward({
+        type: "coins",
+        amount: result.coinsAwarded,
+        title: "Check-in de Sono",
+        subtitle: `+${result.xpAwarded} XP`,
+      });
+      
       setSleep((prev) => (prev ? { ...prev, status: "claimed" } : prev));
       void refresh(); // XP may complete the "Ganhe N XP hoje" mission
       void refreshSleep();
@@ -173,6 +193,14 @@ export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidge
 
       // Trigger premium reward animation
       setShowClaimAnimation({ coins: result.coinsAwarded, xp: result.xpAwarded, baseXp: result.baseXp, balance: newCoins });
+
+      // Notify reward
+      notifyReward({
+        type: "mission",
+        amount: result.coinsAwarded,
+        title: "Missão Concluída",
+        subtitle: formatQuestTitle(quest),
+      });
 
       // Reconcile with server truth
       void refresh();
@@ -356,10 +384,10 @@ export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidge
                 <div className="flex-1 min-w-0">
                   <h3 className="flex items-center gap-1.5 text-sm font-medium text-[var(--text)] truncate">
                     <Moon size={14} className="shrink-0 text-indigo-300" />
-                    Durma antes das 22h
+                    {sleep.title}
                   </h3>
                   <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                    Check-in noturno · disponível das 18h às 22h
+                    {sleep.description}
                   </p>
                   <div className="mt-3 flex items-center gap-2">
                     <div className="relative flex-1">
@@ -410,7 +438,7 @@ export function DailyQuestsWidget({ coins = 0, onCoinsChange }: DailyQuestsWidge
                     </motion.button>
                   ) : sleep.status === "early" ? (
                     <span className="rounded-full border border-[var(--border-subtle)] px-2 py-1 text-[10px] text-[var(--text-faint)]">
-                      Disponível a partir das 18h
+                      Disponível a partir das {sleep.opensLabel}
                     </span>
                   ) : (
                     <span className="rounded-full border border-[var(--border-subtle)] px-2 py-1 text-[10px] text-[var(--text-faint)]">

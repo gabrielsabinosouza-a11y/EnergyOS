@@ -118,7 +118,7 @@ export function Sidebar({ pathname }: { pathname: string }) {
               )}
               <span className="relative z-10 flex items-center gap-[13px]">
                 <Image
-                  src={iconPath(icon)}
+                  src={icon === "sono" ? "/sidebar_menu/sleep_page.png" : iconPath(icon)}
                   alt=""
                   width={30}
                   height={30}

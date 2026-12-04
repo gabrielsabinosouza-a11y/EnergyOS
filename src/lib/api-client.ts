@@ -418,8 +418,18 @@ export const api = {
   getDailyQuests: (date?: string) => request<{ quests: QuestProgressWithQuest[]; date: string; resetAt: string }>(`/api/daily-quests${date ? `?date=${date}` : ''}`),
   claimQuestReward: (questProgressId: number) => request<{ coinsAwarded: number; xpAwarded: number; baseXp: number; quest: DailyQuest; message: string }>(`/api/daily-quests/${questProgressId}`, { method: "POST" }),
 
-  // Fixed daily mission: "Durma antes das 22h" (18:00–21:59 product tz window)
-  getSleepCheckin: () => request<{ status: "claimed" | "open" | "early" | "closed"; checkinDate: string; windowOpensAt: string; windowClosesAt: string }>("/api/daily-missions/sleep-checkin"),
+  // Fixed daily mission: "Durma antes das {sleep_time}" — window derived from
+  // the user's sleep setting; server returns title/labels, client renders them.
+  getSleepCheckin: () => request<{
+    status: "claimed" | "open" | "early" | "closed";
+    checkinDate: string;
+    windowOpensAt: string;
+    windowClosesAt: string;
+    title: string;
+    description: string;
+    opensLabel: string;
+    sleepLabel: string;
+  }>("/api/daily-missions/sleep-checkin"),
   claimSleepCheckin: () => request<{ coinsAwarded: number; xpAwarded: number; checkinDate: string; message: string }>("/api/daily-missions/sleep-checkin", { method: "POST" }),
 
   // Daily Tasks / Habits (user-written, reset daily)

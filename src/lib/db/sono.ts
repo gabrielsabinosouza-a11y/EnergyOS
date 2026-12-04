@@ -31,6 +31,7 @@ import {
   type SleepFocusResult,
   type SonoInsight,
 } from "@/lib/sono";
+import { getSleepTimeLabel } from "./sleep-checkin";
 
 /* ─────────────────────────── timezone ─────────────────────────── */
 
@@ -274,7 +275,8 @@ export async function getSonoData(profileId: string, windowDays = SONO_WINDOW_DA
   // card-2 window = last 30 days; card-1 7/30 slice happens client-side.
   const days30Slice = allDays.slice(Math.max(0, allDays.length - SONO_CARD_WINDOW_DAYS));
   const sleepFocus = computeSleepFocus(days30Slice);
-  const insights = computeInsights(days30Slice);
+  const bedtimeLabel = await getSleepTimeLabel(profileId).catch(() => undefined);
+  const insights = computeInsights(days30Slice, { bedtimeLabel });
 
   return {
     timezone,

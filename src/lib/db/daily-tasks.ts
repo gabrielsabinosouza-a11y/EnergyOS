@@ -8,6 +8,7 @@ import { recordMissionProgress } from "./daily-quests";
 import { clampDailyProgress, normalizeDailyTarget } from "../daily-habit-progress";
 import { addCoins } from "./settings";
 import { creditXP } from "./xp";
+import { addLeagueXP } from "./league-new";
 import { ensureXpLedgerSourceCheck } from "./xp-ledger";
 
 import {
@@ -917,6 +918,16 @@ async function updateDailyTaskProgress(
     }
 
     await client.query("commit");
+
+    // creditXP runs inside the transaction (options.db), so it skips the
+    // league board on purpose — addLeagueXP touches its own connection and
+    // cannot join this transaction. Update it after commit instead so the
+    // league/leaderboard reflects habit XP.
+    if (xpAwarded > 0) {
+      await addLeagueXP(profileId, xpAwarded).catch((error) => {
+        console.error("[daily-tasks] addLeagueXP failed (non-fatal):", error);
+      });
+    }
 
     const task: UserDailyTask = {
       ...DEFAULT_HABIT_FIELDS,

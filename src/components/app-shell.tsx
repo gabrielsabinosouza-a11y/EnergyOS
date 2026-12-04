@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Sidebar, MobileNav } from "./navigation";
 import { AppExtras } from "./app-extras";
 import { CoinBalanceChip } from "./coin-balance-chip";
+import { RewardNotificationStack } from "./reward-notification-stack";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -15,6 +16,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen theme-bg">
       <AppExtras />
       <CoinBalanceChip />
+      <RewardNotificationStack />
       <Sidebar pathname={pathname} />
       {/* Mobile: sticky brand bar + fixed bottom tab bar (with safe-area
           padding); the content reserves room for the tab bar below lg. */}

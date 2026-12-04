@@ -18,13 +18,15 @@ import { showFocusConflictAlertWithSession } from "@/lib/focus-conflict";
 import type { GoalDraft } from "@/components/dashboard/goals-modals";
 import { KanbanBoard } from "@/components/dashboard/kanban-board";
 import { FocusTimer } from "@/components/dashboard/focus-timer";
-import { XPBadge } from "@/components/dashboard/xp-badge";
+
 import { XpBoostIndicator } from "@/components/xp-boost/xp-boost-indicator";
 import { DailyQuestsWidget } from "@/components/dashboard/daily-quests";
 import { RecurringDailyTasks } from "@/components/dashboard/recurring-daily-tasks";
 import { RewardClaimModal } from "@/components/reward-claim-modal";
 import { StreakCalendarModal } from "@/components/dashboard/streak-calendar-modal";
 import { useSeason } from "@/components/seasonal/season-provider";
+import { HeaderPills } from "@/components/header-pills";
+import { useRewardNotifications } from "@/lib/reward-notification-context";
 
 import type { Variants } from "framer-motion";
 
@@ -142,6 +144,7 @@ function DashboardContent() {
   // Centralized, reactive quest state — shared with DailyQuestsWidget,
   // RecurringDailyTasks and the focus/kanban flows via DailyQuestsProvider.
   const { applyMetric, refresh: refreshQuests } = useDailyQuests();
+  const { notifyReward } = useRewardNotifications();
   const [snapshot, setSnapshot] = useState<DashboardSnapshotResponse | null>(null);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [kanbanTasks, setKanbanTasks] = useState<KanbanTask[]>([]);
@@ -308,6 +311,15 @@ function DashboardContent() {
           setRewardModal({ coins: result.coinsAwarded, xp: result.xpAwarded, balance: newBalance });
           return newBalance;
         });
+        
+        // Notify reward
+        notifyReward({
+          type: "coins",
+          amount: result.coinsAwarded,
+          title: "Check-in de Sono",
+          subtitle: `+${result.xpAwarded} XP`,
+        });
+        
         api.getFocusData().then((f) => setFocusData(f));
       } else {
         showSuccess("Check-in salvo!");
@@ -352,6 +364,15 @@ function DashboardContent() {
         }
         if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
           showSuccess(`+${result.xpAwarded} XP · +${result.coinsAwarded} moedas 🎉`);
+          
+          // Notify reward
+          notifyReward({
+            type: "mission",
+            amount: result.coinsAwarded,
+            title: "Tarefa Concluída",
+            subtitle: "Kanban",
+          });
+          
           api.getFocusData().then((f) => setFocusData(f));
         }
       }
@@ -389,6 +410,15 @@ function DashboardContent() {
         }
         if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
           showSuccess(`+${result.xpAwarded} XP · +${result.coinsAwarded} moedas 🎉`);
+          
+          // Notify reward
+          notifyReward({
+            type: "mission",
+            amount: result.coinsAwarded,
+            title: "Tarefa Concluída",
+            subtitle: "Kanban",
+          });
+          
           api.getFocusData().then((f) => setFocusData(f));
         }
       }
@@ -472,6 +502,15 @@ function DashboardContent() {
         }
         if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
           showSuccess(`+${result.xpAwarded} XP · +${result.coinsAwarded} moedas 🎉`);
+          
+          // Notify reward
+          notifyReward({
+            type: "mission",
+            amount: result.coinsAwarded,
+            title: "Tarefa Concluída",
+            subtitle: "Kanban",
+          });
+          
           api.getFocusData().then((f) => setFocusData(f));
         }
       }
@@ -996,7 +1035,7 @@ function DashboardContent() {
           </motion.div>
           <div className="flex items-center gap-3">
             {focusData?.xp && (
-              <XPBadge
+              <HeaderPills
                 xp={focusData.xp.totalXP}
                 coins={coins}
                 boostExpiresAt={xpBoostUntil}

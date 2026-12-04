@@ -264,7 +264,10 @@ function weekdayIndex(isoDate: string): number {
  *  - só aparece com ambos os lados com ≥ MIN_SAMPLE_DAYS dias;
  *  - ordenado por força do efeito, no máximo MAX_INSIGHTS.
  */
-export function computeInsights(days: readonly SonoDay[]): SonoInsight[] {
+export function computeInsights(
+  days: readonly SonoDay[],
+  opts?: { bedtimeLabel?: string },
+): SonoInsight[] {
   const checkinDays = days.filter(hasSleepCheckin);
   const insights: SonoInsight[] = [];
 
@@ -445,7 +448,8 @@ export function computeInsights(days: readonly SonoDay[]): SonoInsight[] {
     }
   }
 
-  /* (F) Proporção de noites antes das 22h ("Durma antes das 22h"). */
+  /* (F) Proporção de noites com o check-in de sono ("Durma antes das {horário}"). */
+  const bedtimeRef = opts?.bedtimeLabel ? `das ${opts.bedtimeLabel}` : "do horário de sono";
   const before22 = checkinDays.filter((d) => d.bedBefore22).length;
   const notBefore22 = checkinDays.length - before22;
   if (
@@ -455,15 +459,15 @@ export function computeInsights(days: readonly SonoDay[]): SonoInsight[] {
   ) {
     const sharePct = Math.round((before22 / checkinDays.length) * 100);
     insights.push({
-      id: "bedtime-before-22h",
+      id: "bedtime-checkin",
       category: "SONO",
       icon: "clock",
-      title: "Você costuma dormir antes das 22h.",
+      title: `Você costuma dormir antes ${bedtimeRef}.`,
       stat: `${sharePct}% das noites`,
       statNumber: sharePct,
       statSuffix: "% das noites",
       tone: "positive",
-      detail: `${before22} de ${checkinDays.length} noites registradas antes das 22h.`,
+      detail: `${before22} de ${checkinDays.length} noites registradas antes ${bedtimeRef}.`,
       effect: Math.abs(sharePct - 50), // distância de 50% define "força"
       sampleA: before22,
       sampleB: notBefore22,

@@ -7,6 +7,7 @@ import { api } from "@/lib/api-client";
 import { todayIso } from "@/lib/db/dates";
 import { HabitCard, type HabitTab } from "./habit-card";
 import { HabitModal, type HabitPayload } from "./habit-modal";
+import { useRewardNotifications } from "@/lib/reward-notification-context";
 
 const TABS: { id: HabitTab; label: string }[] = [
   { id: "hoje", label: "Hoje" },
@@ -46,6 +47,7 @@ export function HabitTracker({ year }: { year: number }) {
   const [showHabitModal, setShowHabitModal] = useState(false);
   const [modalHabit, setModalHabit] = useState<UserDailyTask | null>(null);
   const [saveNotice, setSaveNotice] = useState("");
+  const { notifyReward } = useRewardNotifications();
 
   const load = useCallback(async () => {
     try {
@@ -119,6 +121,16 @@ export function HabitTracker({ year }: { year: number }) {
         tasks: prev.tasks.map((item) => item.id === task.id ? result.task : item),
         logsByTask: { ...prev.logsByTask, [task.id]: { ...(prev.logsByTask[task.id] ?? {}), [today]: result.task.isCompleted } },
       }));
+      
+      // Notify reward if completed
+      if (result.task.isCompleted && !task.isCompleted) {
+        notifyReward({
+          type: "habit",
+          amount: 10,
+          title: "Hábito Concluído",
+          subtitle: task.title,
+        });
+      }
     } catch (err) {
       setState((prev) => ({
         ...prev,
