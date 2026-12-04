@@ -92,7 +92,7 @@ await ctx.route("**/securetoken.googleapis.com/**", (route) =>
 );
 
 // 1) drive the real login form
-await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 90000 });
 await page.fill("#login-email", EMAIL);
 await page.fill("#login-password", "not-a-real-password");
 await page.click('form button[type="submit"]');
@@ -114,29 +114,38 @@ if (!session) {
 }
 
 // 2) garden shots
-await page.goto(`${BASE}/jardim`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/jardim`, { waitUntil: "domcontentloaded", timeout: 90000 });
 await page.waitForSelector("canvas", { timeout: 30000 });
+
+const shoot = async (name) => {
+  await page.evaluate(() => {
+    document.querySelector("canvas")?.scrollIntoView({ block: "center" });
+  });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${OUT}/${name}.png` });
+};
+
 await page.waitForTimeout(8000); // engine start, texture loads, first frames
-await page.screenshot({ path: `${OUT}/1-garden-week.png` });
+await shoot("1-garden-week");
 
 await page.click('[aria-label="Visão aérea"]');
 await page.waitForTimeout(1600);
-await page.screenshot({ path: `${OUT}/2-aerial.png` });
+await shoot("2-aerial");
 
 await page.click('[aria-label="Visão de perto"]');
 await page.waitForTimeout(1600);
-await page.screenshot({ path: `${OUT}/3-close.png` });
+await shoot("3-close");
 
 // Tudo tab (all energies ever planted)
 await page.getByRole("button", { name: "Tudo", exact: true }).click();
 await page.waitForTimeout(4000);
-await page.screenshot({ path: `${OUT}/4-tudo.png` });
+await shoot("4-tudo");
 
 // a period with no entries (empty state)
 await page.getByRole("button", { name: "Semana", exact: true }).click();
 for (let i = 0; i < 6; i++) { await page.click('[aria-label="Período anterior"]'); }
 await page.waitForTimeout(2500);
-await page.screenshot({ path: `${OUT}/5-empty.png` });
+await shoot("5-empty");
 
 console.log("firebase calls:", fbCalls.join(", "));
 console.log("console errors:", errors.length);

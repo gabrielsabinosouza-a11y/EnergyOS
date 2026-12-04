@@ -220,7 +220,8 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
     const idx = new Uint32Array(GRID * GRID * 6);
     for (let j = 0, q = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) {
       const a = j * (GRID + 1) + i, b = a + 1, c = a + GRID + 1, d = c + 1;
-      idx[q++] = a; idx[q++] = b; idx[q++] = c; idx[q++] = b; idx[q++] = d; idx[q++] = c;
+      // winding: +y normals (rows advance toward +z, so a,c,b / b,c,d)
+      idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d;
     }
     terrainGeo.setIndex(new THREE.BufferAttribute(idx, 1));
   }
@@ -467,30 +468,36 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
     });
   }
 
-  function loadTexture(url: string, tint: number): THREE.Texture {
-    const cached = textureCache.get(url);
+  function loadTexture(urls: string[], tint: number): THREE.Texture {
+    const cacheKey = urls[0] ?? `disc:${tint}`;
+    const cached = textureCache.get(cacheKey);
     if (cached !== undefined) return cached;
     const tex = new THREE.Texture();
-    textureCache.set(url, tex);
+    textureCache.set(cacheKey, tex);
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin("anonymous");
-    loader.load(
-      url,
-      (loaded) => {
-        loaded.colorSpace = THREE.SRGBColorSpace;
-        tex.image = loaded.image;
-        tex.needsUpdate = true;
-        invalidate();
-      },
-      undefined,
-      () => {
-        // the stage image is missing: keep the slot occupied with a tinted disc
+    const tryCandidate = (i: number): void => {
+      if (i >= urls.length) {
+        // every stage image is missing: keep the slot occupied with a tinted disc
         const disc = fallbackDiscTexture(tint);
         tex.image = disc.image;
         tex.needsUpdate = true;
         invalidate();
-      },
-    );
+        return;
+      }
+      loader.load(
+        urls[i],
+        (loaded) => {
+          loaded.colorSpace = THREE.SRGBColorSpace;
+          tex.image = loaded.image;
+          tex.needsUpdate = true;
+          invalidate();
+        },
+        undefined,
+        () => tryCandidate(i + 1),
+      );
+    };
+    tryCandidate(0);
     return tex;
   }
 
@@ -518,7 +525,7 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
     // crowd control: past a few hundred trees, everything shrinks a little
     const shrink = trees.length > 420 ? clamp(1 - (trees.length - 420) / 1600, 0.55, 1) : 1;
 
-    const byUrl = new Map<string, { trees: TreeInstance[]; tint: number; dim: boolean }>();
+    const byUrl = new Map<string, { trees: TreeInstance[]; tint: number; dim: boolean; candidates: string[] }>();
     for (const t of trees) {
       const { x, z } = slotPosition(t.slot, t.id, radiusTarget);
       const y = islandHeight(x, z, radiusTarget, seed);
@@ -531,12 +538,12 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
       treeById.set(t.id, inst);
       const key = t.candidates[0] ?? `disc:${t.tint}`;
       let entry = byUrl.get(key);
-      if (!entry) { entry = { trees: [], tint: t.tint, dim: t.dim }; byUrl.set(key, entry); }
+      if (!entry) { entry = { trees: [], tint: t.tint, dim: t.dim, candidates: t.candidates }; byUrl.set(key, entry); }
       entry.trees.push(inst);
     }
 
     for (const [url, entry] of byUrl) {
-      const texture = loadTexture(url, entry.tint);
+      const texture = loadTexture(entry.candidates, entry.tint);
       const geometry = new THREE.InstancedBufferGeometry();
       const plane = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
       geometry.index = plane.index;

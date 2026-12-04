@@ -1,5 +1,4 @@
 import type { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/server-auth";
 import { handleRoute, jsonOk } from "@/lib/http";
 import pool from "@/lib/db";
 import { tryCreateNotification } from "@/lib/db/notifications";
@@ -236,7 +235,7 @@ export async function POST(request: NextRequest) {
   });
 }
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   return handleRoute(async () => {
     // Health check endpoint
     return jsonOk({ status: "ok", timestamp: new Date().toISOString() });

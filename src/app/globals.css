@@ -3189,3 +3189,8 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   }
   .orb-hint { font-size: 9px; }
 }
+
+@keyframes xp-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

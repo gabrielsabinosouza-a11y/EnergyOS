@@ -7,6 +7,8 @@ import { AvatarWithFrame } from "@/components/avatar";
 import { api } from "@/lib/api-client";
 import { auth } from "@/lib/firebase";
 import { levelFromXP } from "@/lib/xp-levels";
+import { LevelBadge } from "@/components/level-badge";
+import { XpProgressBar } from "@/components/xp-progress-bar";
 import { rankByTier, rankForLevel } from "@/lib/ranks";
 import { phraseForDate, msUntilLocalMidnight } from "@/lib/sidebar-phrases";
 import type { User } from "@/types";
@@ -100,19 +102,12 @@ export function SidebarProfile() {
             <span className="block truncate text-sm font-medium text-[var(--text)]" title={name}>
               {name}
             </span>
-            <span className="block truncate text-[11px] text-[var(--text-muted)]">
-              Nível {levelInfo.level} · {title}
+            <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+              <LevelBadge level={levelInfo.level} size="xs" glow={false} />
+              <span className="truncate">Nível {levelInfo.level} · {title}</span>
             </span>
-            {/* barra fina de XP + "{xp} XP" */}
             <span className="mt-1.5 flex items-center gap-2">
-              <span className="h-1 w-full overflow-hidden rounded-full bg-[var(--bg-surface-hover)]" aria-hidden>
-                <motion.span
-                  className="block h-full rounded-full bg-[var(--orange)]"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${progress}%` }}
-                  transition={reduced ? { duration: 0 } : { duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                />
-              </span>
+              <XpProgressBar totalXP={xp} variant="sidebar" className="min-w-0 flex-1" />
               <span className="shrink-0 font-mono text-[10px] text-[var(--orange)]">{xp.toLocaleString("pt-BR")} XP</span>
             </span>
             <span className="sr-only">Progresso para o próximo nível: {progress}%.</span>

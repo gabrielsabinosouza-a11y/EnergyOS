@@ -100,7 +100,7 @@ create table if not exists notifications (
   unique (user_id, idempotency_key)
 );
 create index if not exists notifications_user_created_idx
-  on notifications (user_id, created_at desc)
+  on notifications (user_id, created_at desc, id desc)
   where dismissed_at is null;
 create index if not exists notifications_user_unread_idx
   on notifications (user_id, created_at desc)

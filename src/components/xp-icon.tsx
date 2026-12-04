@@ -7,10 +7,10 @@ export const XP_DOUBLE_IMAGE = "/xp/xp_double_thunder.png";
 
 /** Ícone de nível (1–4) correspondente ao XP total do usuário. */
 const XP_LEVEL_IMAGES = [
-  "/Niveis/nivel1.png",
-  "/Niveis/nivel2.png",
-  "/Niveis/nivel3.png",
-  "/Niveis/nivel4.png",
+  "/Niveis/derivatives/nivel1-128.webp",
+  "/Niveis/derivatives/nivel2-128.webp",
+  "/Niveis/derivatives/nivel3-128.webp",
+  "/Niveis/derivatives/nivel4-128.webp",
 ];
 
 export function xpLevelImage(level: number): string {

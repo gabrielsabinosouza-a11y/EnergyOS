@@ -9,9 +9,11 @@ import { AvatarWithFrame } from "@/components/avatar";
 import { Header } from "@/components/navigation";
 import { api } from "@/lib/api-client";
 import type { DailyFocusLeaderboardResponse } from "@/lib/daily-focus-leaderboard";
+import { LevelBadge } from "@/components/level-badge";
 import type { FriendSummary, GroupSummary, User } from "@/types";
 
 const VISIBLE_TOP = 10;
+const LEVEL_BY_RANK_NAME: Record<string, number> = { Explorador: 1, Aprendiz: 2, Veterano: 3, Mestre: 4 };
 
 function activeNow(friend: FriendSummary, now: number): boolean {
   if (!friend.lastActiveAt) return false;
@@ -275,6 +277,7 @@ export default function SocialHome() {
                         <Link href={`/perfil/${encodeURIComponent(entry.userId)}`} className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text)] hover:text-cyan-100">
                           {entry.displayName}
                         </Link>
+                        {entry.rankTitle && LEVEL_BY_RANK_NAME[entry.rankTitle] ? <LevelBadge level={LEVEL_BY_RANK_NAME[entry.rankTitle]} size="xs" glow={false} className="hidden sm:inline-grid" /> : null}
                         {entry.rankTitle && <span className="hidden shrink-0 rounded-full border border-cyan-100/15 bg-cyan-100/[.06] px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-cyan-100/80 sm:inline">{entry.rankTitle}</span>}
                         {entry.badge && <span className="hidden shrink-0 rounded-full border border-amber-200/20 bg-amber-200/[.08] px-1.5 py-0.5 text-[8px] font-bold tracking-wide text-amber-100 sm:inline">{entry.badge}</span>}
                         <span className="shrink-0 text-right text-[11px] font-semibold tabular-nums text-emerald-100">{formatFocusTime(entry.totalMinutes)}</span>
@@ -293,7 +296,7 @@ export default function SocialHome() {
                       <Link href={`/perfil/${encodeURIComponent(pinnedPosition.userId)}`} className="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-cyan-200" aria-label="Abrir seu perfil">
                         <AvatarWithFrame photoUrl={pinnedPosition.avatarUrl ?? undefined} name={pinnedPosition.displayName} size={34} />
                       </Link>
-                      <Link href={`/perfil/${encodeURIComponent(pinnedPosition.userId)}`} className="min-w-0 flex-1 truncate text-xs font-semibold text-cyan-50">Você{pinnedPosition.rankTitle ? <span className="ml-1.5 rounded-full border border-cyan-100/15 bg-cyan-100/[.06] px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-cyan-100/80 align-middle">{pinnedPosition.rankTitle}</span> : null}</Link>
+                      <Link href={`/perfil/${encodeURIComponent(pinnedPosition.userId)}`} className="min-w-0 flex-1 truncate text-xs font-semibold text-cyan-50">Você{pinnedPosition.rankTitle && LEVEL_BY_RANK_NAME[pinnedPosition.rankTitle] ? <LevelBadge level={LEVEL_BY_RANK_NAME[pinnedPosition.rankTitle]} size="xs" glow={false} className="ml-1.5 inline-grid align-middle" /> : null}{pinnedPosition.rankTitle ? <span className="ml-1.5 rounded-full border border-cyan-100/15 bg-cyan-100/[.06] px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-cyan-100/80 align-middle">{pinnedPosition.rankTitle}</span> : null}</Link>
                       <span className="shrink-0 text-right text-[11px] font-semibold tabular-nums text-emerald-100">{formatFocusTime(pinnedPosition.totalMinutes)}</span>
                     </div>
                   </div>

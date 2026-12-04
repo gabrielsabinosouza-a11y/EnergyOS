@@ -1,5 +1,6 @@
 import pool from "../db";
 import { rankByTier, rankForLevel } from "@/lib/ranks";
+import { levelFromXP } from "@/lib/xp-levels";
 import { APP_TIMEZONE } from "@/lib/db/dates";
 import type { DailyFocusResponseRow } from "@/lib/daily-focus-leaderboard";
 
@@ -9,7 +10,7 @@ interface DailyFocusRow {
   display_name: string;
   avatar_url: string | null;
   badge: "TOP 1" | "CREATOR" | null;
-  level: number | string | null;
+  total_xp: number | string | null;
   total_minutes: number | string;
   reached_at: Date | string;
   visible: boolean;
@@ -35,7 +36,7 @@ export async function getDailyFocusLeaderboardRows(
                 when coalesce(p.times_top_1_global, 0) > 0 then 'TOP 1'
                 else null
               end as badge,
-              coalesce(ux.level, 1) as level,
+              coalesce(ux.total_xp, 0) as total_xp,
               extract(epoch from (
                 least(fs.ended_at, b.day_end)
                 - greatest(
@@ -62,7 +63,7 @@ export async function getDailyFocusLeaderboardRows(
               max(display_name) as display_name,
               max(avatar_url) as avatar_url,
               max(badge) as badge,
-              max(level) as level,
+              max(total_xp) as total_xp,
               floor(sum(clip_seconds) / 60)::int as total_minutes,
               max(ended_at) as reached_at,
               bool_or(visible) as visible
@@ -83,17 +84,17 @@ export async function getDailyFocusLeaderboardRows(
      ),
      response_rows as (
        select 'top'::text as bucket, user_id, display_name, avatar_url, badge,
-              level, total_minutes, reached_at, visible, rank
+              total_xp, total_minutes, reached_at, visible, rank
          from public_ranked
         where rank <= $3
        union all
        select 'viewer'::text as bucket, user_id, display_name, avatar_url, badge,
-              level, total_minutes, reached_at, visible, rank
+              total_xp, total_minutes, reached_at, visible, rank
          from public_ranked
         where user_id = $2
        union all
        select 'viewer'::text as bucket, user_id, display_name, avatar_url, badge,
-              level, total_minutes, reached_at, visible, rank
+              total_xp, total_minutes, reached_at, visible, rank
          from private_ranked
         where user_id = $2 and not visible
      )
@@ -110,7 +111,7 @@ export async function getDailyFocusLeaderboardRows(
     displayName: row.display_name,
     avatarUrl: row.avatar_url,
     badge: row.badge,
-    rankTitle: rankByTier(rankForLevel(Number(row.level ?? 1))).name,
+    rankTitle: rankByTier(rankForLevel(levelFromXP(Number(row.total_xp ?? 0)).level)).name,
     totalMinutes: Number(row.total_minutes),
     reachedAt: typeof row.reached_at === "string" ? row.reached_at : row.reached_at.toISOString(),
     visible: row.visible,
