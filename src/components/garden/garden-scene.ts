@@ -166,6 +166,8 @@ const NOISE_GLSL = /* glsl */ `
  * Matches the DirectionalLight/HemisphereLight the Lambert props receive.
  */
 const SHADE_GLSL = /* glsl */ `
+  uniform vec3 uSunDir, uSunColor, uSkyColor, uBounce, uWarmC;
+  uniform float uWarm;
   vec3 shade(vec3 albedo, vec3 n, float ao) {
     float ndl = max(dot(n, uSunDir), 0.0);
     float wrap = max(0.0, (dot(n, uSunDir) + 0.4) / 1.4);
@@ -360,7 +362,18 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
         const x = (i / GRID - 0.5) * 2 * R;
         const o = (j * (GRID + 1) + i) * 3;
         const h = islandHeight(x, z, R, seed);
-        pa[o] = x; pa[o + 1] = h; pa[o + 2] = z;
+        // outside the boundary the ground folds inward and dives below the
+        // block: the silhouette is the rounded island, never the square grid
+        const dd = edgeDist(x, z, R);
+        let px = x, pz = z, py = h;
+        if (dd >= 0.999) {
+          const inv = 1 / Math.max(1e-6, Math.hypot(x, z));
+          const ux = x * inv, uz = z * inv;
+          const s = 0.995 / Math.max(1e-6, edgeDist(ux, uz, 1));
+          px = ux * s * R; pz = uz * s * R;
+          py = -(1.05 + R * 0.045);
+        }
+        pa[o] = px; pa[o + 1] = py; pa[o + 2] = pz;
         // macro materials, all noise-driven so nothing reads as a stamped patch
         const n = fbm(x * 0.35 + 11, z * 0.35 + 4, seed + 77);
         tmpColor.copy(cGrassA).lerp(cGrassB, n);
@@ -386,20 +399,22 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
     terrainGeo.computeBoundingSphere();
   }
 
-  // ── cut sides: four soil walls from the terrain's edge down to the base
+  // ── cut sides: soil walls that follow the island's rounded boundary curve
+  // (the p=4 squircle bulges past the grid square on the diagonals, so the
+  // walls must trace the same curve the terrain ends on)
   const RIM_SEG = GRID;
   const rimGeo = new THREE.BufferGeometry();
   {
-    const corners = 4 * (RIM_SEG + 1) * 2;
-    rimGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(corners * 3), 3));
-    const idx = new Uint32Array(4 * RIM_SEG * 6);
-    for (let e = 0; e < 4; e++) {
-      for (let i = 0; i < RIM_SEG; i++) {
-        const base = e * (RIM_SEG + 1) * 2 + i * 2;
-        const a = base, b = base + 1, c = base + 2, d = base + 3;
-        const q = (e * RIM_SEG + i) * 6;
-        idx[q] = a; idx[q + 1] = b; idx[q + 2] = c; idx[q + 3] = b; idx[q + 4] = d; idx[q + 5] = c;
-      }
+    const n = 4 * RIM_SEG;
+    rimGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 2 * 3), 3));
+    const idx = new Uint32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      const a = i * 2, b = a + 1;               // top_i, bottom_i
+      const j = ((i + 1) % n) * 2;
+      const q = i * 6;
+      // outward winding: T_i, T_i+1, B_i / T_i+1, B_i+1, B_i
+      idx[q] = a; idx[q + 1] = j; idx[q + 2] = b;
+      idx[q + 3] = j; idx[q + 4] = j + 1; idx[q + 5] = b;
     }
     rimGeo.setIndex(new THREE.BufferAttribute(idx, 1));
   }
@@ -458,23 +473,17 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
     rimMat.uniforms.uBaseY.value = baseY;
     const pos = rimGeo.getAttribute("position") as THREE.BufferAttribute;
     const pa = pos.array as Float32Array;
-    // the four edges, each walked so its outward face is drawn
-    const edges: Array<(t: number) => [number, number]> = [
-      (t) => [t, -R],
-      (t) => [R, t],
-      (t) => [-t, R],
-      (t) => [-R, -t],
-    ];
-    for (let e = 0; e < 4; e++) {
-      const f = edges[e];
-      for (let i = 0; i <= RIM_SEG; i++) {
-        const t = (i / RIM_SEG - 0.5) * 2 * R;
-        const [x, z] = f(t);
-        const top = islandHeight(x, z, R, seed);
-        const o = (e * (RIM_SEG + 1) + i) * 6;
-        pa[o] = x; pa[o + 1] = top; pa[o + 2] = z;
-        pa[o + 3] = x; pa[o + 4] = baseY; pa[o + 5] = z;
-      }
+    const n = 4 * RIM_SEG;
+    for (let i = 0; i < n; i++) {
+      const t = (i / n) * Math.PI * 2;
+      const c = Math.cos(t), s2 = Math.sin(t);
+      // radius of the island boundary in this direction (the squircle bulge)
+      const bulge = 1 / Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(s2), 4), 0.25);
+      const x = c * bulge * R, z = s2 * bulge * R;
+      const top = islandHeight(x, z, R, seed);
+      const o = i * 6;
+      pa[o] = x; pa[o + 1] = top; pa[o + 2] = z;
+      pa[o + 3] = x; pa[o + 4] = baseY; pa[o + 5] = z;
     }
     pos.needsUpdate = true;
     rimGeo.computeVertexNormals();
@@ -1203,7 +1212,7 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
 
   // ── render on demand (ported from the reference)
   let ready = false, lost = false, queued = 0;
-  const clock = new THREE.Clock();
+  let lastFrameT = 0;
   let time = 0;
 
   function invalidate(): void {
@@ -1395,7 +1404,9 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
   function frame(): void {
     queued = 0;
     if (lost || document.hidden) return;
-    const elapsed = Math.min(clock.getDelta(), 0.12);
+    const nowT = performance.now() / 1000;
+    const elapsed = lastFrameT > 0 ? Math.min(nowT - lastFrameT, 0.12) : 0.016;
+    lastFrameT = nowT;
     const step = Math.min(elapsed, 1 / 30);
     time += animateIdle ? elapsed : 0;
     const k = 1 - Math.exp(-step * 6);
@@ -1425,6 +1436,7 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
       rebuildRim();
       placeTableDecor();
       reanchorTrees();
+      reanchorProps();
     }
 
     const dist = view.r;
@@ -1453,6 +1465,7 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
     }
 
     for (const g of groups.values()) g.material.uniforms.uTime.value = time;
+    if (animateIdle) tuftMat.uniforms.uTime.value = time;
 
     // keep the empty marker and label anchored
     if (sprout) {
@@ -1525,6 +1538,7 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
   rebuildTerrain();
   rebuildRim();
   placeTableDecor();
+  rebuildProps();
   resize();
   wasHome = atHome();
 
@@ -1533,6 +1547,20 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
     setTrees(trees, radiusNext) {
       radiusTarget = clamp(radiusNext, MIN_RADIUS, 60);
       refreshHome();
+      // snow spawned inside the starter island's span; re-scatter flakes that
+      // would now fall inside a bigger island's footprint
+      if (snow) {
+        const span = radiusTarget * 1.3;
+        const pos = snow.geometry.getAttribute("position") as THREE.BufferAttribute;
+        const arr = pos.array as Float32Array;
+        for (let i = 0; i < arr.length; i += 3) {
+          if (Math.abs(arr[i]) > span || Math.abs(arr[i + 2]) > span) {
+            arr[i] = (Math.random() - 0.5) * 2 * span;
+            arr[i + 2] = (Math.random() - 0.5) * 2 * span;
+          }
+        }
+        pos.needsUpdate = true;
+      }
       rebuildTrees(trees);
       ready = true;
       invalidate();
@@ -1581,9 +1609,15 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
       }
       terrainGeo.dispose(); terrainMat.dispose();
       rimGeo.dispose(); rimMat.dispose();
+      tableShadow.geometry.dispose();
+      compass.geometry.dispose();
       shadowTex.dispose();
       compassTex.dispose();
       sproutTex.dispose();
+      clearProps();
+      tuftBase.dispose(); rockBase.dispose(); pebbleBase.dispose(); flowerBase.dispose();
+      tuftMat.dispose(); rockMat.dispose(); pebbleMat.dispose(); flowerMat.dispose();
+      flowerTex.dispose();
       for (const tex of textureCache.values()) tex.dispose();
       textureCache.clear();
       renderer.dispose();
