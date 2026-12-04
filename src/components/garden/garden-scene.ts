@@ -203,8 +203,11 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
     targetT.distanceTo(home.target) < 1e-2;
 
   function refreshHome(): void {
+    // compare against the OLD home first: growth moves home.r, and testing
+    // after the move would wrongly report the untouched view as "not home"
+    const wasAtHome = atHome();
     home.r = fitR(radiusTarget);
-    if (atHome()) view.rT = home.r;
+    if (wasAtHome) view.rT = home.r;
   }
 
   function goHome(then?: () => void): void {
@@ -419,12 +422,15 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
   const TREE_FRAG = /* glsl */ `
     uniform sampler2D uMap;
     uniform float uOpacity;
+    uniform float uDesat;
     varying vec2 vUv;
     varying float vTint;
     void main() {
       vec4 c = texture2D(uMap, vUv);
       if (c.a < 0.35) discard;
-      gl_FragColor = vec4(c.rgb * vTint, c.a * uOpacity);
+      float g = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+      vec3 rgb = mix(c.rgb, vec3(g), uDesat);
+      gl_FragColor = vec4(rgb * vTint, c.a * uOpacity);
     }`;
 
   interface TreeInstance {
@@ -566,6 +572,7 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
           uTime: { value: 0 },
           uSway: { value: animateIdle ? 1 : 0 },
           uOpacity: { value: entry.dim ? 0.85 : 1 },
+          uDesat: { value: entry.dim ? 1 : 0 },
         },
         vertexShader: TREE_VERT,
         fragmentShader: TREE_FRAG,

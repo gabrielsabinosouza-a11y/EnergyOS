@@ -37,7 +37,11 @@ const STAGE_ASSET_NAMES: Record<AuraStageName, StageAssetNames> = {
   die: { newName: "die", legacyKey: "extinguished" },
 };
 
-/** Ordered candidates (new naming first, legacy icon as fallback). */
+/** Ordered candidates (new naming first, legacy icon as fallback). When the
+ *  aura's existing assets do NOT live under /energies/{auraId}/ (e.g. seasonal
+ *  art under /assets/seasons/), the new-naming path there cannot exist, so the
+ *  derived stage path next to the existing asset goes first instead — avoids
+ *  a guaranteed 404 request on every probe. */
 export function auraStageImageCandidates(
   auraId: string,
   stage: AuraStageName,
@@ -53,8 +57,11 @@ export function auraStageImageCandidates(
     ? `${fullAsset.slice(0, fullAsset.lastIndexOf("/") + 1)}${auraId}_${newName}.png`
     : null;
   const fallback = c.assets[legacyKey] || fullAsset;
-  const out = [first];
+  const genericIsReal = fullAsset?.startsWith(`/energies/${auraId}/`) ?? false;
+  const out: string[] = [];
+  if (genericIsReal) out.push(first);
   if (variant && variant !== first) out.push(variant);
+  if (!genericIsReal) out.push(first);
   if (fallback && !out.includes(fallback)) out.push(fallback);
   return out;
 }

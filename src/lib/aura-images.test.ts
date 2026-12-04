@@ -12,7 +12,6 @@ test("every aura/stage resolves to a candidate with a fallback", () => {
   for (const auraId of ENERGY_TYPES) {
     for (const stage of STAGES) {
       const candidates = auraStageImageCandidates(auraId, stage);
-      assert.equal(candidates[0], `/energies/${auraId}/${auraId}_${stage}.png`, `${auraId}_${stage}`);
       assert.ok(candidates.length >= 1 && candidates[candidates.length - 1].length > 0, `${auraId} ${stage} fallback`);
       // Candidates are unique.
       assert.equal(new Set(candidates).size, candidates.length);
@@ -40,14 +39,33 @@ test("seasonal auras resolve stage images under /assets/seasons/", () => {
 
 test("seasonal auras resolve stage images with their event-art fallback", () => {
   // Seasonal stage art lives under /assets/seasons/... (ENERGY_CONFIGS), not
-  // /energies/{auraId}/ — the candidate list must fall back to it so a
-  // missing {auraId}_{stage}.png never breaks the timer or the garden.
+  // /energies/{auraId}/ — the generic /energies/ path cannot exist for these,
+  // so the derived path next to the existing asset goes FIRST (no guaranteed
+  // 404 request) and the generic path is only a later fallback.
   for (const auraId of ["santa_hat", "xmas_wreath", "jack_o_lantern", "bunny"]) {
     for (const stage of STAGES) {
       const candidates = auraStageImageCandidates(auraId, stage);
-      assert.equal(candidates[0], `/energies/${auraId}/${auraId}_${stage}.png`);
+      assert.ok(candidates[0].startsWith("/assets/seasons/"), `${auraId} ${stage} first -> ${candidates[0]}`);
+      assert.ok(candidates[0].endsWith(`_${stage}.png`), `${auraId} ${stage} is stage art`);
+      assert.ok(candidates.includes(`/energies/${auraId}/${auraId}_${stage}.png`), `${auraId} ${stage} generic fallback kept`);
       assert.ok(candidates.length >= 2, `${auraId} ${stage} must have a fallback`);
-      assert.ok(candidates[1].startsWith("/assets/seasons/"), `${auraId} ${stage} fallback -> ${candidates[1]}`);
+    }
+  }
+});
+
+test("the first candidate exists on disk for shipped seasonal auras", () => {
+  // Seasonal first candidates used to be the generic /energies/ path, which
+  // never exists for these auras — a guaranteed 404 on every probe. The
+  // derived path next to the existing asset must be present on disk. Only
+  // covers seasons whose art actually ships (christmas/newyear); halloween
+  // and easter ship no art at all yet.
+  for (const auraId of ["santa_hat", "xmas_wreath"]) {
+    for (const stage of STAGES) {
+      const [first] = auraStageImageCandidates(auraId, stage);
+      assert.ok(
+        existsSync(join(process.cwd(), "public", first)),
+        `${auraId}_${stage}: missing ${first}`,
+      );
     }
   }
 });
