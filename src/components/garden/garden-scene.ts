@@ -784,7 +784,8 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
     const t = treeById.get(id);
     if (!t) return;
     holdView();
-    moveTo(view.az, 0.5, Math.max(6, home.r * 0.38), new THREE.Vector3(t.x, t.y + t.scale * 0.5, t.z), 0.9);
+    // close enough to read the tree, high enough to stay above the terrain
+    moveTo(view.az, 0.62, clamp(home.r * 0.45, 8, 40), new THREE.Vector3(t.x, t.y + t.scale * 0.5, t.z), 0.9);
   }
 
   // ── pointer, wheel and keyboard control (ported from the reference)
