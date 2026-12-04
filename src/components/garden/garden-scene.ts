@@ -174,7 +174,7 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
   const target = home.target.clone();
   const targetT = target.clone();
   const R_MIN = 7, R_MAX = 160;
-  const fitR = (R: number) => clamp(R * 4.4, 12, R_MAX);
+  const fitR = (R: number) => clamp(R * 3.35, 12, R_MAX);
 
   const move = { on: false, t: 0, dur: 1, then: null as (() => void) | null, a: { az: 0, el: 0, r: 0, target: new THREE.Vector3() }, b: { az: 0, el: 0, r: 0, target: new THREE.Vector3() } };
 
@@ -394,10 +394,10 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
 
   function placeTableDecor(): void {
     const baseY = rimBaseY();
-    const s = radius * 2.55;
+    const s = radius * 1.35;
     tableShadow.scale.set(s, 1, s);
     tableShadow.position.y = baseY - 0.02;
-    const cs = radius * 3.1;
+    const cs = radius * 1.5;
     compass.scale.set(cs, 1, cs);
     compass.position.y = baseY - 0.035;
   }

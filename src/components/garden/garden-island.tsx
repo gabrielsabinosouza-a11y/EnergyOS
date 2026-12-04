@@ -42,7 +42,9 @@ function seedFrom(text: string): number {
 
 /** Island radius for a tree count: a small starter island that grows outward. */
 function islandRadiusFor(count: number): number {
-  return Math.min(34, 4.2 + 1.55 * Math.sqrt(count));
+  // cap 60: slot radii grow as 0.5 + 1.18·√slot, so up to ~2400 trees stay
+  // inside R - 0.75 without clamping (clamping would pile trees on the rim)
+  return Math.min(60, 4.2 + 1.55 * Math.sqrt(count));
 }
 
 /** Parse "#rrggbb" (an aura's accent) to a hex number. */
