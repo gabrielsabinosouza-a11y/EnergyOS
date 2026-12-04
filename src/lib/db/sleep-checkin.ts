@@ -46,13 +46,15 @@ export interface SleepCheckinState {
   sleepLabel: string;
 }
 
+const DEFAULT_SLEEP_MIN = 23 * 60; // matches DEFAULT_SLEEP_TIME
+
 /** "HH:MM"/"HH:MM:SS" → minutes since midnight; falls back to DEFAULT_SLEEP_TIME. */
 function parseSleepMinutes(raw: string | null | undefined): number {
   const match = raw ? /^(\d{1,2}):(\d{2})/.exec(raw.trim()) : null;
-  if (!match) return 23 * 60;
+  if (!match) return DEFAULT_SLEEP_MIN;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
-  return hours <= 23 && minutes <= 59 ? hours * 60 + minutes : 23 * 60;
+  return hours <= 23 && minutes <= 59 ? hours * 60 + minutes : DEFAULT_SLEEP_MIN;
 }
 
 /** 1380 → "23h", 1410 → "23h30". */
@@ -119,7 +121,6 @@ function resolveWindow(win: SleepWindow, now: Date): { phase: "inside" | "early"
   const today = todayIso();
   const yesterday = addDaysIso(today, -1);
   const tomorrow = addDaysIso(today, 1);
-  const dayAfter = addDaysIso(today, 2);
 
   const prev: WindowInstance = {
     checkinDate: yesterday,

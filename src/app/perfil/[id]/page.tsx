@@ -8,6 +8,9 @@ import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
 import { AvatarWithFrame } from "@/components/avatar";
 import { ProfileBanner } from "@/components/profile-banner";
+import { RankBadgeFromData } from "@/components/rank-badge";
+import { ProfileRoleBadge } from "@/components/profile/role-badge";
+import { DestaquesCard } from "@/components/profile/destaques-card";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { streakIconSource } from "@/lib/energy-assets";
 import { api } from "@/lib/api-client";
@@ -353,14 +356,19 @@ export default function FriendProfilePage() {
                     {(profile.timesTop1Global ?? 0) > 0 && (
                       <Top1GlobalBadge count={profile.timesTop1Global ?? 0} compact />
                     )}
-                    {profile.role === "admin" && (
-                      <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[var(--accent)] text-[var(--bg-primary)] rounded-full">
-                        Admin
-                      </span>
-                    )}
+                    <ProfileRoleBadge role={profile.role} username={profile.username} />
                   </div>
                   {profile.username && <p className="mt-0.5 text-xs text-[var(--text-muted)]">@{profile.username}</p>}
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {createdAt}</p>
+                </div>
+                <div className="ml-auto hidden shrink-0 sm:block">
+                  <RankBadgeFromData
+                    xp={profile.xp ?? null}
+                    unlockedAchievements={unlocked.length}
+                    totalAchievements={allSorted.length}
+                    size="md"
+                    loading={profile.xp === undefined}
+                  />
                 </div>
               </div>
 
@@ -385,20 +393,9 @@ export default function FriendProfilePage() {
             </div>
           </motion.div>
 
-          {/* ─── Featured Achievements ──────────────────────────── */}
+          {/* ─── Featured Achievements (read-only) ────────────────── */}
           {featured.length > 0 && (
-            <motion.section
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.1 }}
-              className="glass-card relative mb-6 overflow-hidden p-6 sm:p-8"
-            >
-              <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 90% 0%, rgba(255,215,107,0.06), transparent 55%)" }} />
-              <div className="relative mb-5 flex items-center gap-2">
-                <Trophy size={16} className="text-[var(--orange)]" />
-                <span className="text-xs uppercase tracking-[0.15em] text-[var(--orange)]">Destaques</span>
-              </div>
-
+            <DestaquesCard delay={0.1}>
               <div className="relative flex gap-4 overflow-x-auto pb-2">
                 {featured.map((ach) => (
                   <div key={ach.id} className="flex shrink-0 flex-col items-center gap-2" style={{ width: FEATURED_SIZE }}>
@@ -416,7 +413,7 @@ export default function FriendProfilePage() {
                   </div>
                 ))}
               </div>
-            </motion.section>
+            </DestaquesCard>
           )}
 
           {/* ─── Achievements Grid ─────────────────────────────── */}

@@ -121,6 +121,8 @@ export interface PublicProfile {
   bannerImageUrl?: string;
   achievements: AchievementProgress[];
   featuredAchievements: AchievementProgress[];
+  /** Nível/XP do usuário (para o rank badge no perfil público). */
+  xp?: UserXP;
   isFriend?: boolean;
   isOwner?: boolean;
 }

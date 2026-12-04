@@ -11,14 +11,19 @@ import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
 import { api } from "@/lib/api-client";
 import type { DashboardSnapshot } from "@/lib/api-client";
-import type { AchievementProgress, User } from "@/types";
+import type { AchievementProgress, User, UserXP } from "@/types";
 import { AvatarWithFrame } from "@/components/avatar";
 import { CoinIcon } from "@/components/coin-icon";
 import { XpIcon } from "@/components/xp-icon";
+import { ProfileBanner } from "@/components/profile-banner";
+import { RankBadgeFromData } from "@/components/rank-badge";
+import { ProfileRoleBadge } from "@/components/profile/role-badge";
+import { DestaquesCard } from "@/components/profile/destaques-card";
+import { uploadToCloudinary } from "@/lib/media";
+import type { RankTier } from "@/lib/ranks";
 import Image from "next/image";
 import {
   BedDouble,
-  Star,
   Lock,
   X,
   Pencil,
@@ -249,7 +254,12 @@ export default function PerfilPage() {
   const [generatingRecap, setGeneratingRecap] = useState(false);
   const [recapError, setRecapError] = useState("");
   const [recapSuccess, setRecapSuccess] = useState("");
+  const [xp, setXp] = useState<UserXP | null>(null);
+  const [xpLoaded, setXpLoaded] = useState(false);
+  const [bannerSaving, setBannerSaving] = useState(false);
+  const [bannerError, setBannerError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const bannerFileRef = useRef<HTMLInputElement>(null);
   const reduced = useReducedMotion();
 
   useEffect(() => {
@@ -280,7 +290,11 @@ export default function PerfilPage() {
       if (recapResult?.recaps) setRecaps(recapResult.recaps);
       if (profileResult?.user?.photoUrl) setPhotoUrl(profileResult.user.photoUrl);
       
-      if (focusResult) setLifetimeFocusMinutes(focusResult.lifetimeFocusMinutes);
+      if (focusResult) {
+        setLifetimeFocusMinutes(focusResult.lifetimeFocusMinutes);
+        setXp(focusResult.xp ?? null);
+        setXpLoaded(true);
+      }
       if (profileResult?.user) setDbUser(profileResult.user);
       if (profileResult?.user?.equippedDecorationId) setEquippedDecorationId(profileResult.user.equippedDecorationId);
       if (settingsResult) setSettingsCoins(settingsResult.coins);
@@ -307,6 +321,8 @@ export default function PerfilPage() {
     : "—";
   const username = dbUser?.username ?? (user as { username?: string }).username;
   const email = dbUser?.email ?? user.email;
+  const hasBanner = dbUser?.hasCustomBanner === true;
+  const bannerImageUrl = dbUser?.bannerImageUrl ?? null;
   const coinBalance = settingsCoins ?? dashboard?.user?.coinBalance;
 
   const streak = profileStreak?.current
@@ -375,6 +391,29 @@ export default function PerfilPage() {
       setPhotoError("Não foi possível enviar a foto.");
     } finally {
       setPhotoSaving(false);
+      event.target.value = "";
+    }
+  }
+
+  async function uploadBanner(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
+      setBannerError("Escolha uma imagem de até 5 MB.");
+      return;
+    }
+    setBannerSaving(true);
+    setBannerError("");
+    try {
+      const { secureUrl } = await uploadToCloudinary(file);
+      await api.updateBannerImage(secureUrl);
+      setDbUser((u) => (u ? { ...u, bannerImageUrl: secureUrl, hasCustomBanner: true } : u));
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch {
+      setBannerError("Não foi possível enviar o banner.");
+    } finally {
+      setBannerSaving(false);
       event.target.value = "";
     }
   }
@@ -492,6 +531,14 @@ export default function PerfilPage() {
             className="sr-only"
             disabled={photoSaving}
           />
+          <input
+            ref={bannerFileRef}
+            type="file"
+            accept="image/*"
+            onChange={uploadBanner}
+            className="sr-only"
+            disabled={bannerSaving}
+          />
 
           {/* ─── Hero header ───────────────────────────────────── */}
           <motion.div
@@ -509,8 +556,23 @@ export default function PerfilPage() {
               }}
             />
 
-            <div className="relative z-[1] p-6 sm:p-8">
-              <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
+            {hasBanner && (
+              <div className="relative">
+                <ProfileBanner imageUrl={bannerImageUrl} alt={`Banner de ${displayName}`} />
+                <button
+                  type="button"
+                  onClick={() => bannerFileRef.current?.click()}
+                  disabled={bannerSaving}
+                  aria-label="Trocar banner"
+                  className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white backdrop-blur-sm transition hover:bg-black/70 disabled:opacity-60"
+                >
+                  {bannerSaving ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />}
+                </button>
+              </div>
+            )}
+
+            <div className={`relative z-[1] p-6 sm:p-8 ${hasBanner ? "pt-0" : ""}`}>
+              <div className={`flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left ${hasBanner ? "-mt-10" : ""}`}>
                 <div className="relative z-10 shrink-0">
                   <AvatarWithFrame
                     photoUrl={avatarSrc}
@@ -559,11 +621,7 @@ export default function PerfilPage() {
                     <div className="flex items-center justify-center gap-2 sm:justify-start">
                       <h2 className="font-display text-2xl tracking-[-0.03em]">{displayName}</h2>
                       {top1GlobalCount > 0 && <Top1GlobalBadge count={top1GlobalCount} compact />}
-                      {dashboard?.user?.role === 'admin' && (
-                        <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[var(--accent)] text-[var(--bg-primary)] rounded-full">
-                          Admin
-                        </span>
-                      )}
+                      <ProfileRoleBadge role={dbUser?.role ?? dashboard?.user?.role} username={username} />
                       <button onClick={startEdit} className="icon-button small !h-7 !w-7">
                         <Pencil size={12} />
                       </button>
@@ -575,6 +633,24 @@ export default function PerfilPage() {
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {createdAt}</p>
                   {saved && <p className="mt-1 text-xs text-[var(--accent)]">Salvo!</p>}
                   {photoError && <p className="mt-1 text-xs text-[var(--red)]">{photoError}</p>}
+                  {bannerError && <p className="mt-1 text-xs text-[var(--red)]">{bannerError}</p>}
+                </div>
+
+                {/* Rank badge — mesmo critério do badge da sidebar (nível de XP + conquistas) */}
+                <div className="flex shrink-0 items-center justify-center sm:justify-end">
+                  <RankBadgeFromData
+                    xp={xp}
+                    unlockedAchievements={unlocked.length}
+                    totalAchievements={achievements.length}
+                    size="md"
+                    loading={!xpLoaded}
+                    maxRankTier={(dbUser?.maxRankTier ?? 1) as RankTier}
+                    seenRankTier={(dbUser?.seenRankTier ?? 1) as RankTier}
+                    markSeen={async (tier) => {
+                      const result = await api.updateSeenRankTier(tier);
+                      setDbUser(result.user);
+                    }}
+                  />
                 </div>
               </div>
 
@@ -600,27 +676,23 @@ export default function PerfilPage() {
           </motion.div>
 
           {/* ─── Featured Achievements (Destaques) ─────────────── */}
-          <motion.section
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.1 }}
-            className="glass-card relative mb-6 overflow-hidden p-6 sm:p-8"
+          <DestaquesCard
+            delay={0.1}
+            action={
+              <span className="ml-auto flex items-center gap-2">
+                {JSON.stringify(featuredAchievementIds) !== JSON.stringify(savedFeaturedAchievementIds) && (
+                  <button
+                    type="button"
+                    onClick={() => void saveFeaturedAchievements()}
+                    disabled={featuredSaving}
+                    className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[11px] font-semibold text-black disabled:opacity-50"
+                  >
+                    {featuredSaving ? "Salvando..." : "Salvar"}
+                  </button>
+                )}
+              </span>
+            }
           >
-            <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 90% 0%, rgba(255,215,107,0.06), transparent 55%)" }} />
-            <div className="relative mb-5 flex items-center gap-2">
-              <Star size={16} className="text-[var(--orange)]" />
-              <span className="text-xs uppercase tracking-[0.15em] text-[var(--orange)]">Destaques</span>
-              {JSON.stringify(featuredAchievementIds) !== JSON.stringify(savedFeaturedAchievementIds) && (
-                <button
-                  type="button"
-                  onClick={() => void saveFeaturedAchievements()}
-                  disabled={featuredSaving}
-                  className="ml-auto rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[11px] font-semibold text-black disabled:opacity-50"
-                >
-                  {featuredSaving ? "Salvando..." : "Salvar"}
-                </button>
-              )}
-            </div>
             {featuredError && <p className="relative mb-3 text-xs text-[var(--red)]">{featuredError}</p>}
 
             <div className="relative flex flex-wrap justify-center gap-4">
@@ -659,7 +731,7 @@ export default function PerfilPage() {
                 );
               })}
             </div>
-          </motion.section>
+          </DestaquesCard>
 
           {/* ─── Full Achievements Grid ─────────────────────────── */}
           <motion.section

@@ -1,0 +1,267 @@
+.recapFinal {
+  position: relative;
+}
+
+.rfPerspective {
+  --text: #e7f4ff;
+  --text-secondary: rgba(231, 244, 255, 0.82);
+  --text-muted: rgba(231, 244, 255, 0.7);
+  --text-faint: rgba(231, 244, 255, 0.58);
+  --rf-accent: #5cc8ff;
+  --rf-glow: rgba(92, 200, 255, 0.32);
+  --rf-orbit: rgba(123, 221, 255, 0.2);
+  --rf-gradient: linear-gradient(138deg, #123f54 0%, #102b3e 48%, #111d31 100%);
+  position: relative;
+  min-width: 0;
+  perspective: 1000px;
+  filter: drop-shadow(0 20px 24px rgba(0, 0, 0, 0.32)) drop-shadow(0 10px 24px var(--rf-glow));
+  transition: filter 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rfPerspective[data-theme="streak"] {
+  --rf-accent: #ffb067;
+  --rf-glow: rgba(255, 154, 77, 0.28);
+  --rf-orbit: rgba(255, 205, 132, 0.2);
+  --rf-gradient: linear-gradient(138deg, #57321f 0%, #35251e 52%, #201e28 100%);
+}
+
+.rfPerspective[data-theme="league"] {
+  --rf-accent: #ffd166;
+  --rf-glow: rgba(255, 194, 75, 0.26);
+  --rf-orbit: rgba(255, 223, 148, 0.2);
+  --rf-gradient: linear-gradient(138deg, #51401c 0%, #342c20 52%, #1d2027 100%);
+}
+
+.rfPerspective[data-theme="garden"] {
+  --rf-accent: #3ddc84;
+  --rf-glow: rgba(61, 220, 132, 0.25);
+  --rf-orbit: rgba(122, 255, 178, 0.19);
+  --rf-gradient: linear-gradient(138deg, #16482f 0%, #17352b 50%, #17252d 100%);
+}
+
+.rfPerspective[data-theme="xp"] {
+  --rf-accent: #b69cff;
+  --rf-glow: rgba(169, 139, 255, 0.3);
+  --rf-orbit: rgba(203, 180, 255, 0.2);
+  --rf-gradient: linear-gradient(138deg, #3a285b 0%, #29213f 52%, #1c2032 100%);
+}
+
+.rfCard {
+  position: relative;
+  min-height: 100%;
+  transform-style: preserve-3d;
+  border: 1px solid color-mix(in srgb, var(--rf-accent) 24%, transparent);
+  border-radius: 26px;
+  padding: 22px;
+  box-shadow:
+    0 22px 40px -28px rgba(0, 0, 0, 0.82),
+    0 0 32px -20px var(--rf-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition:
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rfPerspective[data-shape="wide"] .rfCard {
+  border-radius: 28px;
+}
+
+.rfPerspective[data-shape="cut"] .rfCard {
+  border-radius: 22px;
+}
+
+.rfGradient {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--rf-gradient);
+}
+
+.rfPerspective[data-shape="cut"] .rfGradient {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+}
+
+.rfGlass {
+  position: absolute;
+  z-index: 1;
+  inset: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  border-radius: 21px 42px 21px 21px;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.19), rgba(255, 255, 255, 0.055) 44%, rgba(255, 255, 255, 0.018)),
+    radial-gradient(120% 90% at 0% 0%, var(--rf-orbit), transparent 68%);
+  backdrop-filter: blur(13px);
+  -webkit-backdrop-filter: blur(13px);
+  transform: translateZ(15px);
+  pointer-events: none;
+}
+
+.rfOrbit {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 14px;
+  width: 140px;
+  aspect-ratio: 1;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.rfCircle {
+  position: absolute;
+  inset: calc(var(--rf-ring) * 12px);
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.48);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--rf-orbit) 72%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44), 0 5px 16px rgba(0, 0, 0, 0.08);
+  transform: translateZ(calc(20px + var(--rf-ring) * 20px));
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--rf-ring) * 45ms);
+  animation: rfOrbitPop 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--rf-ring) * 45ms);
+}
+
+.rfCircle:nth-child(1) { --rf-ring: 0; }
+.rfCircle:nth-child(2) { --rf-ring: 1; }
+.rfCircle:nth-child(3) { --rf-ring: 2; }
+.rfCircle:nth-child(4) { --rf-ring: 3; }
+.rfCircle:nth-child(5) { --rf-ring: 4; }
+
+.rfIcon {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 78px;
+  height: 78px;
+  place-items: center;
+  filter: drop-shadow(0 0 16px var(--rf-glow));
+  transform: translate3d(-50%, -50%, 112px);
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: rfIconPop 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: 180ms;
+}
+
+.rfPerspective[data-theme="focus"] .rfIcon {
+  width: 112px;
+  height: 112px;
+}
+
+.rfPerspective[data-theme="xp"] .rfOrbit {
+  width: 98px;
+}
+
+.rfIcon > * {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.rfContent {
+  position: relative;
+  z-index: 3;
+  min-height: 100%;
+  transform: translateZ(26px);
+  transform-style: preserve-3d;
+}
+
+.rfPerspective[data-shape="wide"] .rfOrbit {
+  width: 166px;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .rfPerspective:hover {
+    z-index: 5;
+    filter: drop-shadow(0 30px 28px rgba(0, 0, 0, 0.4)) drop-shadow(0 14px 34px var(--rf-glow));
+  }
+
+  .rfPerspective:hover .rfCard {
+    transform: rotate3d(1, 1, 0, 28deg);
+    box-shadow:
+      24px 32px 46px -26px rgba(0, 0, 0, 0.75),
+      0 0 46px -16px var(--rf-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
+
+  .rfPerspective:hover .rfCircle {
+    transform: translateZ(calc(60px + var(--rf-ring) * 20px));
+  }
+
+  .rfPerspective:hover .rfIcon {
+    transform: translate3d(-50%, -50%, 152px);
+  }
+}
+
+@media (max-width: 639px) {
+  .rfCard {
+    padding: 18px;
+  }
+
+  .rfOrbit {
+    top: 10px;
+    right: 10px;
+    width: 104px;
+  }
+
+  .rfPerspective[data-shape="wide"] .rfOrbit {
+    width: 116px;
+  }
+
+  .rfIcon {
+    width: 60px;
+    height: 60px;
+  }
+
+  .rfPerspective[data-theme="focus"] .rfIcon {
+    width: 72px;
+    height: 72px;
+  }
+
+  .rfPerspective[data-theme="xp"] .rfOrbit {
+    width: 78px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rfPerspective,
+  .rfCard,
+  .rfCircle,
+  .rfIcon {
+    transition: none;
+  }
+
+  .rfCircle,
+  .rfIcon {
+    animation: none;
+  }
+}
+
+@keyframes rfOrbitPop {
+  from {
+    opacity: 0;
+    transform: translateZ(0) scale(0.72);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateZ(calc(20px + var(--rf-ring) * 20px)) scale(1);
+  }
+}
+
+@keyframes rfIconPop {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.72);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 112px) scale(1);
+  }
+}

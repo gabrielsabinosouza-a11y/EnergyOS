@@ -1,11 +1,12 @@
 import pool from "../db";
-import type { FriendRequest, FriendSummary, PublicProfile, UserSearchResult } from "@/types";
+import type { AchievementProgress, FriendRequest, FriendSummary, PublicProfile, UserSearchResult } from "@/types";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { parseProfileId, parseTitle, ValidationError } from "./validation";
 import { getStreakInfo } from "./tasks";
 import { getWeeklyFocusMinutesForProfiles } from "./focus";
 import { sundayWeekStartIso, todayIso } from "./dates";
 import { listAchievementProgress } from "./achievements";
+import { getUserXP } from "./xp";
 
 interface ProfileLiteRow {
   id: string;
@@ -285,17 +286,48 @@ export async function assertFriends(profileId: string, otherId: string): Promise
   }
 }
 
+type PublicProfileRow = ProfileLiteRow & {
+  longest_streak: number | null;
+  created_at: Date | string | null;
+  role: string | null;
+  equipped_decoration_id: string | null;
+  has_custom_banner: boolean | null;
+  banner_image_url: string | null;
+  times_top_1_global: number | null;
+  featured_achievements: string[] | null;
+};
+
+const PUBLIC_PROFILE_SELECT = `select id, display_name, username, photo_url, last_active_at, current_streak, longest_streak, created_at, role, equipped_decoration_id, has_custom_banner, banner_image_url, times_top_1_global, featured_achievements
+     from profiles where id = $1`;
+
+/**
+ * Single source of truth for "Destaques": `profiles.featured_achievements`
+ * (the user's explicit selection, same as Meu perfil) wins; the legacy
+ * `user_achievement_progress.is_featured` flags are only a fallback so the
+ * two views can never diverge.
+ */
+function resolveFeaturedAchievements(
+  achievements: AchievementProgress[],
+  featuredIds: string[] | null | undefined,
+): AchievementProgress[] {
+  if (featuredIds?.length) {
+    const byId = new Map(achievements.map((a) => [a.id, a]));
+    return featuredIds
+      .map((id) => byId.get(id))
+      .filter((a): a is AchievementProgress => Boolean(a?.unlockedTier));
+  }
+  return achievements
+    .filter((item) => item.isFeatured && item.unlockedTier > 0)
+    .sort((a, b) => (a.featuredOrder ?? 99) - (b.featuredOrder ?? 99));
+}
+
 export async function getBasicPublicProfile(viewerId: string, targetId: string): Promise<PublicProfile> {
   parseProfileId(viewerId);
   const otherId = parseProfileId(targetId);
   if (viewerId === otherId) return getPublicProfile(viewerId, otherId);
 
   // Check the profile exists before running expensive queries
-  const result = await pool.query<ProfileLiteRow & { longest_streak: number | null; created_at: Date | string | null; role: string | null; equipped_decoration_id: string | null; has_custom_banner: boolean | null; banner_image_url: string | null; times_top_1_global: number | null }>(
-    `select id, display_name, username, photo_url, last_active_at, current_streak, longest_streak, created_at, role, equipped_decoration_id, has_custom_banner, banner_image_url, times_top_1_global
-     from profiles where id = $1`,
-    [otherId],
-  );
+  const result = await pool.query<PublicProfileRow>(PUBLIC_PROFILE_SELECT, [otherId]);
   if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
 
   const row = result.rows[0];
@@ -303,9 +335,10 @@ export async function getBasicPublicProfile(viewerId: string, targetId: string):
   // Run queries in parallel with error isolation: one failing query must not
   // crash the entire profile endpoint. Each failure logs the error and falls
   // back to safe defaults so the page still renders.
-  const [minutesResult, achievementsResult] = await Promise.allSettled([
+  const [minutesResult, achievementsResult, xpResult] = await Promise.allSettled([
     getWeeklyFocusMinutesForProfiles([otherId], weekStart),
     listAchievementProgress(otherId),
+    getUserXP(otherId),
   ]);
   if (minutesResult.status === "rejected") {
     console.error("[profile] getWeeklyFocusMinutesForProfiles failed for", otherId, minutesResult.reason);
@@ -313,11 +346,12 @@ export async function getBasicPublicProfile(viewerId: string, targetId: string):
   if (achievementsResult.status === "rejected") {
     console.error("[profile] listAchievementProgress failed for", otherId, achievementsResult.reason);
   }
+  if (xpResult.status === "rejected") {
+    console.error("[profile] getUserXP failed for", otherId, xpResult.reason);
+  }
   const minutesMap = minutesResult.status === "fulfilled" ? minutesResult.value : new Map<string, number>();
   const achievements = achievementsResult.status === "fulfilled" ? achievementsResult.value : [];
-  const featured = achievements
-    .filter((item) => item.isFeatured && item.unlockedTier > 0)
-    .sort((a, b) => (a.featuredOrder ?? 99) - (b.featuredOrder ?? 99));
+  const featured = resolveFeaturedAchievements(achievements, row.featured_achievements);
 
   return {
     id: row.id,
@@ -336,6 +370,7 @@ export async function getBasicPublicProfile(viewerId: string, targetId: string):
     bannerImageUrl: row.banner_image_url ?? undefined,
     achievements,
     featuredAchievements: featured,
+    xp: xpResult.status === "fulfilled" ? xpResult.value : undefined,
     isFriend: false,
     isOwner: false,
   };
@@ -348,11 +383,7 @@ export async function getPublicProfile(viewerId: string, targetId: string): Prom
   if (!isOwner) await assertFriends(viewerId, otherId);
 
   // Check the profile exists before running expensive queries
-  const result = await pool.query<ProfileLiteRow & { longest_streak: number | null; created_at: Date | string | null; role: string | null; equipped_decoration_id: string | null; has_custom_banner: boolean | null; banner_image_url: string | null; times_top_1_global: number | null }>(
-    `select id, display_name, username, photo_url, last_active_at, current_streak, longest_streak, created_at, role, equipped_decoration_id, has_custom_banner, banner_image_url, times_top_1_global
-     from profiles where id = $1`,
-    [otherId],
-  );
+  const result = await pool.query<PublicProfileRow>(PUBLIC_PROFILE_SELECT, [otherId]);
   if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
 
   // Run all expensive queries in parallel with error isolation.
@@ -362,10 +393,11 @@ export async function getPublicProfile(viewerId: string, targetId: string): Prom
   // and falls back to safe defaults so the profile page always renders.
   const today = todayIso();
   const weekStart = sundayWeekStartIso(today);
-  const [streakResult, minutesResult, achievementsResult] = await Promise.allSettled([
+  const [streakResult, minutesResult, achievementsResult, xpResult] = await Promise.allSettled([
     getStreakInfo(otherId, today),
     getWeeklyFocusMinutesForProfiles([otherId], weekStart),
     listAchievementProgress(otherId),
+    getUserXP(otherId),
   ]);
 
   // Log failures with context so the root cause is visible in server logs.
@@ -378,6 +410,9 @@ export async function getPublicProfile(viewerId: string, targetId: string): Prom
   if (achievementsResult.status === "rejected") {
     console.error("[profile] listAchievementProgress failed for", otherId, achievementsResult.reason);
   }
+  if (xpResult.status === "rejected") {
+    console.error("[profile] getUserXP failed for", otherId, xpResult.reason);
+  }
 
   // Extract values with safe fallbacks.
   const streak = streakResult.status === "fulfilled"
@@ -388,9 +423,7 @@ export async function getPublicProfile(viewerId: string, targetId: string): Prom
 
   const isFriend = isOwner ? undefined : true;
   const row = result.rows[0];
-  const featured = achievements
-    .filter((item) => item.isFeatured && item.unlockedTier > 0)
-    .sort((a, b) => (a.featuredOrder ?? 99) - (b.featuredOrder ?? 99));
+  const featured = resolveFeaturedAchievements(achievements, row.featured_achievements);
 
   return {
     id: row.id,
@@ -409,6 +442,7 @@ export async function getPublicProfile(viewerId: string, targetId: string): Prom
     bannerImageUrl: row.banner_image_url ?? undefined,
     achievements,
     featuredAchievements: featured,
+    xp: xpResult.status === "fulfilled" ? xpResult.value : undefined,
     isFriend,
     isOwner,
   };

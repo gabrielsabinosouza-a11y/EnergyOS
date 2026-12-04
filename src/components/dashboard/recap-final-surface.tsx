@@ -4,6 +4,8 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Target, Trophy, Sparkles, TrendingUp } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui";
 import { RecapArt } from "@/components/recap/recap-fx";
+import { RecapGlassCard } from "./recap-glass-card";
+import styles from "./recap-glass-card.module.css";
 import {
   ACCENT,
   RECAP_ART,
@@ -50,56 +52,6 @@ function streakRangeLabel(start?: string, end?: string): string | null {
   if (!from || !to) return null;
   if (from === to) return from;
   return `${from} — ${to}`;
-}
-
-/** Painel de vidro com elevação suave no hover. */
-function RecapPanel({
-  accent,
-  delay,
-  reduced,
-  className = "",
-  children,
-}: {
-  accent: string;
-  delay: number;
-  reduced: boolean;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <motion.div
-      className={`group relative min-w-0 ${className}`}
-      initial={reduced ? undefined : { opacity: 0, y: 26 }}
-      animate={reduced ? undefined : { opacity: 1, y: 0 }}
-      transition={reduced ? undefined : { delay, duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-      whileHover={reduced ? undefined : { y: -4 }}
-    >
-      <div
-        className="relative h-full overflow-hidden rounded-[22px] border border-white/[.07] p-5 sm:p-6"
-        style={{
-          background: `linear-gradient(158deg, rgba(255,255,255,.06), rgba(255,255,255,.012) 52%, rgba(255,255,255,.028)), linear-gradient(150deg, ${accent}26, rgba(11,22,39,.5) 46%, ${accent}14)`,
-          boxShadow: "0 24px 54px -34px rgba(0,0,0,.92), inset 0 1px 0 rgba(255,255,255,.09)",
-        }}
-      >
-        {/* Spotlight da cor da métrica */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 transition-opacity duration-500 group-hover:opacity-100"
-          style={{
-            background: `radial-gradient(118% 88% at 6% 0%, ${accent}26, transparent 56%)`,
-            opacity: 0.85,
-          }}
-        />
-        {/* Hairline superior */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-6 top-0 h-px"
-          style={{ background: `linear-gradient(90deg, transparent, ${accent}88, transparent)` }}
-        />
-        <div className="relative z-10 flex h-full min-w-0 flex-col">{children}</div>
-      </div>
-    </motion.div>
-  );
 }
 
 /** Rótulo pequeno acima de um valor. */
@@ -192,7 +144,7 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
   ];
 
   return (
-    <div className="mx-auto w-full max-w-[1080px]">
+    <div className={`${styles.recapFinal} mx-auto w-full max-w-[1080px]`}>
       {/* ─── A. Herói ─────────────────────────────────────────────── */}
       <section className="relative flex flex-col gap-5 pb-2 sm:mx-auto sm:max-w-[560px] md:mx-0 md:grid md:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)] md:grid-rows-[auto_1fr] md:items-start md:max-w-none md:gap-x-8 md:gap-y-1 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-x-10 lg:pb-4">
         {/* Arte central — peça 3D dominante do mês */}
@@ -350,17 +302,16 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
       {/* ─── B. Dashboard de conquistas ───────────────────────────── */}
       <section className="mt-4 grid grid-cols-1 gap-3 min-[460px]:grid-cols-2 lg:mt-6 lg:grid-cols-12 lg:gap-3.5">
         {/* Foco — painel dominante (~58% da largura) */}
-        <RecapPanel accent={ACCENT.focus} delay={0.2} reduced={reduced} className="col-span-full lg:col-span-7">
+        <RecapGlassCard
+          theme="focus"
+          shape="wide"
+          icon={<RecapArt sources={RECAP_ART.foco} alt="" size={120} className="h-auto w-full" />}
+          delay={0.2}
+          reduced={reduced}
+          className="col-span-full lg:col-span-7"
+        >
           <div className="relative flex h-full flex-col justify-between gap-5">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-3 -top-3 w-24 opacity-90 sm:-right-4 sm:-top-4 sm:w-32 lg:-right-2 lg:-top-6 lg:w-48"
-              style={{ filter: `drop-shadow(0 0 34px ${ACCENT.focus}55)` }}
-            >
-              <RecapArt sources={RECAP_ART.foco} alt="Arte de foco" size={224} className="h-auto w-full" />
-            </div>
-
-            <div className="relative z-10 min-w-0 pr-20 sm:pr-28 lg:pr-0">
+            <div className="relative z-10 min-w-0 pr-20 sm:pr-28 lg:pr-32">
               <MetricLabel accent={ACCENT.focus}>Foco total do mês</MetricLabel>
               <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <AnimatedNumber
@@ -396,12 +347,18 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
               )}
             </div>
           </div>
-        </RecapPanel>
+        </RecapGlassCard>
 
         {/* Sequência — destaque secundário */}
-        <RecapPanel accent={ACCENT.streak} delay={0.26} reduced={reduced} className="lg:col-span-5">
+        <RecapGlassCard
+          theme="streak"
+          icon={<RecapArt sources={RECAP_ART.sequencia} alt="" size={76} className="h-auto w-full" />}
+          delay={0.26}
+          reduced={reduced}
+          className="lg:col-span-5"
+        >
           <div className="flex h-full flex-col justify-between gap-4">
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3 pr-20 sm:pr-24">
               <MetricLabel accent={ACCENT.streak}>Melhor sequência</MetricLabel>
               {recap.streakIsAlive && (
                 <span
@@ -413,7 +370,7 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
               )}
             </div>
 
-            <div className="flex items-end gap-4">
+            <div className="flex items-end gap-4 pr-20 sm:pr-24">
               <div className="min-w-0">
                 <div className="flex items-baseline gap-2">
                   <AnimatedNumber
@@ -430,13 +387,6 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
                   <p className="mt-1.5 text-[11px] tracking-wide text-[var(--text-muted)]">{streakRange}</p>
                 )}
               </div>
-              <div
-                aria-hidden="true"
-                className="pointer-events-none ml-auto w-16 shrink-0 sm:w-20"
-                style={{ filter: `drop-shadow(0 0 26px ${ACCENT.streak}66)` }}
-              >
-                <RecapArt sources={RECAP_ART.sequencia} alt="Arte de sequência" size={80} className="h-auto w-full" />
-              </div>
             </div>
 
             <div>
@@ -446,12 +396,25 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
               </p>
             </div>
           </div>
-        </RecapPanel>
+        </RecapGlassCard>
 
         {/* Liga — emblema real do tier */}
-        <RecapPanel accent={tierColor} delay={0.32} reduced={reduced} className="lg:col-span-4">
+        <RecapGlassCard
+          theme="league"
+          shape="cut"
+          icon={
+            tierMetaData ? (
+              <RecapArt sources={[tierMetaData.iconPath]} alt="" size={72} className="h-auto w-full" />
+            ) : (
+              <Trophy size={30} style={{ color: tierColor }} />
+            )
+          }
+          delay={0.32}
+          reduced={reduced}
+          className="lg:col-span-4"
+        >
           <div className="flex h-full flex-col justify-between gap-4">
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3 pr-20 sm:pr-24">
               <MetricLabel accent={tierColor}>Liga do mês</MetricLabel>
               {promoted && (
                 <span
@@ -464,21 +427,8 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
               )}
             </div>
 
-            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
-              <div
-                className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl sm:h-20 sm:w-20"
-                style={{
-                  background: `radial-gradient(circle at 40% 30%, ${tierColor}33, transparent 70%)`,
-                  border: `1px solid ${tierColor}38`,
-                }}
-              >
-                {tierMetaData ? (
-                  <RecapArt sources={[tierMetaData.iconPath]} alt={tierMetaData.label} size={64} className="h-auto w-12 sm:w-16" />
-                ) : (
-                  <Trophy size={30} style={{ color: tierColor }} />
-                )}
-              </div>
-              <div className="min-w-0">
+            <div className="flex min-h-20 flex-col items-start justify-center gap-3 sm:flex-row sm:items-center sm:gap-4">
+              <div className="min-w-0 pr-16 sm:pr-20">
                 <p
                   className="font-display break-words text-[clamp(1.3rem,5.5vw,1.8rem)] font-extrabold uppercase leading-none tracking-[-0.02em]"
                   style={{ color: tierColor }}
@@ -503,19 +453,25 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
               </p>
             </div>
           </div>
-        </RecapPanel>
+        </RecapGlassCard>
 
         {/* Jardim / energias */}
-        <RecapPanel accent={ACCENT.garden} delay={0.38} reduced={reduced} className="lg:col-span-4">
+        <RecapGlassCard
+          theme="garden"
+          icon={<RecapArt sources={RECAP_ART.jardim} alt="" size={58} className="h-auto w-full" />}
+          delay={0.38}
+          reduced={reduced}
+          className="lg:col-span-4"
+        >
           <div className="flex h-full flex-col justify-between gap-4">
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2 pr-20 sm:pr-24">
               <MetricLabel accent={ACCENT.garden}>Energias do ano</MetricLabel>
               <span className="text-right text-[10px] font-medium leading-tight text-[var(--text-faint)]">
                 {gardenScopeLabel(recap.recapMonth)}
               </span>
             </div>
 
-            <div className="flex items-end justify-between gap-3">
+            <div className="flex items-end justify-between gap-3 pr-12 sm:pr-16">
               <div className="min-w-0 flex-1 pr-2">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <AnimatedNumber
@@ -529,34 +485,26 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
                   </span>
                 </div>
               </div>
-              <div
-                aria-hidden="true"
-                className="pointer-events-none w-10 shrink-0 sm:w-14"
-                style={{ filter: `drop-shadow(0 0 22px ${ACCENT.garden}66)` }}
-              >
-                <RecapArt sources={RECAP_ART.jardim} alt="Arte de energia" size={64} className="h-auto w-full" />
-              </div>
             </div>
 
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">{gardenCopy(garden)}</p>
           </div>
-        </RecapPanel>
+        </RecapGlassCard>
 
         {/* XP do mês — progressão */}
-        <RecapPanel accent={ACCENT.xp} delay={0.44} reduced={reduced} className="lg:col-span-4">
+        <RecapGlassCard
+          theme="xp"
+          icon={<RecapArt sources={RECAP_ART.xpProgressao} alt="" size={38} className="h-auto w-full" />}
+          delay={0.44}
+          reduced={reduced}
+          className="lg:col-span-4"
+        >
           <div className="flex h-full flex-col justify-between gap-4">
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-3 pr-20 sm:pr-24">
               <MetricLabel accent={ACCENT.xp}>XP do mês</MetricLabel>
-              <div
-                aria-hidden="true"
-                className="pointer-events-none w-9 shrink-0"
-                style={{ filter: `drop-shadow(0 0 18px ${ACCENT.xp}77)` }}
-              >
-                <RecapArt sources={RECAP_ART.xpProgressao} alt="Arte de XP" size={40} className="h-auto w-full" />
-              </div>
             </div>
 
-            <div className="min-w-0">
+            <div className="min-w-0 pr-16 sm:pr-20">
               <AnimatedNumber
                 value={xp}
                 className="font-display text-[clamp(2rem,7.5vw,2.6rem)] font-extrabold leading-none tracking-[-0.03em] tabular-nums"
@@ -567,40 +515,38 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
               <XpSourcesBar recap={recap} reduced={reduced} />
             </div>
           </div>
-        </RecapPanel>
+        </RecapGlassCard>
 
         {/* Detalhamento — faixa de dados do mês */}
-        <div className="col-span-full lg:col-span-12">
-          <motion.div
-            className="relative overflow-hidden rounded-[22px] border border-white/[.06] bg-white/[.022] p-5 sm:p-6"
-            initial={reduced ? undefined : { opacity: 0, y: 22 }}
-            animate={reduced ? undefined : { opacity: 1, y: 0 }}
-            transition={reduced ? undefined : { delay: 0.52, duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <div className="mb-4 flex items-center gap-3">
-              <Sparkles size={13} style={{ color: ACCENT.xp }} />
-              <span className="text-[10px] font-bold uppercase tracking-[0.24em] text-[var(--text-muted)]">
-                Detalhamento do mês
-              </span>
-              <span className="h-px flex-1 bg-gradient-to-r from-white/12 to-transparent" />
-            </div>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
-              {details.map((item) => (
-                <div key={item.label} className="flex min-w-0 flex-col justify-end gap-1">
-                  <dt className="text-[10px] font-medium uppercase leading-tight tracking-[0.06em] text-[var(--text-faint)] sm:tracking-[0.12em]">
-                    {item.label}
-                  </dt>
-                  <dd
-                    className="font-display break-words text-[15px] font-semibold"
-                    style={{ color: item.accent ?? "var(--text)" }}
-                  >
-                    {item.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </motion.div>
-        </div>
+        <RecapGlassCard
+          theme="xp"
+          icon={<Sparkles size={24} color={ACCENT.xp} />}
+          delay={0.52}
+          reduced={reduced}
+          className="col-span-full lg:col-span-12"
+        >
+          <div className="mb-4 flex items-center gap-3">
+            <span className="text-[10px] font-bold uppercase tracking-[0.24em] text-[var(--text-muted)]">
+              Detalhamento do mês
+            </span>
+            <span className="h-px flex-1 bg-gradient-to-r from-white/12 to-transparent" />
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-5 pr-28 sm:grid-cols-3 lg:grid-cols-6 lg:pr-36">
+            {details.map((item) => (
+              <div key={item.label} className="flex min-w-0 flex-col justify-end gap-1">
+                <dt className="text-[10px] font-medium uppercase leading-tight tracking-[0.06em] text-[var(--text-faint)] sm:tracking-[0.12em]">
+                  {item.label}
+                </dt>
+                <dd
+                  className="font-display break-words text-[15px] font-semibold"
+                  style={{ color: item.accent ?? "var(--text)" }}
+                >
+                  {item.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </RecapGlassCard>
       </section>
     </div>
   );
