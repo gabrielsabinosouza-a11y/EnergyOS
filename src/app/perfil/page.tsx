@@ -573,15 +573,16 @@ export default function PerfilPage() {
 
             <div className={`relative z-[1] p-6 sm:p-8 ${hasBanner ? "pt-0" : ""}`}>
               <div
-                className={`flex flex-col items-center gap-5 text-center md:flex-row md:text-left ${
-                  hasBanner ? "pt-5 md:items-start md:pt-6" : "md:items-center"
+                className={`grid grid-cols-1 gap-6 text-center md:grid-cols-[minmax(0,1fr)_clamp(280px,30%,360px)] md:items-stretch md:gap-8 md:text-left ${
+                  hasBanner ? "-mt-11 pt-5 md:-mt-12 md:pt-6" : ""
                 }`}
               >
-                <div className={`relative z-10 shrink-0 ${hasBanner ? "-mt-11 md:-mt-12" : ""}`}>
+                <div className="flex min-w-0 flex-col items-center gap-4 md:flex-row md:items-start md:gap-5">
+                <div data-perfil-avatar className="relative z-10 shrink-0">
                   <AvatarWithFrame
                     photoUrl={avatarSrc}
                     name={displayName}
-                    size={92}
+                    size={84}
                     equippedDecorationId={equippedDecorationId}
                   />
                   {/* camera overlay */}
@@ -601,7 +602,7 @@ export default function PerfilPage() {
                   </span>
                 </div>
 
-                <div className="min-w-0 flex-1">
+                <div data-perfil-identity className="min-w-0 flex-1">
                   {editingName ? (
                     <div className="flex items-center justify-center gap-2 sm:justify-start">
                       <input
@@ -622,8 +623,8 @@ export default function PerfilPage() {
                       </button>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center gap-2 sm:justify-start">
-                      <h2 className="font-display text-2xl tracking-[-0.03em]">{displayName}</h2>
+                    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 sm:justify-start">
+                      <h2 className="min-w-0 font-display text-2xl tracking-[-0.03em] [overflow-wrap:anywhere]">{displayName}</h2>
                       {top1GlobalCount > 0 && <Top1GlobalBadge count={top1GlobalCount} compact />}
                       <ProfileRoleBadge role={dbUser?.role ?? dashboard?.user?.role} username={username} />
                       <button onClick={startEdit} className="icon-button small !h-7 !w-7">
@@ -632,12 +633,13 @@ export default function PerfilPage() {
                     </div>
                   )}
                   {username && (
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">@{username}</p>
+                    <p className="mt-0.5 max-w-full truncate text-xs text-[var(--text-muted)]">@{username}</p>
                   )}
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {createdAt}</p>
                   {saved && <p className="mt-1 text-xs text-[var(--accent)]">Salvo!</p>}
                   {photoError && <p className="mt-1 text-xs text-[var(--red)]">{photoError}</p>}
                   {bannerError && <p className="mt-1 text-xs text-[var(--red)]">{bannerError}</p>}
+                </div>
                 </div>
 
                 {/* Level card — emblema 3D + progresso real (celebração de rank preservada dentro) */}
@@ -656,7 +658,7 @@ export default function PerfilPage() {
               </div>
 
               {/* ─── Stats strip ──────────────────────────────── */}
-              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div data-perfil-stats className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {heroStats.map((s) => (
                   <motion.div
                     key={s.label}
@@ -821,7 +823,7 @@ export default function PerfilPage() {
               <div className="relative space-y-3">
                 {recaps.map((recap) => (
                   <MonthlyRecapPremium
-                    key={recap.id}
+                    key={`${recap.id}-${recap.generatedAt}`}
                     recap={{
                       id: recap.id,
                       recapMonth: recap.recapMonth,

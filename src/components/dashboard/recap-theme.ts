@@ -99,13 +99,12 @@ export function capitalizeFirst(value: string): string {
 }
 
 /**
- * O contador de energias do recap (`garden_count`) soma as energias plantadas
- * no ANO CALENDÁRIO do mês (é o recorte do banco), não apenas naquele mês.
- * O rótulo deixa isso explícito para não confundir acumulado com mensal.
+ * The recap's garden counter is the number of energies planted in the recap
+ * MONTH (same selector as the Meu jardim page), so the label spells out that
+ * month instead of implying a yearly accumulation.
  */
 export function gardenScopeLabel(iso: string): string {
-  const year = /^\d{4}/.test(iso) ? iso.slice(0, 4) : "";
-  return year ? `acumuladas em ${year}` : "acumuladas no ano";
+  return iso ? formatMonth(iso) : "";
 }
 
 /** "12 out" — data curta em pt-BR, ou null quando a data não existe. */

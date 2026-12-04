@@ -136,6 +136,42 @@ function getCurrentWeekDates(): { start: string; end: string } {
   return { start, end: addDaysIso(start, 6) };
 }
 
+interface CurrentWeekMembership {
+  lg_id: string | number;
+  tier: NewLeagueTier;
+  is_legends: boolean;
+}
+
+/**
+ * Current week's membership for a profile. Ties (stale duplicate memberships
+ * in the same week) resolve to the highest tier, exactly like the Liga page.
+ */
+async function findCurrentWeekMembership(
+  profileId: string,
+  weekStart: string,
+): Promise<CurrentWeekMembership | null> {
+  const result = await pool.query<CurrentWeekMembership>(
+    `select lg.id as lg_id, lg.tier, lg.is_legends_group as is_legends
+     from league_groups lg join league_group_members lgm on lg.id = lgm.league_group_id
+     where lgm.profile_id = $1 and lg.week_start_date = $2
+     order by array_position($3::text[], lg.tier) desc, lgm.joined_at desc, lgm.id desc
+     limit 1`,
+    [profileId, weekStart, NEW_TIER_ORDER],
+  );
+  return result.rows[0] ?? null;
+}
+
+/**
+ * The one source of truth for "current league tier". Read-only: returns null
+ * when the profile has no league entry (never a silent Bronze fallback).
+ * Used by the Liga page snapshot and by the monthly recap.
+ */
+export async function getCurrentLeagueTier(profileId: string): Promise<NewLeagueTier | null> {
+  const { start } = getCurrentWeekDates();
+  const membership = await findCurrentWeekMembership(profileId, start);
+  return membership ? resolveNewTier(membership.tier) : null;
+}
+
 type Queryable = { query: typeof pool.query };
 
 /** Recompute a group's weekly_xp from the XP ledger for that week (São Paulo). */
@@ -513,18 +549,11 @@ export async function getOrCreateUserLeagueGroup(profileId: string): Promise<{ g
   const { start } = getCurrentWeekDates();
   await initializeLeagueGroups(start);
 
-  const existingMember = await pool.query<{ lg_id: string | number; tier: NewLeagueTier; is_legends: boolean }>(
-    `select lg.id as lg_id, lg.tier, lg.is_legends_group as is_legends
-     from league_groups lg join league_group_members lgm on lg.id = lgm.league_group_id
-     where lgm.profile_id = $1 and lg.week_start_date = $2
-     order by array_position($3::text[], lg.tier) desc
-     limit 1`,
-    [profileId, start, NEW_TIER_ORDER]
-  );
+  const existingMember = await findCurrentWeekMembership(profileId, start);
 
-  if (existingMember.rows[0]) {
-    const group = await getLeagueGroupById(Number(existingMember.rows[0].lg_id));
-    const member = await getLeagueGroupMember(Number(existingMember.rows[0].lg_id), profileId);
+  if (existingMember) {
+    const group = await getLeagueGroupById(Number(existingMember.lg_id));
+    const member = await getLeagueGroupMember(Number(existingMember.lg_id), profileId);
     if (!group || !member) {
       // This shouldn't happen, but handle it gracefully
       throw new Error("League group or member not found");
@@ -709,6 +738,9 @@ export async function getUserLeagueSnapshot(profileId: string): Promise<{
   const { start, end } = getCurrentWeekDates();
   await initializeLeagueGroups(start);
 
+  // Same shared lookup used by the recap: highest tier wins when a stale
+  // duplicate membership exists in the current week.
+  const currentTier = await getCurrentLeagueTier(profileId);
   const { group } = await getOrCreateUserLeagueGroup(profileId);
   await syncGroupWeeklyXPFromLedger(pool, group.id, start);
   await calculateGroupRanks(group.id);
@@ -719,7 +751,7 @@ export async function getUserLeagueSnapshot(profileId: string): Promise<{
   const zoneEnd = isRewardOnlyTier ? REWARD_ZONE_SIZE : LEAGUE_PROMOTION_CUTOFFS[group.tier];
 
   return {
-    currentTier: group.tier,
+    currentTier: currentTier ?? group.tier,
     currentGroup: group,
     members,
     userRank: updatedMember?.rank ?? 0,

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence, PanInfo, useReducedMotion } from "framer-motion";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Trophy } from "lucide-react";
 import Image from "next/image";
 import type { MonthlyRecap, NewLeagueTier } from "@/types";
 import { NEW_TIER_META, resolveNewTier } from "@/lib/league-new-meta";
@@ -289,7 +289,9 @@ function GardenSlide({ recap }: { recap: MonthlyRecap }) {
         />
       </div>
       <div>
-        <h3 className="font-display text-3xl font-bold text-[#4ade80]">{formatNumber(recap.gardenCount ?? 0)}</h3>
+        <h3 className="font-display text-3xl font-bold text-[#4ade80]">
+          {recap.gardenCount === undefined ? "—" : formatNumber(recap.gardenCount)}
+        </h3>
         <p className="text-sm text-[var(--text-muted)]">Energias do Mês</p>
       </div>
     </div>
@@ -318,8 +320,22 @@ function XpSlide({ recap }: { recap: MonthlyRecap }) {
 }
 
 function LeagueSlide({ recap }: { recap: MonthlyRecap }) {
-  const tier = recap.leagueTier ?? "BRONZE";
-  const meta = NEW_TIER_META[tier as NewLeagueTier] ?? NEW_TIER_META.BRONZE;
+  const tier = resolveNewTier(recap.leagueTier);
+  const meta = tier ? NEW_TIER_META[tier] : null;
+
+  if (!meta) {
+    return (
+      <div className="flex flex-col items-center gap-4">
+        <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-tertiary)]">
+          <Trophy size={32} className="text-[var(--text-faint)]" />
+        </div>
+        <div>
+          <h3 className="font-display text-xl font-bold text-[var(--text-muted)]">Sem liga</h3>
+          <p className="text-sm text-[var(--text-muted)]">Nenhum dado de liga neste mês.</p>
+        </div>
+      </div>
+    );
+  }
   
   return (
     <div className="flex flex-col items-center gap-4">
@@ -357,14 +373,14 @@ function LeagueSlide({ recap }: { recap: MonthlyRecap }) {
 }
 
 function SummarySlide({ recap, userName, userPhotoUrl, onClose }: { recap: MonthlyRecap; userName: string; userPhotoUrl?: string; onClose: () => void }) {
-  const tier = recap.leagueTier ?? "BRONZE";
-  const meta = NEW_TIER_META[tier as NewLeagueTier] ?? NEW_TIER_META.BRONZE;
+  const tier = resolveNewTier(recap.leagueTier);
+  const meta = tier ? NEW_TIER_META[tier] : null;
   const promoted = recap.leagueAtStart && recap.leagueAtStart !== recap.leagueTier;
   const startTier = resolveNewTier(recap.leagueAtStart);
   const endTier = resolveNewTier(recap.leagueTier);
   const promotionText = promoted 
     ? ` subiu de ${startTier ? NEW_TIER_META[startTier].label : recap.leagueAtStart} para ${endTier ? NEW_TIER_META[endTier].label : recap.leagueTier}`
-    : ` fechou em ${meta.label}`;
+    : meta ? ` fechou em ${meta.label}` : " sem dados da liga";
   
   const monthTitle = recap.recapMonth.slice(0, 7);
   const date = new Date(monthTitle + "-01");
@@ -430,18 +446,22 @@ function SummarySlide({ recap, userName, userPhotoUrl, onClose }: { recap: Month
         />
         <StatCard 
           icon={
-            <Image 
-              src={meta.iconPath} 
-              alt={meta.label} 
-              width={16} 
-              height={16} 
-              className="object-contain"
-              unoptimized
-            />
+            meta ? (
+              <Image 
+                src={meta.iconPath} 
+                alt={meta.label} 
+                width={16} 
+                height={16} 
+                className="object-contain"
+                unoptimized
+              />
+            ) : (
+              <Trophy size={16} color="#7a8aa0" />
+            )
           }
           label="Liga" 
-          value={meta.label} 
-          color={meta.color}
+          value={meta?.label ?? "Sem liga"} 
+          color={meta?.color ?? "#7a8aa0"}
         />
         <StatCard 
           icon={
@@ -455,7 +475,7 @@ function SummarySlide({ recap, userName, userPhotoUrl, onClose }: { recap: Month
             />
           }
           label="Energias" 
-          value={formatNumber(recap.gardenCount ?? 0)} 
+          value={recap.gardenCount === undefined ? "—" : formatNumber(recap.gardenCount)} 
           color="#4ade80" 
         />
       </div>

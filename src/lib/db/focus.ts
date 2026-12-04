@@ -37,6 +37,8 @@ import {
   FOCUS_DURATION_MAX_MINUTES,
 } from "../focus-duration";
 import { recordFocusCompanionProgress } from "./achievement-progress";
+import { countPlantedEnergies } from "@/lib/garden-period";
+import type { IsoPeriod } from "@/lib/month-period";
 
 export const GARDEN_ENERGY_TYPES = [
   "flame", "water", "earth", "wind", "thunder", "ice",
@@ -152,6 +154,21 @@ export async function getGardenEntries(profileId: string): Promise<GardenEntry[]
     [profileId, FOCUS_DURATION_MAX_MINUTES, STREAK_COMPLETION_THRESHOLD],
   );
   return result.rows.map(mapGardenRow);
+}
+
+/**
+ * Number of energies planted inside [periodStart, periodEnd), using exactly
+ * the same entries/filters/splitting as the garden page. No other count query
+ * may be used for this metric.
+ */
+export async function getPlantedEnergiesCount(
+  profileId: string,
+  periodStart: string,
+  periodEnd: string,
+): Promise<number> {
+  const period: IsoPeriod = { start: periodStart, end: periodEnd };
+  const entries = await getGardenEntries(profileId);
+  return countPlantedEnergies(entries, period);
 }
 
 export interface ImportGardenEntry {

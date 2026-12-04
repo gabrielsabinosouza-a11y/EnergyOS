@@ -7,6 +7,9 @@ import { addCoins } from "./settings";
 import { STREAK_COMPLETION_THRESHOLD } from "@/lib/daily-limits";
 import { APP_TIMEZONE, todayIso } from "./dates";
 import { longestRunInMonth } from "@/lib/recap/streak";
+import { getMonthPeriod } from "@/lib/month-period";
+import { getPlantedEnergiesCount } from "./focus";
+import { getCurrentLeagueTier } from "./league-new";
 import pool from "../db";
 
 // ─── Schema & geração ────────────────────────────────────────────────────────
@@ -17,14 +20,9 @@ import pool from "../db";
  */
 export const RECAP_SCHEMA_VERSION = 2;
 
-/** Meia-noite de São Paulo (UTC−3, sem DST) como instante UTC ISO. */
-function spUtcIso(isoDate: string): string {
-  return new Date(`${isoDate}T00:00:00-03:00`).toISOString();
-}
-
 /** Primeiro instante do mês em America/Sao_Paulo, expresso como UTC ISO. */
 export function spMonthStartIso(monthStart: string): string {
-  return spUtcIso(monthStart);
+  return getMonthPeriod(monthStart).start;
 }
 
 /**
@@ -32,9 +30,7 @@ export function spMonthStartIso(monthStart: string): string {
  * expresso como UTC ISO. Filtros devem usar `>= monthStart AND < monthEnd`.
  */
 export function spMonthEndIso(monthStart: string): string {
-  const next = new Date(`${monthStart.slice(0, 7)}-01T12:00:00Z`);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  return spUtcIso(next.toISOString().slice(0, 10));
+  return getMonthPeriod(monthStart).end;
 }
 
 /** Último dia calendário do mês, para snapshots de liga guardados pelo início da semana. */
@@ -107,7 +103,7 @@ interface RecapRow {
   generated_at: Date | string;
   status: string | null;
   finalized_at: Date | string | null;
-  garden_count: number;
+  garden_count?: number | null;
 }
 
 type RecapStatus = "live" | "final";
@@ -126,7 +122,9 @@ function mapRecap(profileId: string, row: RecapRow): MonthlyRecap {
     leagueAtStart: resolveNewTier(row.league_at_start) ?? row.league_at_start ?? undefined,
     leaguePromoted: row.league_promoted ?? undefined,
     productivityTag: row.productivity_tag ?? undefined,
-    gardenCount: Number(row.garden_count) || 0,
+    gardenCount: row.garden_count === null || row.garden_count === undefined
+      ? undefined
+      : Number(row.garden_count),
     totalXp: Number(row.total_xp) || 0,
     xpSources: row.xp_sources as XpSourceBreakdown | undefined,
     coinsGained: row.coins_gained ?? 0,
@@ -402,21 +400,34 @@ async function getLeagueAtPoint(
        JOIN league_groups lg ON lgm.league_group_id = lg.id
       WHERE lgm.profile_id = $1
         AND lg.week_start_date <= $2::date
-      ORDER BY lg.week_start_date DESC
+      ORDER BY lg.week_start_date DESC,
+               array_position($3::text[], lg.tier) DESC,
+               lgm.joined_at DESC,
+               lgm.id DESC
       LIMIT 1`,
-    [profileId, pointDate],
+    [profileId, pointDate, NEW_TIER_ORDER],
   );
 
   if (!result.rows[0]) return null;
   return { tier: result.rows[0].tier };
 }
 
-async function getCurrentLeagueTier(profileId: string): Promise<string | undefined> {
-  const current = await getLeagueAtPoint(profileId, todayIso());
-  return current?.tier ?? undefined;
-}
+/**
+ * Overrides the league badge with the canonical source. Current month uses
+ * the exact same lookup as the Liga page; past months use the snapshot at the
+ * end of that month. Missing data stays undefined (explicit empty state), it
+ * is never replaced by Bronze.
+ */
+async function withRecapLeagueBadge(
+  profileId: string,
+  recap: MonthlyRecap,
+  isCurrentMonth: boolean,
+): Promise<MonthlyRecap> {
+  if (isCurrentMonth) {
+    const currentTier = await getCurrentLeagueTier(profileId);
+    return { ...recap, leagueTier: currentTier ?? undefined };
+  }
 
-async function withRecapLeagueBadge(profileId: string, recap: MonthlyRecap): Promise<MonthlyRecap> {
   const historical = await getLeagueAtPoint(profileId, recapLeagueEndDate(recap.recapMonth));
   const historicalTier = resolveNewTier(historical?.tier);
   if (historicalTier) {
@@ -427,15 +438,9 @@ async function withRecapLeagueBadge(profileId: string, recap: MonthlyRecap): Pro
   if (savedTier) return { ...recap, leagueTier: savedTier };
 
   console.warn(
-    `[recap] Missing historical league snapshot for profile ${profileId}, month ${recap.recapMonth}; using the latest available league.`,
+    `[recap] No league snapshot for profile ${profileId}, month ${recap.recapMonth}; showing the empty league state.`,
   );
-  const currentTier = resolveNewTier(await getCurrentLeagueTier(profileId));
-  if (currentTier) return { ...recap, leagueTier: currentTier };
-
-  console.error(
-    `[recap] No league ranking data found for profile ${profileId}; using the initial Bronze league badge.`,
-  );
-  return { ...recap, leagueTier: "BRONZE" };
+  return { ...recap, leagueTier: undefined };
 }
 
 // ─── Summary ─────────────────────────────────────────────────────────────────
@@ -488,7 +493,9 @@ async function buildRecapSummary(
     ),
     computeLongestStreakForMonth(profileId, monthStart, monthEnd),
     getLeagueAtPoint(profileId, monthStart),
-    getLeagueAtPoint(profileId, recapLeagueEndDate(monthStart)),
+    isCurrentMonth
+      ? getCurrentLeagueTier(profileId).then((tier) => (tier ? { tier } : null))
+      : getLeagueAtPoint(profileId, recapLeagueEndDate(monthStart)),
     computeXpForMonth(profileId, monthStart),
     computeCoinsForMonth(profileId, monthStartIso, monthEndIso),
     computeMissionsCompleted(profileId, monthStartIso, monthEndIso),
@@ -546,8 +553,8 @@ async function buildRecapSummary(
 // ─── Upsert ──────────────────────────────────────────────────────────────────
 
 /** Tier gravado no banco (mesma regra usada no INSERT, para comparar igual). */
-function storedLeagueTier(summary: RecapSummary): string {
-  return summary.leagueTier ?? summary.leagueAtStart ?? "BRONZE";
+function storedLeagueTier(summary: RecapSummary): string | null {
+  return summary.leagueTier ?? summary.leagueAtStart ?? null;
 }
 
 function recapMatchesSummary(
@@ -582,7 +589,13 @@ async function upsertRecap(
   monthStart: string,
   summary: RecapSummary,
   status: RecapStatus = "live",
+  options: { force?: boolean } = {},
 ): Promise<MonthlyRecap> {
+  const gardenCount = await getPlantedEnergiesCount(
+    profileId,
+    spMonthStartIso(monthStart),
+    spMonthEndIso(monthStart),
+  );
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -591,10 +604,7 @@ async function upsertRecap(
     ]);
 
     const existing = await client.query<RecapRow>(
-      `SELECT r.*,
-              (SELECT COUNT(*) FROM garden_entries g
-                WHERE g.profile_id = r.profile_id
-                  AND DATE_TRUNC('year', g.planted_at) = DATE_TRUNC('year', r.recap_month)) AS garden_count
+      `SELECT r.*
          FROM monthly_recaps r
         WHERE r.profile_id = $1 AND r.recap_month = $2
           FOR UPDATE OF r`,
@@ -602,9 +612,11 @@ async function upsertRecap(
     );
     const old = existing.rows[0];
 
-    if (old?.status === "final" || (old && recapMatchesSummary(old, summary, status))) {
+    // Explicit generation (button) must always recompute. The short-circuit is
+    // only allowed for automatic reads (getRecaps).
+    if (!options.force && (old?.status === "final" || (old && recapMatchesSummary(old, summary, status)))) {
       await client.query("COMMIT");
-      return mapRecap(profileId, old);
+      return { ...mapRecap(profileId, old), gardenCount };
     }
 
     const finalizedAt = status === "final" ? new Date().toISOString() : null;
@@ -689,14 +701,14 @@ async function upsertRecap(
           old.streak_start_date,
           old.streak_end_date,
           old.streak_is_alive,
-          old.league_at_start ?? "BRONZE",
-          old.league_tier ?? old.league_at_start ?? "BRONZE",
+          old.league_at_start ?? "UNKNOWN",
+          old.league_tier ?? old.league_at_start ?? "UNKNOWN",
           old.league_promoted,
           old.productivity_tag,
           old.total_xp,
           old.xp_sources,
           old.generation_number,
-          Number(old.garden_count) || 0,
+          gardenCount,
           old.coins_gained ?? 0,
           old.coins_spent ?? 0,
           old.missions_completed ?? 0,
@@ -708,19 +720,8 @@ async function upsertRecap(
       );
     }
 
-    const gardenCount = await client.query<{ count: string | number }>(
-      `SELECT COUNT(*) AS count
-         FROM garden_entries
-        WHERE profile_id = $1
-          AND DATE_TRUNC('year', planted_at) = DATE_TRUNC('year', $2::date)`,
-      [profileId, monthStart],
-    );
-
     await client.query("COMMIT");
-    return mapRecap(profileId, {
-      ...result.rows[0],
-      garden_count: Number(gardenCount.rows[0]?.count ?? 0),
-    });
+    return { ...mapRecap(profileId, result.rows[0]), gardenCount };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     throw error;
@@ -740,10 +741,7 @@ export async function getRecaps(profileId: string): Promise<MonthlyRecap[]> {
             r.league_promoted, r.productivity_tag, r.generated_at, r.total_xp, r.xp_sources,
             r.coins_gained, r.coins_spent, r.missions_completed, r.goals_completed,
             r.achievements_unlocked, r.top_focus_category,
-            r.generation_number, r.has_been_shared, r.status, r.finalized_at,
-            (SELECT COUNT(*) FROM garden_entries g
-              WHERE g.profile_id = r.profile_id
-                AND DATE_TRUNC('year', g.planted_at) = DATE_TRUNC('year', r.recap_month)) AS garden_count
+            r.generation_number, r.has_been_shared, r.status, r.finalized_at
        FROM monthly_recaps r
       WHERE r.profile_id = $1 AND r.recap_month >= $2::date
       ORDER BY r.recap_month DESC`,
@@ -755,6 +753,11 @@ export async function getRecaps(profileId: string): Promise<MonthlyRecap[]> {
 
   for (const row of result.rows) {
     const monthStart = toDateKey(row.recap_month);
+    const gardenCount = await getPlantedEnergiesCount(
+      profileId,
+      spMonthStartIso(monthStart),
+      spMonthEndIso(monthStart),
+    );
 
     if (monthStart === currentMonth) {
       // Mês em andamento: computa ao vivo a partir de focus_sessions para
@@ -778,10 +781,11 @@ export async function getRecaps(profileId: string): Promise<MonthlyRecap[]> {
         goalsCompleted: summary.goalsCompleted,
         achievementsUnlocked: summary.achievementsUnlocked,
         topFocusCategory: summary.topFocusCategory,
+        gardenCount,
         status: "live",
         generatedAt: new Date().toISOString(),
       };
-      output.push(await withRecapLeagueBadge(profileId, liveRecap));
+      output.push(await withRecapLeagueBadge(profileId, liveRecap, true));
     } else if (row.status !== "final" && monthStart < currentMonth) {
       // Mês encerrado ainda não finalizado: calcula uma última vez e grava "final".
       const summary = await buildRecapSummary(profileId, monthStart, monthEndDate(monthStart), false);
@@ -789,10 +793,17 @@ export async function getRecaps(profileId: string): Promise<MonthlyRecap[]> {
         await withRecapLeagueBadge(
           profileId,
           await upsertRecap(profileId, monthStart, summary, "final"),
+          false,
         ),
       );
     } else {
-      output.push(await withRecapLeagueBadge(profileId, mapRecap(profileId, row)));
+      output.push(
+        await withRecapLeagueBadge(
+          profileId,
+          { ...mapRecap(profileId, row), gardenCount },
+          false,
+        ),
+      );
     }
   }
 
@@ -831,7 +842,8 @@ export async function generateRecap(
   );
   return withRecapLeagueBadge(
     profileId,
-    await upsertRecap(profileId, monthStart, summary, isCurrentMonth ? "live" : "final"),
+    await upsertRecap(profileId, monthStart, summary, isCurrentMonth ? "live" : "final", { force: true }),
+    isCurrentMonth,
   );
 }
 

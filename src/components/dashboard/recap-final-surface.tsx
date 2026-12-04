@@ -109,7 +109,7 @@ function XpSourcesBar({ recap, reduced }: { recap: RecapData; reduced: boolean }
 export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }: FinalRecapSurfaceProps) {
   const reduced = useReducedMotion() ?? false;
 
-  const garden = recap.gardenCount ?? 0;
+  const garden = recap.gardenCount;
   const xp = recap.totalXp ?? 0;
   const { meta: tierMetaData, tier } = tierMeta(recap.leagueTier);
   const tierColor = tierMetaData?.color ?? ACCENT.focus;
@@ -433,7 +433,7 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
                   className="font-display break-words text-[clamp(1.3rem,5.5vw,1.8rem)] font-extrabold uppercase leading-none tracking-[-0.02em]"
                   style={{ color: tierColor }}
                 >
-                  {tierMetaData?.label ?? "—"}
+                  {tierMetaData?.label ?? "Sem liga"}
                 </p>
                 <p className="mt-1.5 text-[12px] leading-snug text-[var(--text-muted)]">
                   {tierMetaData?.description ?? "Participe da liga e compete com os melhores."}
@@ -465,7 +465,7 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
         >
           <div className="flex h-full flex-col justify-between gap-4">
             <div className="flex flex-wrap items-start justify-between gap-2 pr-20 sm:pr-24">
-              <MetricLabel accent={ACCENT.garden}>Energias do ano</MetricLabel>
+              <MetricLabel accent={ACCENT.garden}>Energias do mês</MetricLabel>
               <span className="text-right text-[10px] font-medium leading-tight text-[var(--text-faint)]">
                 {gardenScopeLabel(recap.recapMonth)}
               </span>
@@ -474,20 +474,33 @@ export function FinalRecapSurface({ recap, userName, userPhotoUrl, monthLabel }:
             <div className="flex items-end justify-between gap-3 pr-12 sm:pr-16">
               <div className="min-w-0 flex-1 pr-2">
                 <div className="flex flex-wrap items-baseline gap-x-2">
-                  <AnimatedNumber
-                    value={garden}
-                    className="font-display text-[clamp(2rem,7.5vw,2.6rem)] font-extrabold leading-none tracking-[-0.03em] tabular-nums"
-                    style={{ color: ACCENT.garden }}
-                    duration={1.1}
-                  />
+                  {garden === undefined ? (
+                    <span
+                      className="font-display text-[clamp(2rem,7.5vw,2.6rem)] font-extrabold leading-none tracking-[-0.03em]"
+                      style={{ color: ACCENT.garden }}
+                    >
+                      —
+                    </span>
+                  ) : (
+                    <AnimatedNumber
+                      value={garden}
+                      className="font-display text-[clamp(2rem,7.5vw,2.6rem)] font-extrabold leading-none tracking-[-0.03em] tabular-nums"
+                      style={{ color: ACCENT.garden }}
+                      duration={1.1}
+                    />
+                  )}
                   <span className="text-sm font-semibold text-[var(--text-secondary)]">
-                    {plural(garden, "energia", "energias")}
+                    {garden === undefined ? "sem dados" : plural(garden, "energia", "energias")}
                   </span>
                 </div>
               </div>
             </div>
 
-            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">{gardenCopy(garden)}</p>
+            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              {garden === undefined
+                ? "Não foi possível carregar as energias deste mês."
+                : gardenCopy(garden)}
+            </p>
           </div>
         </RecapGlassCard>
 

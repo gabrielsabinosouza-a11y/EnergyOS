@@ -12,6 +12,9 @@ import { AuraStageImage } from "@/components/aura-stage-image";
 import { GardenIsland } from "@/components/garden/garden-island";
 import type { TimerGrowthStage } from "@/lib/focus-growth";
 import type { GardenEntry } from "@/lib/db/focus";
+import { getMonthPeriod } from "@/lib/month-period";
+import { selectPlantedEnergies } from "@/lib/garden-period";
+import { APP_TIMEZONE } from "@/lib/db/dates";
 
 type Period = "day" | "week" | "month" | "year";
 type PeriodKey = Period | "all";
@@ -73,9 +76,15 @@ function getPeriodRange(period: Period, anchor: Date): PeriodRange {
     return { start, end, label };
   }
   if (period === "month") {
-    const start = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-    const end = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1);
-    const label = start.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+    const monthKey = `${anchor.getFullYear()}-${String(anchor.getMonth() + 1).padStart(2, "0")}-01`;
+    const monthPeriod = getMonthPeriod(monthKey);
+    const start = new Date(monthPeriod.start);
+    const end = new Date(monthPeriod.end);
+    const label = start.toLocaleDateString("pt-BR", {
+      month: "long",
+      year: "numeric",
+      timeZone: APP_TIMEZONE,
+    });
     return { start, end, label };
   }
   const start = new Date(anchor.getFullYear(), 0, 1);
@@ -325,11 +334,10 @@ export default function JardimPage() {
   // every energy ever planted.
   const periodEntries = useMemo(() => {
     if (period === "all" || !range) return entries;
-    const start = range.start.getTime();
-    const end = range.end.getTime();
-    return entries.filter((e) => {
-      const t = new Date(e.plantedAt).getTime();
-      return Number.isFinite(t) && t >= start && t < end;
+    // Same selector used by the recap: plantedAt inside [start, end).
+    return selectPlantedEnergies(entries, {
+      start: range.start.toISOString(),
+      end: range.end.toISOString(),
     });
   }, [entries, range, period]);
 

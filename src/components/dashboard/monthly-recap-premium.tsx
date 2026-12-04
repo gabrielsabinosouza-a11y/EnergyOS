@@ -135,7 +135,14 @@ const THEMES = {
 };
 
 function leagueTheme(tier: NewLeagueTier | null) {
-  const meta = tier ? NEW_TIER_META[tier] : NEW_TIER_META.BRONZE;
+  if (!tier) {
+    return {
+      bg: "linear-gradient(160deg, #07111f 0%, #132033 100%)",
+      accent: "#7a8aa0",
+      glow: "rgba(122,138,160,0.25)",
+    };
+  }
+  const meta = NEW_TIER_META[tier];
   const hex = meta.color;
   return {
     bg: `linear-gradient(160deg, #07111f 0%, ${hex}18 100%)`,
@@ -149,7 +156,7 @@ function leagueTheme(tier: NewLeagueTier | null) {
 // ─── Hero stat slide ──────────────────────────────────────────────────────────
 
 function HeroStatSlide({ numericValue, valueSuffix, label, copy, theme, icon, iconSrc, animateNumber = true }: {
-  numericValue: number;
+  numericValue: number | null;
   valueSuffix?: string;
   label: string;
   copy: string;
@@ -194,7 +201,14 @@ function HeroStatSlide({ numericValue, valueSuffix, label, copy, theme, icon, ic
           animate={reduced ? undefined : { opacity: 1, scale: 1 }}
           transition={{ delay: 0.18, duration: 0.55, ease: "easeOut" }}
         >
-          {animateNumber ? (
+          {numericValue === null ? (
+            <span
+              className="font-display max-w-full font-extrabold leading-none tabular-nums"
+              style={{ fontSize: "clamp(2.5rem, 12vw, 5rem)", color: theme.accent, letterSpacing: "-0.04em" }}
+            >
+              —
+            </span>
+          ) : animateNumber ? (
             <AnimatedNumber
               value={numericValue}
               className="font-display max-w-full font-extrabold leading-none tabular-nums"
@@ -255,7 +269,7 @@ function LeagueSlide({ tier, meta, promoted, theme }: {
   theme: { bg: string; accent: string; glow: string };
 }) {
   const reduced = useReducedMotion();
-  const label = meta ? meta.label : "—";
+  const label = meta ? meta.label : "Sem liga";
   const copy = leagueCopy(tier, promoted);
 
   return (
@@ -498,7 +512,8 @@ export async function captureRecapCard(
   const { meta } = tierMeta(recap.leagueTier);
   const tierColor = meta ? meta.color : RECAP_PALETTE.cyan;
   const monthLabel = capitalizeFirst(formatMonth(recap.recapMonth));
-  const garden = recap.gardenCount ?? 0;
+  const garden = recap.gardenCount;
+  const gardenValue = garden === undefined ? "—" : String(garden);
   const xp = recap.totalXp ?? 0;
   const focusHours = Math.floor((recap.totalFocusMinutes ?? 0) / 60);
   const focusMins = (recap.totalFocusMinutes ?? 0) % 60;
@@ -718,20 +733,32 @@ export async function captureRecapCard(
   }
   ctx.fillStyle = hexToRgba(ACCENT.garden, 0.85);
   ctx.font = "700 22px 'Inter', -apple-system, sans-serif";
-  ctx.fillText("ENERGIAS DO ANO", pad + 36, row3Y + 58);
+  ctx.fillText("ENERGIAS DO MÊS", pad + 36, row3Y + 58);
   ctx.fillStyle = ACCENT.garden;
   ctx.font = "800 72px 'Inter', -apple-system, sans-serif";
-  ctx.fillText(String(garden), pad + 36, row3Y + 134);
-  const gardenW = ctx.measureText(String(garden)).width;
+  ctx.fillText(gardenValue, pad + 36, row3Y + 134);
+  const gardenW = ctx.measureText(gardenValue).width;
   ctx.fillStyle = "rgba(231,244,255,.66)";
   ctx.font = "600 24px 'Inter', -apple-system, sans-serif";
-  ctx.fillText(plural(garden, "energia", "energias"), pad + 36 + gardenW + 12, row3Y + 134);
+  ctx.fillText(
+    garden === undefined ? "sem dados" : plural(garden, "energia", "energias"),
+    pad + 36 + gardenW + 12,
+    row3Y + 134,
+  );
   ctx.fillStyle = "rgba(231,244,255,.38)";
   ctx.font = "500 18px 'Inter', -apple-system, sans-serif";
   ctx.fillText(gardenScopeLabel(recap.recapMonth).toUpperCase(), pad + 36, row3Y + 162);
   ctx.fillStyle = "rgba(231,244,255,.5)";
   ctx.font = "400 22px 'Inter', -apple-system, sans-serif";
-  drawWrappedText(ctx, gardenCopy(garden), pad + 36, row3Y + 194, colW - 72, 28, 2);
+  drawWrappedText(
+    ctx,
+    garden === undefined ? "Não foi possível carregar as energias deste mês." : gardenCopy(garden),
+    pad + 36,
+    row3Y + 194,
+    colW - 72,
+    28,
+    2,
+  );
 
   // XP
   const xpX = pad + colW + 24;
@@ -859,8 +886,7 @@ export function MonthlyRecapPremium({
 
   const monthLabel = formatMonth(recap.recapMonth);
   const { meta, tier } = tierMeta(recap.leagueTier);
-  const badgeMeta = meta ?? NEW_TIER_META.BRONZE;
-  const garden = recap.gardenCount ?? 0;
+  const garden = recap.gardenCount;
   const isSummary = currentSlide === SLIDE_COUNT - 1;
 
   const theme = useMemo(() => {
@@ -1026,10 +1052,10 @@ export function MonthlyRecapPremium({
       case 4:
         return (
           <HeroStatSlide
-            numericValue={garden}
-            valueSuffix={plural(garden, "energia", "energias")}
+            numericValue={garden ?? null}
+            valueSuffix={garden === undefined ? "sem dados" : plural(garden, "energia", "energias")}
             label="Jardim"
-            copy={gardenCopy(garden)}
+            copy={garden === undefined ? "Não foi possível carregar as energias deste mês." : gardenCopy(garden)}
             theme={THEMES.garden}
             iconSrc={RECAP_ART.jardim}
             icon={<Zap size={52} color={THEMES.garden.accent} strokeWidth={1.5} />}
@@ -1138,19 +1164,28 @@ export function MonthlyRecapPremium({
       >
         <div
           className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border"
-          style={{
-            background: `${badgeMeta.color}14`,
-            borderColor: `${badgeMeta.color}40`,
-            boxShadow: `0 0 18px ${badgeMeta.glow}`,
+          style={meta ? {
+            background: `${meta.color}14`,
+            borderColor: `${meta.color}40`,
+            boxShadow: `0 0 18px ${meta.glow}`,
+          } : {
+            background: "rgba(255,255,255,.05)",
+            borderColor: "var(--border-subtle)",
           }}
         >
-          <Image src={badgeMeta.iconPath} alt={badgeMeta.label} width={23} height={23} unoptimized draggable={false} />
+          {meta ? (
+            <Image src={meta.iconPath} alt={meta.label} width={23} height={23} unoptimized draggable={false} />
+          ) : (
+            <Trophy size={20} color="#7a8aa0" />
+          )}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-[var(--text)]">Ver recap de {monthLabel}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
             {isLive && <span className="text-[var(--accent)]">Ao vivo</span>}
-            <span className="font-semibold" style={{ color: badgeMeta.color }}>{badgeMeta.label}</span>
+            <span className="font-semibold" style={{ color: meta?.color ?? "#7a8aa0" }}>
+              {meta?.label ?? "Sem liga"}
+            </span>
             <span className="inline-flex items-center gap-0.5">
               <Timer size={10} />
               {formatMinutes(recap.totalFocusMinutes)}

@@ -29,15 +29,48 @@ const AuthContext = createContext<AuthContextValue>({
   logout: async () => {},
 });
 
+function makeDevStubUser(): FirebaseUser | null {
+  // Dev-only visual/E2E bypass: inert unless NEXT_PUBLIC_DEV_AUTH_BYPASS=true.
+  // API calls still authenticate server-side via DEV_PROFILE_ID; this only
+  // satisfies client-side auth gates (useAuthRedirect) for local testing.
+  if (process.env.NEXT_PUBLIC_DEV_AUTH_BYPASS !== "true") return null;
+  const uid = process.env.NEXT_PUBLIC_DEV_PROFILE_ID ?? "dev-profile";
+  return {
+    uid,
+    email: "dev@energyos.local",
+    displayName: "CAFÉ",
+    photoURL: null,
+    phoneNumber: null,
+    tenantId: null,
+    providerId: "dev",
+    providerData: [],
+    refreshToken: "",
+    metadata: { creationTime: new Date().toISOString(), lastSignInTime: new Date().toISOString(), lastRefreshTime: null },
+    delete: async () => {},
+    getIdToken: async () => "",
+    getIdTokenResult: async () => ({ token: "", signInProvider: null, signInSecondFactor: null, expirationTime: "", authTime: "", issuedAtTime: "", claims: {} }),
+    reload: async () => {},
+    toJSON: () => ({}),
+  } as unknown as FirebaseUser;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [user, setUser] = useState<FirebaseUser | null>(() => makeDevStubUser());
+  const devStub = useRef<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
   // Mirror of `user` kept outside the render cycle so `logout` can await the
   // actual null-user transition (see logout below).
   const userRef = useRef<FirebaseUser | null>(null);
 
   useEffect(() => {
+    if (user) {
+      // Dev stub active — skip Firebase entirely.
+      devStub.current = user;
+      userRef.current = user;
+      setLoading(false);
+      return;
+    }
     if (!auth) {
       // Firebase auth is not configured - log an error and set loading to false
       console.error(
