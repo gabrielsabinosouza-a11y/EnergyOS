@@ -107,7 +107,7 @@ function NotificationCard({
   const color = getRewardColor(notification.type);
   // amount === 0 → non-numeric cards (e.g. "Item comprado" purchases): no +N.
   const displayAmount =
-    notification.amount === 0 && notification.mergeCount === 0
+    notification.amount === 0
       ? null
       : notification.mergeCount > 0
         ? `+${notification.amount} (×${notification.mergeCount + 1})`

@@ -75,11 +75,10 @@ export function PriceButton({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
-  const rootRef = useRef<HTMLButtonElement>(null);
 
   const isLoading = state === "loading" || pending;
-  const ariaLabel = `Comprar ${itemName} por ${price} moedas`;
   const safePrice = Number.isFinite(price) ? Math.max(0, Math.round(price)) : 0;
+  const ariaLabel = `Comprar ${itemName} por ${safePrice} moedas`;
 
   const closeConfirm = useCallback(() => setConfirmOpen(false), []);
 
@@ -157,7 +156,6 @@ export function PriceButton({
   return (
     <span className={`price-button-slot ${className}`} data-state={isLoading ? "loading" : state}>
       <button
-        ref={rootRef}
         type="button"
         className={[
           "price-button",
@@ -203,6 +201,7 @@ export function PriceButton({
         confirmLabel={confirmLabel}
         onClose={closeConfirm}
         onConfirm={async () => {
+          closeConfirm();
           await fire();
         }}
       />
@@ -240,9 +239,6 @@ function PurchaseConfirmDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const submittingRef = useRef(false);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => setMounted(true), []);
 
   // Keyboard: ESC closes the confirmation (capture phase so nested modals
   // underneath don't also close); Tab is trapped inside the dialog.
@@ -302,7 +298,9 @@ function PurchaseConfirmDialog({
     }
   };
 
-  if (!mounted || !open) return null;
+  // `open` only becomes true via user interaction (client-side), so
+  // `document` is guaranteed to exist here; nothing renders otherwise.
+  if (!open || typeof document === "undefined") return null;
 
   const hasBalance = typeof balance === "number" && Number.isFinite(balance);
   const balanceNow = hasBalance ? Math.max(0, Math.round(balance as number)) : null;

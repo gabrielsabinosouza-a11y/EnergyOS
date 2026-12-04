@@ -560,13 +560,16 @@ function DecorationModal({
 
         <div className="flex gap-2">
           {item.equipped ? (
-            <button
-              onClick={onUnequip}
-              disabled={isProcessing}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] py-2.5 text-xs text-[var(--text-muted)] transition hover:bg-white/[0.06]"
-            >
-              {isProcessing ? <Loader2 size={13} className="animate-spin" /> : "Desquipar"}
-            </button>
+            <div className="flex-1">
+              <PriceButton
+                price={item.price}
+                state="equipped"
+                onClick={onUnequip}
+                itemName={item.name}
+                disabled={!!processing}
+                loading={isProcessing}
+              />
+            </div>
           ) : item.owned ? (
             <button
               onClick={onEquip}
@@ -853,7 +856,6 @@ function SeasonalFrameCard({
   returnLabel,
   isNew,
   onBuy,
-  onEquip,
   onUnequip,
   onSelect,
   processing,
@@ -1724,7 +1726,7 @@ export default function LojaPage() {
               </motion.p>
             )}
 
-            <div className="w-full max-w-xs">
+            <div className="w-full">
               <PriceButton
                 price={200}
                 state={
@@ -1801,7 +1803,7 @@ export default function LojaPage() {
                 </div>
 
                 <p className="mb-4 text-xs text-[var(--text-faint)]">
-                  {XP_BOOST_ITEM.price} moedas cada · dura {Math.round(XP_BOOST_DURATION_MS / 60000)} minutos
+                  {formatCoins(XP_BOOST_ITEM.price)} moedas cada · dura {Math.round(XP_BOOST_DURATION_MS / 60000)} minutos
                 </p>
 
                 {cardError?.id === "xp-boost" && (
@@ -1838,7 +1840,7 @@ export default function LojaPage() {
                       <Lock size={13} /> Inventário cheio ({XP_BOOST_MAX_HELD}/{XP_BOOST_MAX_HELD})
                     </span>
                   ) : (
-                    <div className="w-40">
+                    <div className="min-w-0 flex-1">
                       <PriceButton
                         price={XP_BOOST_ITEM.price}
                         state={
@@ -1910,7 +1912,7 @@ export default function LojaPage() {
                             : undefined
                         }
                         transition={purchased ? { duration: 0.9, times: [0, 0.4, 1] } : undefined}
-                        className="relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl border p-4 text-center backdrop-blur-md"
+                        className="relative flex h-full w-full flex-col items-center gap-2 overflow-hidden rounded-2xl border p-4 text-center backdrop-blur-md"
                         style={{
                           borderColor: isOwned ? `${storedRarity.border}33` : "var(--border-subtle)",
                           background: isOwned ? storedRarity.bg : "rgba(255,255,255,0.03)",

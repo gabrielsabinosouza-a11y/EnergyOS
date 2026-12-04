@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ChevronDown, FlaskConical, Loader2, Lock } from "lucide-react";
 import { XpIcon, xpLevelImage } from "@/components/xp-icon";
-import { CoinIcon } from "@/components/coin-icon";
 import { PriceButton } from "@/components/price-button";
 import { publishCoinBalance } from "@/components/coin-balance-chip";
 import { useRewardNotifications } from "@/lib/reward-notification-context";
