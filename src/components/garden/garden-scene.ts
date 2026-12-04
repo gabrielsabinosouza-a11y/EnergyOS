@@ -671,12 +671,13 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
   // ── snow (Christmas only, and only when effects are on)
   let snow: THREE.Points | null = null;
   if (opts.christmas && !lowEffects) {
-    const N = 320;
+    const N = 800;
+    const span0 = radius * 1.3;
     const positions = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 2.4;
+      positions[i * 3] = (Math.random() - 0.5) * 2 * span0;
       positions[i * 3 + 1] = Math.random() * 8 + 0.5;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 2.4;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 2 * span0;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
