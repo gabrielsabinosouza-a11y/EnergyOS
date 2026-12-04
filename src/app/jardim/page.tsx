@@ -9,24 +9,27 @@ import { useAuthRedirect, useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
 import { ENERGY_CONFIGS, isGardenDead, type EnergyType } from "@/lib/energy-assets";
 import { AuraStageImage } from "@/components/aura-stage-image";
-import { IsometricGarden } from "@/components/isometric-garden";
+import { GardenIsland } from "@/components/garden/garden-island";
 import type { TimerGrowthStage } from "@/lib/focus-growth";
 import type { GardenEntry } from "@/lib/db/focus";
 
 type Period = "day" | "week" | "month" | "year";
+type PeriodKey = Period | "all";
 
-const PERIOD_TABS: { key: Period; label: string }[] = [
+const PERIOD_TABS: { key: PeriodKey; label: string }[] = [
   { key: "day", label: "Dia" },
   { key: "week", label: "Semana" },
   { key: "month", label: "Mês" },
   { key: "year", label: "Ano" },
+  { key: "all", label: "Tudo" },
 ];
 
-const EMPTY_TEXT: Record<Period, string> = {
+const EMPTY_TEXT: Record<PeriodKey, string> = {
   day: "Nenhuma energia plantada neste dia.",
   week: "Nenhuma energia plantada nesta semana.",
   month: "Nenhuma energia plantada neste mês.",
   year: "Nenhuma energia plantada neste ano.",
+  all: "Nenhuma energia plantada ainda.",
 };
 
 const WEEKDAY_SHORT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
@@ -274,10 +277,13 @@ export default function JardimPage() {
   const { user } = useAuth();
   const [entries, setEntries] = useState<GardenEntry[]>([]);
   const [gardenLoading, setGardenLoading] = useState(true);
-  const [period, setPeriod] = useState<Period>("week");
+  const [period, setPeriod] = useState<PeriodKey>("week");
   const [anchor, setAnchor] = useState(() => new Date());
   const [viewMode, setViewMode] = useState<"garden" | "list">("garden");
   const [selectedEntry, setSelectedEntry] = useState<GardenEntry | null>(null);
+  const [gardenError, setGardenError] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [flyTarget, setFlyTarget] = useState<{ id: number; nonce: number } | null>(null);
 
   // Garden data is read from completed server-side focus sessions only.
   useEffect(() => {
@@ -286,10 +292,14 @@ export default function JardimPage() {
 
     const load = async () => {
       try {
+        setGardenError(false);
         const { entries: dbEntries } = await api.getGarden();
         if (!cancelled) setEntries(dbEntries);
       } catch {
-        if (!cancelled) setEntries([]);
+        if (!cancelled) {
+          setEntries([]);
+          setGardenError(true);
+        }
       } finally {
         if (!cancelled) setGardenLoading(false);
       }
@@ -297,22 +307,31 @@ export default function JardimPage() {
 
     load();
     return () => { cancelled = true; };
-  }, [loading, user]);
+  }, [loading, user, reloadNonce]);
+
+  // A click anywhere in the app's lists selects the energy and flies to its
+  // tree in the 3D island (the island clicks fly the other way round).
+  const selectFromList = (entry: GardenEntry) => {
+    setSelectedEntry(entry);
+    setFlyTarget({ id: entry.id, nonce: Date.now() });
+  };
 
 
-  const range = useMemo(() => getPeriodRange(period, anchor), [period, anchor]);
+  const range = useMemo(() => (period === "all" ? null : getPeriodRange(period, anchor)), [period, anchor]);
 
   // Single source of truth: filter entries by plantedAt (session start time)
   // within the selected period. Both the counter/grid and the chart/total
-  // derive from this same array so they can never disagree.
+  // derive from this same array so they can never disagree. "Tudo" shows
+  // every energy ever planted.
   const periodEntries = useMemo(() => {
+    if (period === "all" || !range) return entries;
     const start = range.start.getTime();
     const end = range.end.getTime();
     return entries.filter((e) => {
       const t = new Date(e.plantedAt).getTime();
       return Number.isFinite(t) && t >= start && t < end;
     });
-  }, [entries, range]);
+  }, [entries, range, period]);
 
   // Total minutes is the sum of durationMinutes across all period entries.
   // Each entry's durationMinutes is already the fraction of the session
@@ -321,11 +340,11 @@ export default function JardimPage() {
   const totalMinutes = Math.round(periodEntries.reduce((sum, entry) => sum + Math.max(0, entry.durationMinutes), 0) * 100) / 100;
 
   // Chart data uses the same period entries, distributed by weekday/hour/month.
-  const chartData = useMemo(() => buildChartData(period, periodEntries, range), [period, periodEntries, range]);
-  const chartLabelStep = labelStepFor(period, chartData.length);
-  const isCurrent = rangeIsCurrent(period, anchor);
+  const chartData = useMemo(() => (range ? buildChartData(period as Period, periodEntries, range) : []), [period, periodEntries, range]);
+  const chartLabelStep = labelStepFor(period as Period, chartData.length);
+  const isCurrent = range !== null && rangeIsCurrent(period as Period, anchor);
 
-  const selectPeriod = (p: Period) => {
+  const selectPeriod = (p: PeriodKey) => {
     setPeriod(p);
     setAnchor(new Date());
   };
@@ -395,12 +414,13 @@ export default function JardimPage() {
             </div>
           </div>
 
-          {/* Date navigator */}
+          {/* Date navigator (hidden in "Tudo", which spans every period) */}
+          {range && (
           <div className="mb-8 flex items-center justify-center gap-3">
             <button
               type="button"
               aria-label="Período anterior"
-              onClick={() => setAnchor((a) => shiftAnchor(period, a, -1))}
+              onClick={() => setAnchor((a) => shiftAnchor(period as Period, a, -1))}
               className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--accent)]"
             >
               <ChevronLeft size={16} />
@@ -411,7 +431,7 @@ export default function JardimPage() {
             <button
               type="button"
               aria-label="Próximo período"
-              onClick={() => setAnchor((a) => shiftAnchor(period, a, 1))}
+              onClick={() => setAnchor((a) => shiftAnchor(period as Period, a, 1))}
               className="grid h-9 w-9 place-items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] text-[var(--text-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--accent)]"
             >
               <ChevronRight size={16} />
@@ -426,6 +446,7 @@ export default function JardimPage() {
               </button>
             )}
           </div>
+          )}
 
           {/* Counters */}
           <div className="mb-8 grid grid-cols-2 gap-3">
@@ -439,104 +460,52 @@ export default function JardimPage() {
             </div>
           </div>
 
-          {/* Garden view */}
-          <motion.section
-            key={`garden-${period}-${range.start.getTime()}-${viewMode}`}
-            variants={stagger}
-            initial="hidden"
-            animate="visible"
-            className="mb-8"
-          >
+          {/* Garden view: the 3D island, with the energies of the period listed below */}
+          <motion.section variants={stagger} initial="hidden" animate="visible" className="mb-8">
             <div className="mb-3 flex items-center gap-2">
               <SpriteLine count={periodEntries.length} />
             </div>
 
-            {periodEntries.length === 0 ? (
+            {gardenError ? (
+              <div className="panel p-12 flex flex-col items-center gap-3 text-center">
+                <Leaf size={32} className="text-[var(--text-faint)]" />
+                <p className="text-sm text-[var(--text-muted)]">Não foi possível carregar seu jardim agora.</p>
+                <button
+                  type="button"
+                  onClick={() => setReloadNonce((n) => n + 1)}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            ) : viewMode === "garden" ? (
+              <>
+                <GardenIsland
+                  entries={periodEntries}
+                  allEntries={entries}
+                  seed={user?.uid ?? "energyos"}
+                  onEntryClick={setSelectedEntry}
+                  flyTarget={flyTarget}
+                />
+                {periodEntries.length > 0 && (
+                  <div className="mt-6">
+                    <GardenTileList entries={periodEntries} onSelect={selectFromList} />
+                  </div>
+                )}
+              </>
+            ) : periodEntries.length === 0 ? (
               <div className="panel p-12 flex flex-col items-center gap-3 text-center">
                 <Leaf size={32} className="text-[var(--text-faint)]" />
                 <p className="text-sm text-[var(--text-muted)]">{EMPTY_TEXT[period]}</p>
                 <p className="text-xs text-[var(--text-faint)]">Complete uma sessão de foco para plantar sua primeira energia.</p>
               </div>
-            ) : viewMode === "garden" ? (
-              <IsometricGarden
-                entries={periodEntries}
-                onEntryClick={setSelectedEntry}
-              />
             ) : (
-              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
-                {periodEntries.map((entry) => {
-                  const auraId = entry.auraId || entry.energyType;
-                  const cfg = ENERGY_CONFIGS[auraId as EnergyType] ?? ENERGY_CONFIGS[entry.energyType as EnergyType];
-                  if (!cfg) {
-                    if (process.env.NODE_ENV !== "production") {
-                      throw new Error(`Unknown garden energy type: ${auraId}`);
-                    }
-                    return null;
-                  }
-                  const isDead = isGardenDead(entry.status);
-                  const auraStage: TimerGrowthStage | "die" = isDead ? "die" : "full";
-                  const planted = new Date(entry.plantedAt);
-                  const date = planted.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
-                  const datetime = planted.toLocaleDateString("pt-BR", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  });
-                  const isGrowing = entry.status === "growing";
-
-                  return (
-                    <motion.div
-                      key={entry.id}
-                      variants={fadeUp}
-                      className="group relative flex flex-col items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-3"
-                      style={{
-                        boxShadow: `0 0 16px -6px ${cfg.glow}`,
-                        opacity: isDead ? 0.6 : 1,
-                      }}
-                      onClick={() => setSelectedEntry(entry)}
-                    >
-                      {/* Status indicator */}
-                      {isGrowing && (
-                        <div className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
-                      )}
-                      {isDead && (
-                        <div className="absolute -top-1 -right-1 text-xs">🥀</div>
-                      )}
-
-                      {/* Tooltip */}
-                      <div className="pointer-events-none absolute -top-2 left-1/2 z-20 hidden -translate-x-1/2 -translate-y-full flex-col items-center gap-0.5 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2.5 py-1.5 text-center shadow-xl group-hover:flex">
-                        <span className="text-[10px] font-bold" style={{ color: cfg.accent }}>{cfg.label}</span>
-                        <span className="text-[9px] text-[var(--text-muted)]">plantada em {datetime}</span>
-                        <span className="text-[9px] text-[var(--text-faint)]">{entry.durationMinutes}min de foco</span>
-                        {isDead && <span className="text-[9px] text-red-400">Sessão abandonada</span>}
-                        {isGrowing && <span className="text-[9px] text-[var(--accent)]">Crescendo...</span>}
-                      </div>
-
-                      <div className="relative h-14 w-14">
-                        <AuraStageImage
-                          auraId={auraId}
-                          stage={auraStage}
-                          cfg={cfg}
-                          label={cfg.label}
-                          size={56}
-                          style={{ width: "100%", height: "100%" }}
-                        />
-                      </div>
-                      <span className="text-[10px] font-medium text-[var(--text-secondary)]" style={{ color: cfg.accent }}>
-                        {cfg.label}
-                      </span>
-                      <span className="text-[9px] text-[var(--text-faint)]">{date}</span>
-                      <span className="text-[9px] text-[var(--text-faint)]">{entry.durationMinutes}min</span>
-                    </motion.div>
-                  );
-                })}
-              </div>
+              <GardenTileList entries={periodEntries} onSelect={selectFromList} />
             )}
           </motion.section>
 
-          {/* Focused time distribution */}
+          {/* Focused time distribution (needs a bounded period) */}
+          {range && (
           <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
             <div
               className="panel relative p-5 sm:p-6"
@@ -571,6 +540,7 @@ export default function JardimPage() {
               </div>
             </div>
           </motion.section>
+          )}
             </>
           )}
 
@@ -684,5 +654,81 @@ function SpriteLine({ count }: { count: number }) {
       <span className="eyebrow">PLANTADAS NO PERÍODO</span>
       <span className="ml-auto font-mono text-[10px] text-[var(--text-faint)]">{count}</span>
     </>
+  );
+}
+
+/** The accessible list of the period's energies: name, date and minutes. */
+function GardenTileList({ entries, onSelect }: { entries: GardenEntry[]; onSelect: (entry: GardenEntry) => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
+      {entries.map((entry) => {
+        const auraId = entry.auraId || entry.energyType;
+        const cfg = ENERGY_CONFIGS[auraId as EnergyType] ?? ENERGY_CONFIGS[entry.energyType as EnergyType];
+        if (!cfg) {
+          if (process.env.NODE_ENV !== "production") {
+            throw new Error(`Unknown garden energy type: ${auraId}`);
+          }
+          return null;
+        }
+        const isDead = isGardenDead(entry.status);
+        const auraStage: TimerGrowthStage | "die" = isDead ? "die" : "full";
+        const planted = new Date(entry.plantedAt);
+        const date = planted.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+        const datetime = planted.toLocaleDateString("pt-BR", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        const isGrowing = entry.status === "growing";
+
+        return (
+          <motion.div
+            key={entry.id}
+            variants={fadeUp}
+            className="group relative flex flex-col items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-3"
+            style={{
+              boxShadow: `0 0 16px -6px ${cfg.glow}`,
+              opacity: isDead ? 0.6 : 1,
+            }}
+            onClick={() => onSelect(entry)}
+          >
+            {/* Status indicator */}
+            {isGrowing && (
+              <div className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
+            )}
+            {isDead && (
+              <div className="absolute -top-1 -right-1 text-xs">🥀</div>
+            )}
+
+            {/* Tooltip */}
+            <div className="pointer-events-none absolute -top-2 left-1/2 z-20 hidden -translate-x-1/2 -translate-y-full flex-col items-center gap-0.5 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2.5 py-1.5 text-center shadow-xl group-hover:flex">
+              <span className="text-[10px] font-bold" style={{ color: cfg.accent }}>{cfg.label}</span>
+              <span className="text-[9px] text-[var(--text-muted)]">plantada em {datetime}</span>
+              <span className="text-[9px] text-[var(--text-faint)]">{entry.durationMinutes}min de foco</span>
+              {isDead && <span className="text-[9px] text-red-400">Sessão abandonada</span>}
+              {isGrowing && <span className="text-[9px] text-[var(--accent)]">Crescendo...</span>}
+            </div>
+
+            <div className="relative h-14 w-14">
+              <AuraStageImage
+                auraId={auraId}
+                stage={auraStage}
+                cfg={cfg}
+                label={cfg.label}
+                size={56}
+                style={{ width: "100%", height: "100%" }}
+              />
+            </div>
+            <span className="text-[10px] font-medium text-[var(--text-secondary)]" style={{ color: cfg.accent }}>
+              {cfg.label}
+            </span>
+            <span className="text-[9px] text-[var(--text-faint)]">{date}</span>
+            <span className="text-[9px] text-[var(--text-faint)]">{entry.durationMinutes}min</span>
+          </motion.div>
+        );
+      })}
+    </div>
   );
 }
