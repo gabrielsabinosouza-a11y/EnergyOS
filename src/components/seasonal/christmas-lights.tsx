@@ -26,7 +26,7 @@ const EDGE_PAD = 16;
 const WIRE_Y = 3;
 const WIRE_SAG = 5;
 
-function ChristmasLights() {
+export function ChristmasLights() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);

@@ -34,11 +34,11 @@ for (const w of widths) {
   const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.log("PAGEERROR", w, e.message));
-  await page.goto(`${BASE}/perfil`, { waitUntil: "networkidle", timeout: 60000 }).catch(async () => {
+  await page.goto(`${BASE}/perfil`, { waitUntil: "domcontentloaded", timeout: 90000 }).catch(async () => {
     await page.waitForTimeout(4000);
   });
   await page.waitForSelector("[data-level-card]", { timeout: 30000 }).catch(() => console.log("no card", w));
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(2500);
   const m = await measure(page);
   const card = m.card ?? m.cardOuter;
   const row = {

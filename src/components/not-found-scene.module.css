@@ -1,3 +1,7 @@
+/* 404 scene — CodePen "CSS 404 page" structure, reskinned with app tokens.
+   All animation is transform/opacity only. Every animation lives inside the
+   no-preference media query so reduced-motion users get a static scene. */
+
 .root {
   position: fixed;
   inset: 0;
@@ -5,463 +9,342 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100dvh;
-  background: linear-gradient(135deg, #07111f 0%, #0a1830 50%, #051220 100%);
   overflow: hidden;
-  font-family: inherit;
+  background: var(--bg-primary);
 }
 
-.container {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  perspective: 1200px;
-  transform-style: preserve-3d;
-}
-
-/* Seasonal snow layer */
-.snowLayer {
+/* Soft radial vignette in the accent color, plus darkened corners. */
+.root::before {
+  content: "";
   position: absolute;
   inset: 0;
+  z-index: 0;
   pointer-events: none;
-  z-index: 1;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 38%, var(--accent-glow), transparent 70%),
+    radial-gradient(ellipse 90% 90% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.45));
+  opacity: 0.4;
 }
 
-.snowflake {
-  position: absolute;
-  will-change: transform;
-  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.5));
-}
+/* ── Stars ─────────────────────────────────────────────────────────────── */
 
-/* 3D Cuboid Room */
-.cuboid {
+.stars {
   position: absolute;
-  width: 250px;
-  height: 250px;
-  transform-style: preserve-3d;
+  inset: 0;
+  z-index: 0;
   pointer-events: none;
-  z-index: 2;
 }
 
-.side {
+.star {
   position: absolute;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0.4;
+  will-change: opacity, transform;
+}
+
+/* Big stars get a faint four-point sparkle cross. */
+.starBig::before,
+.starBig::after {
+  content: "";
+  position: absolute;
+  left: 50%;
   top: 50%;
-  left: 50%;
-  width: 100%;
-  height: 100%;
-  transform-origin: center;
-  border-radius: 2px;
-  box-shadow: 0 0 0.5vmin 0 rgba(113, 212, 255, 0.3) inset,
-    0 0 5vmin 0 rgba(113, 212, 255, 0.2);
+  width: 320%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
 }
 
-.side:nth-child(1) {
-  transform: translate3d(-50%, -50%, -125px) rotateY(180deg);
-  background: radial-gradient(
-      circle at 100% 0%,
-      rgba(33, 81, 175, 0.4),
-      transparent 45vmin
-    ),
-    radial-gradient(circle at 100% 0%, rgba(77, 133, 246, 0.6), rgba(33, 81, 175, 0.8));
+.starBig::after {
+  transform: rotate(90deg);
 }
 
-.side:nth-child(2) {
-  transform: translate(-50%, -50%) rotateY(-90deg) translate3d(0, 0, 125px);
-  background: radial-gradient(
-      circle at 0% 0%,
-      rgba(33, 81, 175, 0.4),
-      transparent 45vmin
-    ),
-    radial-gradient(circle at 0% 0%, rgba(59, 114, 226, 0.7), rgba(36, 68, 131, 0.9));
+.starSmall {
+  opacity: 0.3;
 }
 
-.side:nth-child(3) {
-  transform: translate(-50%, -50%) rotateX(90deg) translate3d(0, 0, 125px);
-  background: radial-gradient(
-      circle at 0% 0%,
-      rgba(33, 81, 175, 0.4),
-      transparent 45vmin
-    ),
-    radial-gradient(circle at 0% 0%, rgba(77, 133, 246, 0.6), rgba(16, 48, 113, 0.95));
-}
+/* ── Paper planes (3D) ─────────────────────────────────────────────────── */
 
-/* OPS! Text */
-.oopsContainer {
+.birds {
   position: absolute;
-  top: 15%;
-  left: 50%;
-  transform: translateX(-50%);
-  text-align: center;
-  z-index: 10;
-  width: 90%;
-  max-width: 600px;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  perspective: 900px;
 }
 
-.oopsText {
+.bird {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 64px;
+  opacity: 0.65;
+  will-change: transform;
+}
+
+.birdContainer {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.wingLeft,
+.wingRight {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.wingRight {
+  transform: scaleX(-1);
+}
+
+/* Half of the plane: a triangle hinged on the center spine. */
+.wingSkin {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  width: 32px;
+  height: 15px;
+  clip-path: polygon(0 100%, 100% 0, 100% 100%);
+  background: var(--plane, linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.3)));
+  transform-origin: left bottom;
+  will-change: transform;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.12));
+}
+
+.bird1 { --plane: linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.25)); }
+.bird2 { --plane: linear-gradient(135deg, color-mix(in srgb, var(--accent) 55%, white), color-mix(in srgb, var(--accent) 30%, transparent)); }
+.bird3 { --plane: linear-gradient(135deg, color-mix(in srgb, var(--green) 55%, white), color-mix(in srgb, var(--green) 30%, transparent)); }
+.bird4 { --plane: linear-gradient(135deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.2)); }
+.bird5 { --plane: linear-gradient(135deg, color-mix(in srgb, color-mix(in srgb, var(--green) 50%, var(--accent)) 45%, transparent), color-mix(in srgb, var(--green) 25%, transparent)); }
+.bird6 { --plane: linear-gradient(135deg, color-mix(in srgb, var(--accent) 40%, white), color-mix(in srgb, var(--accent) 25%, transparent)); }
+
+/* ── Christmas lights (reused card string) ─────────────────────────────── */
+
+.lights {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 16px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* ── Content ───────────────────────────────────────────────────────────── */
+
+.content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 24px;
+}
+
+.eyebrow {
+  margin: 0 0 20px;
+  font-family: var(--font-mono), "DM Mono", monospace;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 3vw, 30px);
   margin: 0;
-  font-size: clamp(48px, 12vw, 120px);
-  font-weight: 900;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 130px;
+  font-weight: 700;
   letter-spacing: -0.04em;
-  color: rgba(255, 255, 255, 0.15);
-  text-shadow: 0px 2px 1px rgba(148, 181, 255, 0.6),
-    -1px 1px 2px rgba(148, 181, 255, 0.5),
-    -1px -1px 2px rgba(33, 81, 175, 0.8),
-    -2px -2px 2px rgba(33, 81, 175, 0.8),
-    -3px -3px 2px rgba(33, 81, 175, 0.8),
-    -4px -4px 2px rgba(33, 81, 175, 0.8),
-    -5px -5px 2px rgba(33, 81, 175, 0.8),
-    -6px -6px 2px rgba(33, 81, 175, 0.8),
-    -7px -7px 2px rgba(33, 81, 175, 0.8),
-    -8px -8px 2px rgba(33, 81, 175, 0.8),
-    -9px -9px 2px rgba(33, 81, 175, 0.8),
-    -10px -10px 2px rgba(33, 81, 175, 0.8),
-    -11px -11px 2px rgba(33, 81, 175, 0.8),
-    -12px -12px 2px rgba(33, 81, 175, 0.8),
-    -13px -13px 2px rgba(33, 81, 175, 0.8),
-    -14px -14px 2px rgba(33, 81, 175, 0.8),
-    -15px -15px 2px rgba(33, 81, 175, 0.8),
-    -16px -16px 2px rgba(33, 81, 175, 0.8),
-    -16px -16px 2px rgba(16, 48, 113, 0.95),
-    -10px -10px 8px rgba(16, 48, 113, 0.95),
-    -6px -15px 13px rgba(16, 48, 113, 0.95);
   line-height: 1;
+  color: var(--text);
+  text-shadow: 0 10px 40px rgba(0, 0, 0, 0.45), 0 0 70px var(--accent-glow);
 }
 
 .subtitle {
-  margin: 16px 0 0;
-  font-size: clamp(14px, 3vw, 20px);
-  color: rgba(255, 255, 255, 0.6);
-  text-shadow: 0px 2px 1px rgba(148, 181, 255, 0.4),
-    -1px 1px 2px rgba(148, 181, 255, 0.3),
-    1px -1px 2px rgba(33, 81, 175, 0.6),
-    2px -2px 2px rgba(33, 81, 175, 0.6),
-    3px -3px 2px rgba(33, 81, 175, 0.6),
-    4px -4px 2px rgba(33, 81, 175, 0.6),
-    5px -5px 2px rgba(33, 81, 175, 0.6),
-    6px -6px 2px rgba(33, 81, 175, 0.6),
-    7px -7px 2px rgba(33, 81, 175, 0.6),
-    8px -8px 2px rgba(33, 81, 175, 0.6),
-    6px -6px 7px rgba(16, 48, 113, 0.95),
-    6px -6px 7px rgba(16, 48, 113, 0.95);
-  line-height: 1.5;
-  max-width: 500px;
-  margin-left: auto;
-  margin-right: auto;
+  margin: 36px 0 40px;
+  font-size: 22px;
+  color: var(--text-muted);
 }
 
-/* Center Line */
-.centerLine {
-  position: absolute;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 20px;
-  z-index: 5;
-}
-
-/* Hole */
-.hole {
-  position: relative;
-  width: 28vmin;
-  height: 20vmin;
-  max-width: 280px;
-  max-height: 200px;
-  background: radial-gradient(circle at 50% 0%, rgba(59, 114, 226, 0.8), transparent 45%),
-    radial-gradient(circle at 30% 100%, rgba(6, 27, 67, 0.9), transparent 77%),
-    radial-gradient(circle at 20% 100%, rgba(51, 109, 226, 0.7), rgba(59, 114, 226, 0.8));
-  border-radius: 100%;
-  box-shadow: 0 -2px 4px -2px rgba(255, 255, 255, 0.99) inset,
-    0 2px 3px -3px rgba(255, 255, 255, 0.99) inset,
-    0 2px 6px -4px rgba(0, 0, 0, 0.8);
-  overflow: hidden;
-  transition: filter 0.3s ease;
-}
-
-.ladderShadow {
-  position: absolute;
-  width: 10vmin;
-  height: 30vmin;
-  max-width: 100px;
-  max-height: 300px;
-  margin-left: 14vmin;
-  top: 0;
-  background: linear-gradient(180deg, transparent 33%, rgba(0, 0, 0, 0.3), #000),
-    linear-gradient(90deg, #cec3b9 0 1.2vmin, #b3aba2 0 1.5vmin, transparent 0 100%),
-    linear-gradient(90deg, #cec3b9 0 1.2vmin, #b3aba2 0 1.75vmin, transparent 0 calc(100% - 1.75vmin)),
-    repeating-linear-gradient(
-      0deg,
-      #cec3b9 0 1.2vmin,
-      #e7dbcf 0 1.75vmin,
-      transparent 0 6.75vmin
-    ),
-    linear-gradient(90deg, #cec3b9 0 1.2vmin, #b3aba2 0 1.75vmin, transparent 0 calc(100% - 1.75vmin));
-  background-position: 0 0, 0 0, 8.25vmin 0, 0 -3.25vmin, 0 0;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  transform: rotate3d(2, 1, 1, 45deg) rotate(-10deg) translate(1.15vmin, 1.9vmin)
-    skew(0deg, 20deg);
-  filter: invert(1) blur(1px) opacity(0.4) contrast(5);
-  pointer-events: none;
-}
-
-.ladder {
-  position: absolute;
-  width: 10vmin;
-  height: 30vmin;
-  max-width: 100px;
-  max-height: 300px;
-  margin-left: 14vmin;
-  top: 0;
-  background: linear-gradient(180deg, transparent 33%, rgba(0, 0, 0, 0.2), #000),
-    linear-gradient(90deg, #cec3b9 0 1.2vmin, #b3aba2 0 1.5vmin, transparent 0 100%),
-    linear-gradient(90deg, #cec3b9 0 1.2vmin, #b3aba2 0 1.75vmin, transparent 0 calc(100% - 1.75vmin)),
-    repeating-linear-gradient(
-      0deg,
-      #cec3b9 0 1.2vmin,
-      #e7dbcf 0 1.75vmin,
-      transparent 0 6.75vmin
-    ),
-    linear-gradient(90deg, #cec3b9 0 1.2vmin, #b3aba2 0 1.75vmin, transparent 0 calc(100% - 1.75vmin));
-  background-position: 0 0, 0 0, 8.25vmin 0, 0 -3.25vmin, 0 0;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  transform: rotate3d(4, 1, 1, 45deg) skew(0deg, 20deg);
-  pointer-events: none;
-}
-
-.ladder::before,
-.ladder::after {
-  content: "";
-  position: absolute;
-  background: linear-gradient(
-    210deg,
-    transparent 0.4vmin,
-    #e7dbcf calc(0.35vmin + 1px) 1.45vmin,
-    #b3aba2 calc(1.4vmin + 1px) 100%
-  );
-  width: 0.85vmin;
-  height: 1.75vmin;
-  transform-origin: 0 1%;
-  transform: rotate(-90deg);
-  top: 1px;
-}
-
-.ladder::after {
-  left: 8.25vmin;
-}
-
-/* 404 Digits */
-.digit {
-  font-size: clamp(60px, 15vw, 140px);
-  font-weight: bold;
-  font-family: Arial, Helvetica, serif;
-  position: relative;
-  margin: 0 -10px;
-  transform: rotate(22deg) scale(0.8, 0.85) rotateX(40deg) rotateY(-10deg) rotateZ(-5deg);
-  text-shadow: 0px 2px 1px rgba(148, 181, 255, 0.6),
-    -1px 1px 2px rgba(148, 181, 255, 0.5),
-    1px 2px 2px rgba(51, 109, 226, 0.8),
-    2px 4px 2px rgba(51, 109, 226, 0.8),
-    4px 6px 2px rgba(51, 109, 226, 0.8),
-    5px 8px 2px rgba(51, 109, 226, 0.8),
-    6px 10px 2px rgba(51, 109, 226, 0.8),
-    7px 12px 2px rgba(51, 109, 226, 0.8),
-    8px 14px 2px rgba(51, 109, 226, 0.8),
-    9px 16px 2px rgba(51, 109, 226, 0.8),
-    10px 18px 2px rgba(51, 109, 226, 0.8),
-    11px 20px 3px rgba(51, 109, 226, 0.8),
-    12px 22px 3px rgba(51, 109, 226, 0.8),
-    13px 22px 10px rgba(16, 48, 113, 0.95),
-    18px 14px 15px rgba(16, 48, 113, 0.95);
-  color: rgba(77, 133, 246, 0.9);
-  filter: drop-shadow(10px -4px 10px rgba(33, 81, 175, 0.6));
-  cursor: pointer;
-  transition: transform 0.3s ease;
-}
-
-.digit:nth-child(2) {
-  margin-left: 20px;
-  margin-top: 30px;
-  transform: scale(0.95, 0.75) rotateX(5deg) rotateY(35deg) rotateZ(30deg)
-    translateZ(18vmin);
-  text-shadow: 1px 0px 2px rgba(148, 181, 255, 0.6),
-    3px 0px 2px rgba(148, 181, 255, 0.5),
-    1px 0px 0px rgba(51, 109, 226, 0.8),
-    2px 0px 2px rgba(51, 109, 226, 0.8),
-    4px 0px 2px rgba(51, 109, 226, 0.8),
-    5px 0px 2px rgba(51, 109, 226, 0.8),
-    6px 0px 2px rgba(51, 109, 226, 0.8),
-    7px 0px 2px rgba(51, 109, 226, 0.8),
-    8px 0px 2px rgba(51, 109, 226, 0.8),
-    9px 0px 2px rgba(51, 109, 226, 0.8),
-    10px 0px 2px rgba(51, 109, 226, 0.8),
-    11px 0px 3px rgba(51, 109, 226, 0.8),
-    12px 0px 3px rgba(51, 109, 226, 0.8),
-    20px 0px 3px rgba(51, 109, 226, 0.8),
-    13px 0px 5px rgba(16, 48, 113, 0.95),
-    18px -6px 15px rgba(16, 48, 113, 0.95);
-}
-
-/* Button */
+/* Reuses the global .primary-button (accent bg, dark text, radius 8px). */
 .button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 12px 24px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #528cff 0%, rgba(82, 140, 255, 0.8) 100%);
-  color: rgba(255, 255, 255, 0.95);
-  text-decoration: none;
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-shadow: 0px -2px 2px rgba(113, 212, 255, 0.3),
-    0px 1px 3px rgba(16, 48, 113, 0.95);
-  box-shadow: 1px 0px 1px rgba(148, 181, 255, 0.6),
-    0px 2px 2px rgba(148, 181, 255, 0.5),
-    0px 1px 2px rgba(51, 109, 226, 0.8),
-    0px 4px 2px rgba(51, 109, 226, 0.8),
-    0px 6px 2px rgba(51, 109, 226, 0.8),
-    0px 8px 2px rgba(51, 109, 226, 0.8),
-    0px 10px 2px rgba(51, 109, 226, 0.8),
-    0px 12px 2px rgba(51, 109, 226, 0.8),
-    0px 14px 2px rgba(51, 109, 226, 0.8),
-    0px 16px 2px rgba(51, 109, 226, 0.8),
-    0px 18px 2px rgba(51, 109, 226, 0.8),
-    0px 20px 3px rgba(51, 109, 226, 0.8),
-    2px 22px 3px rgba(51, 109, 226, 0.8),
-    0px 23px 3px rgba(16, 48, 113, 0.95),
-    0px 3px 15px rgba(16, 48, 113, 0.95);
-  cursor: pointer;
-  transition: all 0.25s ease;
-  border: none;
-  position: relative;
-  overflow: hidden;
-}
-
-.button span {
-  position: relative;
-  z-index: 1;
-  display: block;
-}
-
-.button::after {
-  content: "";
-  position: absolute;
-  background: rgba(33, 81, 175, 0.6);
-  width: 100%;
-  height: 300%;
-  left: 0;
-  top: 0;
-  transform: translateZ(-2vmin) skew(-10deg, 0deg) translateY(-4.5vmin) translateX(1vmin);
-  filter: blur(5px);
-  transition: all 0.5s ease;
-  opacity: 0.35;
-  z-index: 0;
+  transition: box-shadow 0.2s, transform 0.2s;
 }
 
 .button:hover {
-  top: 16px;
-  color: rgba(16, 48, 113, 0.95);
-  box-shadow: 1px 0px 1px rgba(148, 181, 255, 0.6),
-    0px 2px 2px rgba(148, 181, 255, 0.5),
-    0px 1px 2px rgba(51, 109, 226, 0.8),
-    0px 1px 2px rgba(51, 109, 226, 0.8),
-    0px 2px 2px rgba(51, 109, 226, 0.8),
-    0px 2px 2px rgba(51, 109, 226, 0.8),
-    0px 2px 2px rgba(51, 109, 226, 0.8),
-    0px 2px 2px rgba(51, 109, 226, 0.8),
-    0px 2px 3px rgba(51, 109, 226, 0.8),
-    0px 2px 3px rgba(51, 109, 226, 0.8),
-    0px 2px 2px rgba(51, 109, 226, 0.8),
-    0px 2px 3px rgba(51, 109, 226, 0.8),
-    2px 2px 3px rgba(51, 109, 226, 0.8),
-    0px 4px 3px rgba(16, 48, 113, 0.95),
-    2px 5px 6px rgba(16, 48, 113, 0.95);
+  box-shadow: 0 0 34px var(--accent-glow);
+  transform: translateY(-1px);
 }
 
-.button:hover::after {
-  background: transparent;
-  width: 100%;
-  height: 20%;
-  left: 0;
-  top: 0;
-  transform: translateZ(-2vmin) skew(-0deg, 0deg) translateY(0vmin) translateX(0vmin);
+.button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
-/* Particles */
-.particle {
-  position: absolute;
-  font-size: 20px;
+/* ── Moon ──────────────────────────────────────────────────────────────── */
+
+.moonSlot {
+  display: inline-flex;
+}
+
+.moon {
+  position: relative;
+  display: block;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--text));
+  box-shadow:
+    0 0 0 18px rgba(255, 255, 255, 0.04),
+    0 0 0 38px rgba(255, 255, 255, 0.02),
+    0 0 0 60px rgba(255, 255, 255, 0.01),
+    0 0 40px var(--accent-glow),
+    0 0 100px var(--accent-glow);
   will-change: transform;
-  pointer-events: none;
 }
 
-.holePulse {
+.face {
   position: absolute;
-  width: 28vmin;
-  height: 20vmin;
-  max-width: 280px;
-  max-height: 200px;
-  border-radius: 100%;
-  pointer-events: none;
-  z-index: 4;
+  inset: 0;
 }
 
-/* Responsive */
-@media (max-width: 640px) {
-  .oopsContainer {
-    top: 12%;
+.eye {
+  position: absolute;
+  top: 42%;
+  width: 22px;
+  height: 11px;
+  border-top: 5px solid var(--bg-primary);
+  border-radius: 50% 50% 0 0;
+}
+
+.eye:first-child {
+  left: 24%;
+}
+
+.eye:last-child {
+  right: 24%;
+}
+
+.mouth {
+  position: absolute;
+  top: 62%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: var(--bg-primary);
+  will-change: transform;
+}
+
+/* ── Animations (skipped entirely for reduced motion) ──────────────────── */
+
+@media (prefers-reduced-motion: no-preference) {
+  .star {
+    animation-name: twinkle;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
   }
 
-  .oopsText {
-    font-size: clamp(36px, 10vw, 80px);
+  .moon {
+    animation: moon-rotate 15s linear infinite;
+  }
+
+  .mouth {
+    animation: snore 2.4s ease-in-out infinite;
+  }
+
+  .wingSkin {
+    animation: flap 0.5s ease-in-out infinite alternate;
+  }
+
+  .bird1 { animation: bird1 18s linear -3s infinite; }
+  .bird2 { animation: bird2 26s linear -12s infinite; }
+  .bird3 { animation: bird3 22s linear -7s infinite; }
+  .bird4 { animation: bird4 30s linear -18s infinite; }
+  .bird5 { animation: bird5 24s linear -1s infinite; }
+  .bird6 { animation: bird6 28s linear -22s infinite; }
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.2; transform: scale(0.8); }
+  50% { opacity: 0.9; transform: scale(1.15); }
+}
+
+@keyframes moon-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes snore {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.3) translateY(1px); }
+}
+
+@keyframes flap {
+  from { transform: rotateZ(16deg); }
+  to { transform: rotateZ(-8deg); }
+}
+
+/* Flight paths: each plane crosses the viewport at its own depth (Z),
+ * height and speed. Negative delays stagger them mid-flight on load. */
+@keyframes bird1 {
+  from { transform: translate3d(-12vw, 78vh, -400px) scale(0.85); }
+  to { transform: translate3d(112vw, 18vh, -400px) scale(0.85); }
+}
+
+@keyframes bird2 {
+  from { transform: translate3d(-12vw, 55vh, -900px) scale(0.6); }
+  to { transform: translate3d(112vw, 30vh, -900px) scale(0.6); }
+}
+
+@keyframes bird3 {
+  from { transform: translate3d(-12vw, 30vh, -200px) scale(1); }
+  to { transform: translate3d(112vw, 62vh, -200px) scale(1); }
+}
+
+@keyframes bird4 {
+  from { transform: translate3d(-12vw, 12vh, -700px) scale(0.7); }
+  to { transform: translate3d(112vw, 45vh, -700px) scale(0.7); }
+}
+
+@keyframes bird5 {
+  from { transform: translate3d(-12vw, 88vh, -550px) scale(0.8); }
+  to { transform: translate3d(112vw, 55vh, -550px) scale(0.8); }
+}
+
+@keyframes bird6 {
+  from { transform: translate3d(-12vw, 40vh, -1100px) scale(0.55); }
+  to { transform: translate3d(112vw, 70vh, -1100px) scale(0.55); }
+}
+
+/* ── Responsive (matches the original <=580px rules) ───────────────────── */
+
+@media (max-width: 580px) {
+  .title {
+    font-size: 100px;
+  }
+
+  .moon {
+    width: 100px;
+    height: 100px;
+  }
+
+  .face {
+    transform: scale(0.7);
   }
 
   .subtitle {
-    font-size: clamp(12px, 2.5vw, 16px);
-  }
-
-  .centerLine {
-    gap: 12px;
-  }
-
-  .digit {
-    font-size: clamp(40px, 12vw, 100px);
-    margin: 0 -5px;
-  }
-
-  .button {
-    padding: 10px 18px;
-    font-size: 12px;
-  }
-}
-
-/* Reduced motion */
-@media (prefers-reduced-motion: reduce) {
-  .cuboid,
-  .oopsContainer,
-  .centerLine,
-  .digit,
-  .button,
-  .particle,
-  .snowflake,
-  .holePulse {
-    animation: none !important;
-    transition: none !important;
-  }
-
-  .button:hover {
-    top: 0;
-  }
-
-  .button:hover::after {
-    transform: none;
+    font-size: 20px;
+    padding: 0 20px;
   }
 }
