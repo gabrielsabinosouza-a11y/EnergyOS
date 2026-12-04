@@ -16,10 +16,7 @@ import { AvatarWithFrame } from "@/components/avatar";
 import { CoinIcon } from "@/components/coin-icon";
 import { XpIcon } from "@/components/xp-icon";
 import { ProfileBanner } from "@/components/profile-banner";
-import { RankBadgeFromData } from "@/components/rank-badge";
-import { XpProgressBar } from "@/components/xp-progress-bar";
-import { LevelBadge, levelTitleFor } from "@/components/level-badge";
-import { levelFromXP } from "@/lib/xp-levels";
+import { LevelCard } from "@/components/profile/level-card";
 import { ProfileRoleBadge } from "@/components/profile/role-badge";
 import { DestaquesCard } from "@/components/profile/destaques-card";
 import { uploadToCloudinary } from "@/lib/media";
@@ -639,40 +636,19 @@ export default function PerfilPage() {
                   {bannerError && <p className="mt-1 text-xs text-[var(--red)]">{bannerError}</p>}
                 </div>
 
-                {/* Rank badge — nível de XP + conquistas, com barra de progresso real */}
-                <div className="flex shrink-0 flex-col items-center gap-2.5 sm:items-end">
-                  {xpLoaded && xp ? (
-                    <div className="flex items-center gap-3">
-                      <LevelBadge xp={xp.totalXP} size="xl" />
-                      <div className="text-right">
-                        <p className="font-display text-sm font-semibold text-[var(--text)]">
-                          {levelTitleFor(xp.totalXP, true)} · Nível {levelFromXP(xp.totalXP).level}
-                        </p>
-                        <p className="text-[10px] uppercase tracking-[.14em] text-[var(--text-muted)]">Rank atual</p>
-                      </div>
-                    </div>
-                  ) : null}
-                  <RankBadgeFromData
-                    xp={xp}
-                    unlockedAchievements={unlocked.length}
-                    totalAchievements={achievements.length}
-                    size="lg"
-                    loading={!xpLoaded}
-                    maxRankTier={(dbUser?.maxRankTier ?? 1) as RankTier}
-                    seenRankTier={(dbUser?.seenRankTier ?? 1) as RankTier}
-                    markSeen={async (tier) => {
-                      const result = await api.updateSeenRankTier(tier);
-                      setDbUser(result.user);
-                    }}
-                  />
-                  {xpLoaded && xp ? (
-                    <div className="w-52 sm:w-64">
-                      <XpProgressBar totalXP={xp.totalXP} variant="profile" showCaption />
-                    </div>
-                  ) : xpLoaded === false ? (
-                    <div className="h-14 w-52 animate-pulse rounded-xl bg-white/[.05] sm:w-64" />
-                  ) : null}
-                </div>
+                {/* Level card — emblema 3D + progresso real (celebração de rank preservada dentro) */}
+                <LevelCard
+                  xp={xp}
+                  unlockedAchievements={unlocked.length}
+                  totalAchievements={achievements.length}
+                  loading={!xpLoaded}
+                  maxRankTier={(dbUser?.maxRankTier ?? 1) as RankTier}
+                  seenRankTier={(dbUser?.seenRankTier ?? 1) as RankTier}
+                  markSeen={async (tier) => {
+                    const result = await api.updateSeenRankTier(tier);
+                    setDbUser(result.user);
+                  }}
+                />
               </div>
 
               {/* ─── Stats strip ──────────────────────────────── */}

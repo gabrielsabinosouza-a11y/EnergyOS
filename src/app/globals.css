@@ -3194,3 +3194,11 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+@keyframes loading-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[loading-spin_1\.4s_linear_infinite\],
+  .animate-\[loading-spin_2\.6s_linear_infinite_reverse\] { animation: none; }
+}

@@ -73,25 +73,25 @@ await shoot("3-close");
 await page.click('[aria-label="Resetar visão"]');
 await page.waitForTimeout(1800);
 
-// ── hover a tree (label + highlight)
-const box = await canvas.boundingBox();
-await page.mouse.move(box.x + 320, box.y + 410, { steps: 12 });
-await page.waitForTimeout(900);
-await page.screenshot({ path: `${OUT}/7-hover.png` });
-
-// ── click select (detail sheet)
-await page.mouse.click(box.x + 320, box.y + 410);
-await page.waitForTimeout(900);
-await page.screenshot({ path: `${OUT}/6-selected.png` });
-
 // ── list card -> fly to its tree (use a gave_up "0min" card = dead tree)
-await page.getByRole("button", { name: "Fechar", exact: true }).click().catch(() => {});
-await page.waitForTimeout(400);
+const box = await canvas.boundingBox();
 const deadCard = page.getByText("0min", { exact: true }).first();
 await deadCard.scrollIntoViewIfNeeded().catch(() => {});
 await deadCard.click().catch((e) => console.log("dead card click failed:", String(e).slice(0, 120)));
 await page.waitForTimeout(3000);
-await shoot("8-dead-fly");
+await page.getByRole("button", { name: "Fechar", exact: true }).click().catch(() => {});
+await page.waitForTimeout(600);
+await page.screenshot({ path: `${OUT}/8-dead-fly.png` });
+
+// ── hover the flown-to tree (now centered): label chip + highlight
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 });
+await page.waitForTimeout(900);
+await page.screenshot({ path: `${OUT}/7-hover.png` });
+
+// ── click select (detail sheet)
+await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+await page.waitForTimeout(900);
+await page.screenshot({ path: `${OUT}/6-selected.png` });
 await page.getByRole("button", { name: "Fechar", exact: true }).click().catch(() => {});
 await page.waitForTimeout(500);
 

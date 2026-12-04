@@ -396,7 +396,7 @@ export default function FriendProfilePage() {
           {/* ─── Featured Achievements (read-only) ────────────────── */}
           {featured.length > 0 && (
             <DestaquesCard delay={0.1}>
-              <div className="relative flex gap-4 overflow-x-auto pb-2">
+              <div className="relative flex flex-wrap items-start justify-center gap-4 pb-2">
                 {featured.map((ach) => (
                   <div key={ach.id} className="flex shrink-0 flex-col items-center gap-2" style={{ width: FEATURED_SIZE }}>
                     <AchievementTile
