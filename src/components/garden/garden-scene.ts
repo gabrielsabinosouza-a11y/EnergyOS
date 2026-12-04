@@ -219,8 +219,10 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
   const view = { az: home.az, el: home.el, r: home.r, azT: home.az, elT: home.el, rT: home.r };
   const target = home.target.clone();
   const targetT = target.clone();
-  const R_MIN = 7, R_MAX = 160;
-  const fitR = (R: number) => clamp(R * 3.35, 12, R_MAX);
+  const R_MIN = 7, R_MAX = 190;
+  // the boundary squircle bulges to 1.19R on the diagonals and the block has
+  // height, so keep a little more air around the island than a flat disc needs
+  const fitR = (R: number) => clamp(R * 3.7, 13, R_MAX);
 
   const move = { on: false, t: 0, dur: 1, then: null as (() => void) | null, a: { az: 0, el: 0, r: 0, target: new THREE.Vector3() }, b: { az: 0, el: 0, r: 0, target: new THREE.Vector3() } };
 
@@ -371,7 +373,9 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
           const ux = x * inv, uz = z * inv;
           const s = 0.995 / Math.max(1e-6, edgeDist(ux, uz, 1));
           px = ux * s * R; pz = uz * s * R;
-          py = -(1.05 + R * 0.045);
+          // just above the wall base: below it the skirt would hang out
+          // under the block and show as a seam
+          py = -(0.80 + R * 0.045);
         }
         pa[o] = px; pa[o + 1] = py; pa[o + 2] = pz;
         // macro materials, all noise-driven so nothing reads as a stamped patch
@@ -721,8 +725,8 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
       ...env,
       uTime: { value: 0 },
       uSway: { value: animateIdle ? 1 : 0 },
-      uRoot: { value: new THREE.Color(0x2e4a1e) },
-      uTip: { value: new THREE.Color(0x7a9a3e) },
+      uRoot: { value: new THREE.Color(0x2c481c) },
+      uTip: { value: new THREE.Color(0x5e8a30) },
     },
     vertexShader: TUFT_VERT,
     fragmentShader: TUFT_FRAG,
@@ -851,6 +855,9 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
       return out;
     };
     const vary = (a: number): number => hash1(a, seed + 701);
+    // props are absolute-size; on a starter island full-size tufts would look
+    // giant, so vegetation scale follows the island (gently clamped)
+    const propScale = clamp(R / 14, 0.55, 1.6);
 
     // grass tufts: flat, grassy ground away from the beach and the trees
     const tuftPts = place(Math.min(1500, Math.floor(R * R * 2.6 * mult)), 11, (x, z, h, d, s) =>
@@ -866,14 +873,14 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
       d < 0.85 && h > 0.30 && s < 0.20 && !nearTree(x, z, 0.85));
 
     buildPropSet(tuftBase, tuftMat, tuftPts.map((p, i) => ({
-      x: p.x, z: p.z, y: p.h - 0.02,
-      scale: 0.75 + vary(i * 3 + 1) * 0.85,
+      x: p.x, z: p.z, y: p.h - 0.04,
+      scale: (0.75 + vary(i * 3 + 1) * 0.85) * propScale,
       rot: vary(i * 3 + 2) * Math.PI * 2,
       phase: vary(i * 3 + 3) * Math.PI * 2,
       varn: vary(i * 5 + 4),
     })), 1);
     buildPropSet(rockBase, rockMat, rockPts.map((p, i) => {
-      const sc = 0.28 + vary(i * 3 + 5) * 0.55;
+      const sc = (0.28 + vary(i * 3 + 5) * 0.55) * propScale;
       return { x: p.x, z: p.z, y: p.h - sc * 0.22, scale: sc, rot: vary(i * 3 + 6) * Math.PI * 2, phase: 0, varn: vary(i * 3 + 7) };
     }), 1);
     buildPropSet(pebbleBase, pebbleMat, pebblePts.map((p, i) => {
@@ -882,7 +889,7 @@ export function createGardenScene(opts: GardenSceneOptions): GardenSceneApi {
     }), 1);
     buildPropSet(flowerBase, flowerMat, flowerPts.map((p, i) => ({
       x: p.x, z: p.z, y: p.h + 0.015,
-      scale: 0.8 + vary(i * 3 + 11) * 0.6,
+      scale: (0.8 + vary(i * 3 + 11) * 0.6) * propScale,
       rot: vary(i * 3 + 12) * Math.PI * 2,
       phase: 0,
       varn: vary(i * 3 + 13),
