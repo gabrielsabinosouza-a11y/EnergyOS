@@ -4,7 +4,7 @@ import { parseProfileId, ValidationError } from "./validation";
 import { addCoins } from "./settings";
 import { addLeagueXP } from "./league-new";
 import { recordMissionProgress } from "./daily-quests";
-import { todayIso, addDaysIso } from "./dates";
+import { dayInTz, addDaysIso } from "./dates";
 import { ConflictError } from "../errors";
 
 /**
@@ -48,8 +48,8 @@ export interface SleepCheckinState {
 
 const DEFAULT_SLEEP_MIN = 23 * 60; // matches DEFAULT_SLEEP_TIME
 
-/** "HH:MM"/"HH:MM:SS" → minutes since midnight; falls back to DEFAULT_SLEEP_TIME. */
-function parseSleepMinutes(raw: string | null | undefined): number {
+/** "HH:MM"/"HH:MM:SS" → minutes since midnight; falls back to DEFAULT_SLEEP_TIME. Exported for tests. */
+export function parseSleepMinutes(raw: string | null | undefined): number {
   const match = raw ? /^(\d{1,2}):(\d{2})/.exec(raw.trim()) : null;
   if (!match) return DEFAULT_SLEEP_MIN;
   const hours = Number(match[1]);
@@ -71,7 +71,7 @@ function zonedIso(isoDate: string, minuteOfDay: number): string {
   return new Date(`${isoDate}T${hh}:${mm}:00-03:00`).toISOString();
 }
 
-interface SleepWindow {
+export interface SleepWindow {
   /** Configured bedtime, minutes since midnight. */
   sleepMin: number;
   /** Window open = sleepMin - SLEEP_CHECKIN_OPEN_OFFSET_HOURS (mod 24h). */
@@ -103,7 +103,7 @@ async function loadSleepWindow(
   };
 }
 
-interface WindowInstance {
+export interface WindowInstance {
   /** Product date the window "belongs" to (the date it opened). */
   checkinDate: string;
   opensAt: string;
@@ -117,8 +117,8 @@ interface WindowInstance {
  *  - before today's window opens ("early")
  *  - after today's window closed ("closed"; next window is tomorrow's)
  */
-function resolveWindow(win: SleepWindow, now: Date): { phase: "inside" | "early" | "closed"; instance: WindowInstance } {
-  const today = todayIso();
+export function resolveWindow(win: SleepWindow, now: Date): { phase: "inside" | "early" | "closed"; instance: WindowInstance } {
+  const today = dayInTz(now);
   const yesterday = addDaysIso(today, -1);
   const tomorrow = addDaysIso(today, 1);
 

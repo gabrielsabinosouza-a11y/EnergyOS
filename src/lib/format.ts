@@ -77,3 +77,13 @@ export function formatStat(value: number | null | undefined, unit?: string): str
   
   return unit ? `${formatted}${unit}` : formatted;
 }
+
+/**
+ * Format a coin amount consistently across the app (pt-BR thousands grouping,
+ * e.g. `3.500`). This matches the header coin pill and the store balance so
+ * every coin figure in the UI uses the same formatting.
+ */
+export function formatCoins(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  return Math.round(value).toLocaleString("pt-BR");
+}

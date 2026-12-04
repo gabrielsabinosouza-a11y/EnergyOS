@@ -25,6 +25,10 @@ import {
 } from "lucide-react";
 import { CoinIcon } from "@/components/coin-icon";
 import { XpIcon } from "@/components/xp-icon";
+import { PriceButton } from "@/components/price-button";
+import { publishCoinBalance } from "@/components/coin-balance-chip";
+import { useRewardNotifications } from "@/lib/reward-notification-context";
+import { formatCoins } from "@/lib/format";
 import { AppShell } from "@/components/app-shell";
 import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
@@ -329,13 +333,13 @@ function useAnimatedNumber(value: number) {
 function StoreItemCard({
   item,
   onBuy,
-  onEquip,
   onUnequip,
   onSelect,
   processing,
   error,
   justPurchased,
   reduced,
+  balance,
 }: {
   item: StoreItem;
   onBuy: () => void;
@@ -346,12 +350,13 @@ function StoreItemCard({
   error: string | null;
   justPurchased: boolean;
   reduced: boolean;
+  balance: number;
 }) {
   const c = RARITY_COLORS[rarityOf(item.rarity)];
   const isProcessing = processing === item.id;
 
   return (
-    <motion.div variants={reduced ? {} : fadeUp} className="relative">
+    <motion.div variants={reduced ? {} : fadeUp} className="relative h-full">
       {/* ambient rarity glow */}
       <div
         aria-hidden
@@ -360,7 +365,7 @@ function StoreItemCard({
       />
 
       {/* glass card */}
-      <TiltCard reduced={reduced}>
+      <TiltCard reduced={reduced} className="h-full">
         <motion.div
           whileHover={reduced ? undefined : { boxShadow: `0 14px 40px -12px ${c.glow}` }}
           onClick={onSelect}
@@ -370,7 +375,7 @@ function StoreItemCard({
               : undefined
           }
           transition={justPurchased ? { duration: 0.9, times: [0, 0.4, 1] } : undefined}
-          className="relative flex cursor-pointer flex-col items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-center backdrop-blur-md transition-colors hover:border-white/[0.14]"
+          className="relative flex h-full w-full cursor-pointer flex-col items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-center backdrop-blur-md transition-colors hover:border-white/[0.14]"
         >
           {/* icon bubble */}
           <div
@@ -402,21 +407,6 @@ function StoreItemCard({
             {c.label}
           </span>
 
-          {item.equipped ? (
-            <span className="relative mt-1 flex items-center gap-1 rounded-full bg-[var(--green-bg)] px-2.5 py-1 text-[10px] font-semibold text-[var(--green)]">
-              <Check size={10} /> Equipado
-            </span>
-          ) : item.owned ? (
-            <span className="relative mt-1 flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-[var(--text-muted)]">
-              Possuído
-            </span>
-          ) : (
-            <span className="relative mt-1 flex items-center gap-1.5 text-[11px] text-yellow-400">
-              <CoinIcon size={17} />
-              {item.price}
-            </span>
-          )}
-
           {error && (
             <motion.span
               initial={{ opacity: 0, y: -4, x: 0 }}
@@ -428,44 +418,35 @@ function StoreItemCard({
             </motion.span>
           )}
 
-          <div className="relative mt-1 w-full" onClick={(e) => e.stopPropagation()}>
+          <div className="relative mt-auto w-full" onClick={(e) => e.stopPropagation()}>
             {item.equipped ? (
-              <button
+              <PriceButton
+                price={item.price}
+                state="equipped"
                 onClick={onUnequip}
+                itemName={item.name}
                 disabled={!!processing}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] py-2 text-[10px] text-[var(--text-muted)] transition hover:bg-white/[0.06]"
-              >
-                {isProcessing ? <Loader2 size={11} className="animate-spin" /> : "Desquipar"}
-              </button>
+                loading={isProcessing}
+              />
             ) : item.owned ? (
-              <button
-                onClick={onEquip}
-                disabled={!!processing}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[10px] font-semibold transition"
-                style={{ background: c.bg, color: c.border, border: `1px solid ${c.border}33` }}
-              >
-                {isProcessing ? <Loader2 size={11} className="animate-spin" /> : "Equipar"}
-              </button>
+              <PriceButton price={item.price} state="owned" onClick={() => {}} itemName={item.name} />
             ) : (
-              <button
+              <PriceButton
+                price={item.price}
+                state={isProcessing ? "loading" : balance < item.price ? "unaffordable" : "affordable"}
                 onClick={onBuy}
+                itemName={item.name}
+                balance={balance}
                 disabled={!!processing}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-yellow-500/10 py-2 text-[10px] font-semibold text-yellow-400 transition hover:bg-yellow-500/20 disabled:opacity-40"
-              >
-                {isProcessing ? (
-                  <>
-                    <Loader2 size={11} className="animate-spin" /> Comprando...
-                  </>
-                ) : justPurchased ? (
-                  <>
-                    <Check size={11} strokeWidth={3} /> Adquirido!
-                  </>
-                ) : (
-                  <>
-                    <CoinIcon size={15} /> Comprar · {item.price}
-                  </>
-                )}
-              </button>
+                preview={
+                  <FramePreview
+                    imageUrl={item.imageUrl}
+                    rarity={rarityOf(item.rarity)}
+                    size={48}
+                    frameScale={FRAME_ASSETS[item.id]?.frameScale}
+                  />
+                }
+              />
             )}
           </div>
         </motion.div>
@@ -487,6 +468,7 @@ function DecorationModal({
   onUnequip,
   processing,
   error,
+  balance,
 }: {
   item: StoreItem;
   user: { photoURL: string | null; displayName: string | null };
@@ -496,6 +478,7 @@ function DecorationModal({
   onUnequip: () => void;
   processing: string | null;
   error: string | null;
+  balance: number;
 }) {
   const c = RARITY_COLORS[rarityOf(item.rarity)];
   const isProcessing = processing === item.id;
@@ -562,11 +545,6 @@ function DecorationModal({
             >
               {c.label}
             </span>
-            {!item.owned && (
-              <span className="flex items-center gap-1.5 text-[11px] text-yellow-400">
-                <CoinIcon size={16} /> {item.price}
-              </span>
-            )}
           </div>
         </div>
 
@@ -599,19 +577,17 @@ function DecorationModal({
               {isProcessing ? <Loader2 size={13} className="animate-spin" /> : "Equipar"}
             </button>
           ) : (
-            <button
-              onClick={onBuy}
-              disabled={isProcessing}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-yellow-500/10 py-2.5 text-xs font-semibold text-yellow-400 transition hover:bg-yellow-500/20 disabled:opacity-40"
-            >
-              {isProcessing ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <>
-                  <CoinIcon size={16} /> Comprar por {item.price}
-                </>
-              )}
-            </button>
+            <div className="flex-1">
+              <PriceButton
+                price={item.price}
+                state={isProcessing ? "loading" : balance < item.price ? "unaffordable" : "affordable"}
+                onClick={onBuy}
+                itemName={item.name}
+                balance={balance}
+                disabled={!!processing}
+                preview={<FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={48} frameScale={frameScale} />}
+              />
+            </div>
           )}
           <button
             onClick={onClose}
@@ -750,6 +726,7 @@ function SeasonalAuraCard({
   justPurchased,
   reduced,
   onBuy,
+  balance,
 }: {
   auraId: string;
   owned: boolean;
@@ -761,6 +738,7 @@ function SeasonalAuraCard({
   justPurchased: boolean;
   reduced: boolean;
   onBuy: () => void;
+  balance: number;
 }) {
   const def = SEASONAL_AURAS.find((a) => a.id === auraId);
   if (!def) return null;
@@ -770,13 +748,13 @@ function SeasonalAuraCard({
   const isProcessing = processing === `aura-${auraId}`;
 
   return (
-    <motion.div variants={reduced ? {} : fadeUp} className="relative">
+    <motion.div variants={reduced ? {} : fadeUp} className="relative h-full">
       <div
         aria-hidden
         className="pointer-events-none absolute -inset-1 rounded-2xl opacity-60"
         style={{ background: `radial-gradient(ellipse at 50% 0%, ${c.glow}, transparent 70%)` }}
       />
-      <TiltCard reduced={reduced}>
+      <TiltCard reduced={reduced} className="h-full">
         <motion.div
           whileHover={reduced || !seasonActive ? undefined : { boxShadow: `0 14px 40px -12px ${c.glow}` }}
           animate={
@@ -785,7 +763,7 @@ function SeasonalAuraCard({
               : undefined
           }
           transition={justPurchased ? { duration: 0.9, times: [0, 0.4, 1] } : undefined}
-          className="relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-center backdrop-blur-md"
+          className="relative flex h-full w-full flex-col items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-center backdrop-blur-md"
         >
           <div className="flex items-center gap-1 self-start">
             {isNew && <SeasonalChip color="#ffd76b">Novo</SeasonalChip>}
@@ -834,34 +812,34 @@ function SeasonalAuraCard({
           )}
 
           {owned ? (
-            <span className="flex w-full items-center justify-center gap-1 rounded-lg bg-white/[0.05] py-2 text-[10px] font-medium text-[var(--text-muted)]">
-              Possuída
-            </span>
+            <div className="mt-auto w-full">
+              <PriceButton price={def.price} state="owned" onClick={() => {}} itemName={def.name} />
+            </div>
           ) : !seasonActive ? (
-            <span className="flex w-full items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] py-2 text-[10px] font-medium text-[var(--text-faint)]">
+            <span className="mt-auto flex h-11 w-full items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] py-2 text-[10px] font-medium text-[var(--text-faint)]">
               {returnLabel}
             </span>
           ) : (
-            <button
-              onClick={onBuy}
-              disabled={!!processing}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[10px] font-semibold transition disabled:opacity-40"
-              style={{ background: c.bg, color: c.border }}
-            >
-              {isProcessing ? (
-                <>
-                  <Loader2 size={11} className="animate-spin" /> Comprando...
-                </>
-              ) : justPurchased ? (
-                <>
-                  <Check size={11} strokeWidth={3} /> Adquirida!
-                </>
-              ) : (
-                <>
-                  <CoinIcon size={15} /> {def.price}
-                </>
-              )}
-            </button>
+            <div className="mt-auto w-full">
+              <PriceButton
+                price={def.price}
+                state={isProcessing ? "loading" : balance < def.price ? "unaffordable" : "affordable"}
+                onClick={onBuy}
+                itemName={def.name}
+                balance={balance}
+                disabled={!!processing}
+                preview={
+                  <AuraStageImage
+                    auraId={auraId}
+                    stage="full"
+                    cfg={ENERGY_CONFIGS[auraId as EnergyType]}
+                    label={def.name}
+                    size={40}
+                    style={{ position: "relative" }}
+                  />
+                }
+              />
+            </div>
           )}
         </motion.div>
       </TiltCard>
@@ -882,6 +860,7 @@ function SeasonalFrameCard({
   error,
   justPurchased,
   reduced,
+  balance,
 }: {
   item: StoreItem;
   seasonActive: boolean;
@@ -895,22 +874,23 @@ function SeasonalFrameCard({
   error: string | null;
   justPurchased: boolean;
   reduced: boolean;
+  balance: number;
 }) {
   const c = RARITY_COLORS[rarityOf(item.rarity)];
   const isProcessing = processing === item.id;
 
   return (
-    <motion.div variants={reduced ? {} : fadeUp} className="relative">
+    <motion.div variants={reduced ? {} : fadeUp} className="relative h-full">
       <div
         aria-hidden
         className="pointer-events-none absolute -inset-1 rounded-2xl opacity-60"
         style={{ background: `radial-gradient(ellipse at 50% 0%, ${c.glow}, transparent 70%)` }}
       />
-      <TiltCard reduced={reduced}>
+      <TiltCard reduced={reduced} className="h-full">
         <motion.div
           whileHover={reduced || !seasonActive ? undefined : { boxShadow: `0 14px 40px -12px ${c.glow}` }}
           onClick={onSelect}
-          className="relative flex cursor-pointer flex-col items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-center backdrop-blur-md"
+          className="relative flex h-full w-full cursor-pointer flex-col items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-center backdrop-blur-md"
         >
           <div className="flex items-center gap-1 self-start">
             {isNew && <SeasonalChip color="#ffd76b">Novo</SeasonalChip>}
@@ -946,21 +926,6 @@ function SeasonalFrameCard({
             {c.label}
           </span>
 
-          {item.equipped ? (
-            <span className="relative mt-1 flex items-center gap-1 rounded-full bg-[var(--green-bg)] px-2.5 py-1 text-[10px] font-semibold text-[var(--green)]">
-              <Check size={10} /> Equipado
-            </span>
-          ) : item.owned ? (
-            <span className="relative mt-1 flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-[var(--text-muted)]">
-              Possuído
-            </span>
-          ) : (
-            <span className="relative mt-1 flex items-center gap-1.5 text-[11px] text-yellow-400">
-              <CoinIcon size={17} />
-              {item.price}
-            </span>
-          )}
-
           {error && (
             <motion.span
               initial={{ opacity: 0, y: -4, x: 0 }}
@@ -972,48 +937,32 @@ function SeasonalFrameCard({
             </motion.span>
           )}
 
-          <div className="relative mt-1 w-full" onClick={(e) => e.stopPropagation()}>
+          <div className="relative mt-auto w-full" onClick={(e) => e.stopPropagation()}>
             {item.equipped ? (
-              <button
+              <PriceButton
+                price={item.price}
+                state="equipped"
                 onClick={onUnequip}
+                itemName={item.name}
                 disabled={!!processing}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] py-2 text-[10px] text-[var(--text-muted)] transition hover:bg-white/[0.06]"
-              >
-                {isProcessing ? <Loader2 size={11} className="animate-spin" /> : "Desquipar"}
-              </button>
+                loading={isProcessing}
+              />
             ) : item.owned ? (
-              <button
-                onClick={onEquip}
-                disabled={!!processing}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[10px] font-semibold transition"
-                style={{ background: c.bg, color: c.border, border: `1px solid ${c.border}33` }}
-              >
-                {isProcessing ? <Loader2 size={11} className="animate-spin" /> : "Equipar"}
-              </button>
+              <PriceButton price={item.price} state="owned" onClick={() => {}} itemName={item.name} />
             ) : !seasonActive ? (
-              <span className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] py-2 text-[10px] font-medium text-[var(--text-faint)]">
+              <span className="flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] py-2 text-[10px] font-medium text-[var(--text-faint)]">
                 <Timer size={11} /> {returnLabel}
               </span>
             ) : (
-              <button
+              <PriceButton
+                price={item.price}
+                state={isProcessing ? "loading" : balance < item.price ? "unaffordable" : "affordable"}
                 onClick={onBuy}
+                itemName={item.name}
+                balance={balance}
                 disabled={!!processing}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-yellow-500/10 py-2 text-[10px] font-semibold text-yellow-400 transition hover:bg-yellow-500/20 disabled:opacity-40"
-              >
-                {isProcessing ? (
-                  <>
-                    <Loader2 size={11} className="animate-spin" /> Comprando...
-                  </>
-                ) : justPurchased ? (
-                  <>
-                    <Check size={11} strokeWidth={3} /> Adquirido!
-                  </>
-                ) : (
-                  <>
-                    <CoinIcon size={15} /> Comprar · {item.price}
-                  </>
-                )}
-              </button>
+                preview={<FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={48} frameScale={FRAME_ASSETS[item.id]?.frameScale} />}
+              />
             )}
           </div>
         </motion.div>
@@ -1052,6 +1001,7 @@ export default function LojaPage() {
   const xpBoostUseLockRef = useRef(false);
   const reduced = useReducedMotion();
   const [ownedAuras, setOwnedAuras] = useState<string[]>(["flame", "water"]);
+  const { notifyReward } = useRewardNotifications();
   const [equippedShieldIconUrl, setEquippedShieldIconUrl] = useState<string | null>(null);
   const [seasonalSeen, setSeasonalSeen] = useState<Set<string>>(new Set());
   const { season: activeSeason, isActive: seasonIsActive, endsAt: ctxSeasonEndsAt } = useSeason();
@@ -1236,13 +1186,33 @@ export default function LojaPage() {
 
   /* ─── Actions ─────────────────────────────────────────────── */
 
+  // Server-authoritative balance: update local store + publish to header pill
+  // and any other balance display immediately from the server response.
+  function applyServerBalance(balance: number) {
+    setStore((s) => (s ? { ...s, balance } : s));
+    publishCoinBalance(balance);
+  }
+
+  // Part 5b reward notification: "Item comprado" card.
+  function notifyItemPurchased(itemName: string, price: number) {
+    notifyReward({
+      type: "achievement",
+      title: "Item comprado",
+      subtitle: `${itemName} · −${formatCoins(price)} moedas`,
+      amount: 0,
+    });
+  }
+
   async function handleBuyDecoration(id: string) {
     setProcessing(id);
     setCardError(null);
     try {
+      const purchased = store?.items.find((it) => it.id === id);
       const { balance } = await api.purchaseDecoration(id);
-      setStore((s) => (s ? { ...s, balance, items: s.items.map((it) => (it.id === id ? { ...it, owned: true } : it)) } : s));
+      applyServerBalance(balance);
+      setStore((s) => (s ? { ...s, items: s.items.map((it) => (it.id === id ? { ...it, owned: true } : it)) } : s));
       markJustPurchased(id);
+      notifyItemPurchased(purchased?.name ?? "Item", purchased?.price ?? 0);
       flash("Compra realizada!");
     } catch (e) {
       setCardError({ id, message: e instanceof Error ? e.message : "Erro ao comprar decoração." });
@@ -1289,7 +1259,9 @@ export default function LojaPage() {
     setCardError(null);
     try {
       const { balance } = await api.unlockBanner();
-      setStore((s) => (s ? { ...s, balance, banner: { ...s.banner, unlocked: true } } : s));
+      applyServerBalance(balance);
+      setStore((s) => (s ? { ...s, banner: { ...s.banner, unlocked: true } } : s));
+      notifyItemPurchased("Banner de perfil", 1500);
       flash("Banner desbloqueado!");
     } catch (e) {
       setCardError({ id: "banner", message: e instanceof Error ? e.message : "Erro ao desbloquear banner." });
@@ -1334,10 +1306,13 @@ export default function LojaPage() {
     setProcessing(`aura-${type}`);
     setCardError(null);
     try {
+      const info = AURA_DEFS[type as EnergyType];
+      const seasonal = getSeasonalAura(type);
       const { balance } = await api.purchaseAura(type);
-      setStore((s) => (s ? { ...s, balance } : s));
+      applyServerBalance(balance);
       setOwnedAuras((prev) => [...prev, type]);
       markJustPurchased(type);
+      notifyItemPurchased(info?.label ?? seasonal?.name ?? type, info?.price ?? seasonal?.price ?? 0);
       flash(`${ENERGY_CONFIGS[type as EnergyType]?.label ?? type} comprado!`);
     } catch (e) {
       setCardError({ id: `aura-${type}`, message: e instanceof Error ? e.message : "Erro ao comprar energia." });
@@ -1351,7 +1326,9 @@ export default function LojaPage() {
     setCardError(null);
     try {
       const { balance, shieldCount } = await api.purchaseShield();
-      setStore((s) => (s ? { ...s, balance, shieldCount } : s));
+      applyServerBalance(balance);
+      setStore((s) => (s ? { ...s, shieldCount } : s));
+      notifyItemPurchased("Escudo de streak", 200);
       flash("Escudo comprado!");
     } catch (e) {
       setCardError({ id: "shield", message: e instanceof Error ? e.message : "Erro ao comprar escudo." });
@@ -1365,7 +1342,9 @@ export default function LojaPage() {
     setCardError(null);
     try {
       const { balance, quantity } = await api.purchaseXpBoost();
-      setStore((s) => (s ? { ...s, balance, xpBoostQuantity: quantity } : s));
+      applyServerBalance(balance);
+      setStore((s) => (s ? { ...s, xpBoostQuantity: quantity } : s));
+      notifyItemPurchased(XP_BOOST_ITEM.name, XP_BOOST_ITEM.price);
       flash("Poção de XP Duplo comprada!");
     } catch (e) {
       setCardError({ id: "xp-boost", message: e instanceof Error ? e.message : "Erro ao comprar poção." });
@@ -1416,7 +1395,7 @@ export default function LojaPage() {
               <CoinIcon size={24} />
             </div>
             <span className="font-display text-3xl text-yellow-400">
-              {animatedBalance.toLocaleString("pt-BR")}
+              {formatCoins(animatedBalance)}
             </span>
             <span className="text-sm text-[var(--text-muted)]">moedas</span>
             {feedback && (
@@ -1513,6 +1492,7 @@ export default function LojaPage() {
                     error={cardError?.id === `aura-${aura.id}` ? cardError.message : null}
                     justPurchased={justPurchased === aura.id}
                     reduced={!!reduced}
+                    balance={store.balance}
                     onBuy={() => {
                       markSeasonalSeen(aura.id);
                       setSeasonalSeen(getSeasonalSeen());
@@ -1531,6 +1511,7 @@ export default function LojaPage() {
                     error={cardError?.id === item.id ? cardError.message : null}
                     justPurchased={justPurchased === item.id}
                     reduced={!!reduced}
+                    balance={store.balance}
                     onBuy={() => {
                       markSeasonalSeen(item.id);
                       setSeasonalSeen(getSeasonalSeen());
@@ -1593,19 +1574,21 @@ export default function LojaPage() {
                   </motion.p>
                 )}
 
-                <button
+                <PriceButton
+                  price={1500}
+                  state={
+                    processing === "banner-unlock"
+                      ? "loading"
+                      : store.balance < 1500
+                        ? "unaffordable"
+                        : "affordable"
+                  }
                   onClick={handleUnlockBanner}
-                  disabled={processing === "banner-unlock" || store.balance < 1500}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-bg)] py-3 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)]/15 disabled:opacity-40"
-                >
-                  {processing === "banner-unlock" ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <>
-                      <CoinIcon size={16} /> Desbloquear por 1500 moedas
-                    </>
-                  )}
-                </button>
+                  itemName="Banner de perfil"
+                  balance={store.balance}
+                  disabled={!!processing}
+                  preview={<ImageIcon size={24} className="text-[var(--accent)]" />}
+                />
               </>
             ) : store.banner.bannerImageUrl ? (
               <>
@@ -1671,6 +1654,7 @@ export default function LojaPage() {
                     onEquip={() => handleEquipDecoration(item.id)}
                     onUnequip={handleUnequipDecoration}
                     onSelect={() => { setSelectedItem(item); clearCardError(); }}
+                    balance={store.balance}
                   />
                 ))}
               </motion.div>
@@ -1740,17 +1724,23 @@ export default function LojaPage() {
               </motion.p>
             )}
 
-            <button
-              onClick={handleBuyShield}
-              disabled={processing === "shield-buy" || store.balance < 200 || store.shieldCount >= 3}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--green-bg)] py-3 text-xs font-semibold text-[var(--green)] transition hover:bg-[var(--green)]/15 disabled:opacity-40"
-            >
-              {processing === "shield-buy" ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <><CoinIcon size={16} /> Comprar escudo · 200</>
-              )}
-            </button>
+            <div className="w-full max-w-xs">
+              <PriceButton
+                price={200}
+                state={
+                  processing === "shield-buy"
+                    ? "loading"
+                    : store.balance < 200
+                      ? "unaffordable"
+                      : "affordable"
+                }
+                onClick={handleBuyShield}
+                itemName="Escudo de streak"
+                balance={store.balance}
+                disabled={!!processing || store.shieldCount >= 3}
+                preview={<Shield size={24} className="text-[var(--green)]" />}
+              />
+            </div>
           </motion.section>
 
           {/* ─── Section: Poção de XP Duplo ─────────────── */}
@@ -1848,17 +1838,32 @@ export default function LojaPage() {
                       <Lock size={13} /> Inventário cheio ({XP_BOOST_MAX_HELD}/{XP_BOOST_MAX_HELD})
                     </span>
                   ) : (
-                    <button
-                      onClick={handleBuyXpBoost}
-                      disabled={processing === "xp-boost-buy" || store.balance < XP_BOOST_ITEM.price}
-                      className="flex items-center justify-center gap-2 rounded-xl bg-[var(--green-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--green)] transition hover:bg-[var(--green)]/15 disabled:opacity-40"
-                    >
-                      {processing === "xp-boost-buy" ? (
-                        <Loader2 size={13} className="animate-spin" />
-                      ) : (
-                        <><CoinIcon size={15} /> Comprar · {XP_BOOST_ITEM.price}</>
-                      )}
-                    </button>
+                    <div className="w-40">
+                      <PriceButton
+                        price={XP_BOOST_ITEM.price}
+                        state={
+                          processing === "xp-boost-buy"
+                            ? "loading"
+                            : store.balance < XP_BOOST_ITEM.price
+                              ? "unaffordable"
+                              : "affordable"
+                        }
+                        onClick={handleBuyXpBoost}
+                        itemName={XP_BOOST_ITEM.name}
+                        balance={store.balance}
+                        disabled={!!processing}
+                        preview={
+                          <Image
+                            src={XP_BOOST_ITEM.iconPath}
+                            alt=""
+                            width={40}
+                            height={40}
+                            className="object-contain"
+                            unoptimized
+                          />
+                        }
+                      />
+                    </div>
                   )}
                 </div>
               </div>
@@ -1889,14 +1894,14 @@ export default function LojaPage() {
                   <motion.div
                     key={type}
                     variants={reduced ? {} : fadeUp}
-                    className="relative"
+                    className="relative h-full"
                   >
                     <div
                       aria-hidden
                       className="pointer-events-none absolute -inset-1 rounded-2xl opacity-60"
                       style={{ background: `radial-gradient(ellipse at 50% 0%, ${storedRarity.glow}, transparent 70%)` }}
                     />
-                    <TiltCard reduced={!!reduced}>
+                    <TiltCard reduced={!!reduced} className="h-full">
                       <motion.div
                         whileHover={reduced ? undefined : { boxShadow: `0 14px 40px -12px ${storedRarity.glow}` }}
                         animate={
@@ -1957,30 +1962,30 @@ export default function LojaPage() {
                         )}
 
                         {isOwned ? (
-                          <span className="flex w-full items-center justify-center gap-1 rounded-lg bg-white/[0.05] py-1.5 text-[10px] font-medium text-[var(--text-muted)]">
-                            Possuída
-                          </span>
+                          <div className="mt-auto w-full">
+                            <PriceButton price={info.price} state="owned" onClick={() => {}} itemName={info.label} />
+                          </div>
                         ) : (
-                          <button
-                            onClick={() => handleBuyAura(type)}
-                            disabled={!!processing || store.balance < info.price}
-                            className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[10px] font-semibold transition disabled:opacity-40"
-                            style={{ background: storedRarity.bg, color: storedRarity.border }}
-                          >
-                            {isProcessing ? (
-                              <>
-                                <Loader2 size={11} className="animate-spin" /> Comprando...
-                              </>
-                            ) : purchased ? (
-                              <>
-                                <Check size={11} strokeWidth={3} /> Adquirida!
-                              </>
-                            ) : (
-                              <>
-                                <CoinIcon size={15} /> {info.price}
-                              </>
-                            )}
-                          </button>
+                          <div className="mt-auto w-full">
+                            <PriceButton
+                              price={info.price}
+                              state={isProcessing ? "loading" : store.balance < info.price ? "unaffordable" : "affordable"}
+                              onClick={() => handleBuyAura(type)}
+                              itemName={info.label}
+                              balance={store.balance}
+                              disabled={!!processing}
+                              preview={
+                                <AuraStageImage
+                                  auraId={type}
+                                  stage="full"
+                                  cfg={ENERGY_CONFIGS[type]}
+                                  label={info.label}
+                                  size={40}
+                                  style={{ position: "relative" }}
+                                />
+                              }
+                            />
+                          </div>
                         )}
                       </motion.div>
                     </TiltCard>
@@ -2028,6 +2033,7 @@ export default function LojaPage() {
             setSelectedItem(null);
           }}
           processing={processing}
+          balance={store.balance}
         />
       )}
     </AppShell>

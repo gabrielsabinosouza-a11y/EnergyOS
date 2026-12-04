@@ -105,10 +105,13 @@ function NotificationCard({
   const zIndex = totalCount - index;
 
   const color = getRewardColor(notification.type);
+  // amount === 0 → non-numeric cards (e.g. "Item comprado" purchases): no +N.
   const displayAmount =
-    notification.mergeCount > 0
-      ? `+${notification.amount} (×${notification.mergeCount + 1})`
-      : `+${notification.amount}`;
+    notification.amount === 0 && notification.mergeCount === 0
+      ? null
+      : notification.mergeCount > 0
+        ? `+${notification.amount} (×${notification.mergeCount + 1})`
+        : `+${notification.amount}`;
 
   return (
     <AnimatePresence>
@@ -149,9 +152,11 @@ function NotificationCard({
               {notification.subtitle && (
                 <p className="text-xs text-[var(--text-muted)] mt-0.5">{notification.subtitle}</p>
               )}
-              <p className="text-xs font-mono font-bold mt-1" style={{ color }}>
-                {displayAmount}
-              </p>
+              {displayAmount !== null && (
+                <p className="text-xs font-mono font-bold mt-1" style={{ color }}>
+                  {displayAmount}
+                </p>
+              )}
             </div>
           </div>
         </motion.div>

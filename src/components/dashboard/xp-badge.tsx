@@ -5,6 +5,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ChevronDown, FlaskConical, Loader2, Lock } from "lucide-react";
 import { XpIcon, xpLevelImage } from "@/components/xp-icon";
 import { CoinIcon } from "@/components/coin-icon";
+import { PriceButton } from "@/components/price-button";
+import { publishCoinBalance } from "@/components/coin-balance-chip";
+import { useRewardNotifications } from "@/lib/reward-notification-context";
 import { api } from "@/lib/api-client";
 import { XP_BOOST_ITEM, XP_BOOST_COST, XP_BOOST_MAX_HELD } from "@/lib/xp-boost";
 import { formatRemaining } from "@/components/xp-boost/xp-boost-indicator";
@@ -40,7 +43,8 @@ export function XPBadge({
   const boostActive = remainingSeconds > 0;
   const atMaxHeld = potionQuantity >= XP_BOOST_MAX_HELD;
   const useDisabled = boostActive || potionQuantity <= 0 || processing === "use";
-  const buyDisabled = atMaxHeld || coins < XP_BOOST_COST || processing === "buy";
+  const buyDisabled = atMaxHeld || processing === "buy";
+  const { notifyReward } = useRewardNotifications();
 
   const loadData = useCallback(async () => {
     try {
@@ -95,13 +99,21 @@ export function XPBadge({
 
   async function handleBuy() {
     if (buyLockRef.current || buyDisabled) return;
+    if (coins < XP_BOOST_COST) return;
     buyLockRef.current = true;
     setProcessing("buy");
     setError(null);
     try {
       const { balance, quantity } = await api.purchaseXpBoost();
       onCoinsChange(balance);
+      publishCoinBalance(balance);
       setPotionQuantity(quantity);
+      notifyReward({
+        type: "achievement",
+        title: "Item comprado",
+        subtitle: XP_BOOST_ITEM.name,
+        amount: 0,
+      });
     } catch (e) {
       const errorMessage = e instanceof Error ? e.message : "Erro ao comprar a poção.";
       setError(errorMessage);
@@ -254,19 +266,21 @@ export function XPBadge({
                   <Lock size={12} /> Cheio
                 </span>
               ) : (
-                <button
-                  type="button"
+                <PriceButton
+                  price={XP_BOOST_COST}
+                  state={
+                    processing === "buy"
+                      ? "loading"
+                      : coins < XP_BOOST_COST
+                        ? "unaffordable"
+                        : "affordable"
+                  }
                   onClick={handleBuy}
-                  disabled={buyDisabled}
-                  title={coins < XP_BOOST_COST ? "Moedas insuficientes" : undefined}
-                  className="flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--green-bg)] px-2 py-2 text-xs font-semibold text-[var(--green)] transition hover:bg-[var(--green)]/15 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {processing === "buy" ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <><CoinIcon size={13} /> Comprar · {XP_BOOST_COST}</>
-                  )}
-                </button>
+                  itemName={XP_BOOST_ITEM.name}
+                  balance={coins}
+                  disabled={!!processing}
+                  className="min-w-0"
+                />
               )}
             </div>
             {!atMaxHeld && coins < XP_BOOST_COST && (
