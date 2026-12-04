@@ -108,7 +108,7 @@ function clamp(v: number, a: number, b: number): number {
 // ─────────────────────────────────────────────────────── island shape ──
 
 const GRID = 104;                 // heightfield resolution (GRID+1 points per side)
-const AMP = 1.35;                 // island height amplitude, world units
+const AMP = 1.8;                  // island height amplitude, world units
 const MIN_RADIUS = 4.2;
 
 /** Rounded-square distance: 0 at the centre, 1 on the block's edge. */
@@ -127,7 +127,9 @@ function edgeDist(x: number, z: number, R: number): number {
  */
 function islandHeight(x: number, z: number, R: number, seed: number): number {
   const d = edgeDist(x, z, R);
-  const profile = 1 - smoothstep(0.42, 1.02, d);
+  // grass over most of the island; the sandy beach is only a thin rim —
+  // trees sit around d ≈ 0.56–0.76, so they must land on grass, not sand
+  const profile = 1 - smoothstep(0.8, 1.02, d);
   const hills = fbm(x * 0.09 + 7.3, z * 0.09 + 3.1, seed) * 2 - 1;
   const h = profile * (1 + 0.34 * hills);
   return Math.max(0, h) * AMP;

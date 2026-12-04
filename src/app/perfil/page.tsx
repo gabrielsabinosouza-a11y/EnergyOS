@@ -572,8 +572,12 @@ export default function PerfilPage() {
             )}
 
             <div className={`relative z-[1] p-6 sm:p-8 ${hasBanner ? "pt-0" : ""}`}>
-              <div className={`flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left ${hasBanner ? "-mt-10" : ""}`}>
-                <div className="relative z-10 shrink-0">
+              <div
+                className={`flex flex-col items-center gap-5 text-center md:flex-row md:text-left ${
+                  hasBanner ? "pt-5 md:items-start md:pt-6" : "md:items-center"
+                }`}
+              >
+                <div className={`relative z-10 shrink-0 ${hasBanner ? "-mt-11 md:-mt-12" : ""}`}>
                   <AvatarWithFrame
                     photoUrl={avatarSrc}
                     name={displayName}

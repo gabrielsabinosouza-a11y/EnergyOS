@@ -66,7 +66,7 @@ interface XpProgressBarProps {
 export function XpProgressBar({ totalXP, variant = "profile", className, showCaption }: XpProgressBarProps) {
   const reduced = useReducedMotion() ?? false;
   const p = useMemo(() => xpProgress(totalXP), [totalXP]);
-  const height = variant === "profile" ? 14 : variant === "header" ? 8 : 6;
+  const height = variant === "profile" ? 10 : variant === "header" ? 8 : 6;
   const lit = Math.round((p.pct / 100) * SEGMENTS);
   const nearMax = !p.isMax && p.pct >= 90;
   const gradient = LEVEL_GRADIENTS[Math.min(p.level, 4)] ?? LEVEL_GRADIENTS[1];

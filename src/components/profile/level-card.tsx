@@ -46,11 +46,13 @@ export function LevelCard({
     : null;
 
   if (loading && !xp) {
-    return <div className="h-44 w-full animate-pulse rounded-2xl border border-white/[.07] bg-white/[.03] sm:w-72" />;
+    return (
+      <div className="h-[118px] w-full max-w-[260px] animate-pulse rounded-xl border border-white/[.07] bg-white/[.03] md:w-[240px]" />
+    );
   }
 
   return (
-    <div className="relative w-full sm:w-72">
+    <div className="relative w-full max-w-[260px] md:w-[240px]">
       {/* celebration engine — visually clipped, overlay still renders */}
       <div
         aria-hidden
@@ -74,7 +76,7 @@ export function LevelCard({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
         whileHover={reduced ? undefined : { y: -3 }}
-        className="relative overflow-hidden rounded-2xl border p-4"
+        className="relative overflow-hidden rounded-xl border p-3"
         style={{
           borderColor: `${rank.color}33`,
           background: `linear-gradient(150deg, ${rank.color}14 0%, rgba(8,20,32,.92) 45%, rgba(6,16,26,.95) 100%)`,
@@ -88,11 +90,11 @@ export function LevelCard({
           style={{ background: `radial-gradient(ellipse at 50% -20%, ${rank.glow}, transparent 70%)` }}
         />
 
-        <div className="relative flex items-center gap-4">
+        <div className="relative flex items-center gap-3">
           {/* 3D emblem medallion */}
           <motion.div
             className="relative grid shrink-0 place-items-center"
-            style={{ width: 76, height: 76 }}
+            style={{ width: 56, height: 56 }}
             animate={reduced ? undefined : { y: [0, -4, 0] }}
             transition={reduced ? undefined : { duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
             whileHover={reduced ? undefined : { rotateY: 10, rotateX: -6, scale: 1.05 }}
@@ -115,7 +117,7 @@ export function LevelCard({
               style={{ background: `radial-gradient(circle, ${rank.glow} 0%, transparent 65%)`, filter: "blur(10px)" }}
             />
             <div
-              className="relative grid h-[64px] w-[64px] place-items-center rounded-full"
+              className="relative grid h-12 w-12 place-items-center rounded-full"
               style={{
                 background: "radial-gradient(circle at 35% 30%, rgba(255,255,255,.14), rgba(4,12,20,.9) 70%)",
                 boxShadow: `inset 0 2px 6px rgba(0,0,0,.65), 0 6px 18px -4px ${rank.glow}`,
@@ -124,8 +126,8 @@ export function LevelCard({
               <Image
                 src={levelIconSrc(info.level, 64)}
                 alt={`Ícone do nível ${rank.name}`}
-                width={52}
-                height={52}
+                width={40}
+                height={40}
                 className="object-contain"
                 style={{ filter: `drop-shadow(0 0 8px ${rank.glow})` }}
               />
@@ -135,12 +137,12 @@ export function LevelCard({
           {/* info */}
           <div className="min-w-0 flex-1">
             <p
-              className="font-display text-[13px] font-bold uppercase tracking-[.18em]"
+              className="font-display text-xs font-bold uppercase tracking-[.14em]"
               style={{ color: rank.color, textShadow: `0 0 14px ${rank.glow}` }}
             >
               {rank.name}
             </p>
-            <p className="text-[11px] text-[var(--text-muted)]">
+            <p className="mt-0.5 text-[10px] leading-snug text-[var(--text-muted)]">
               Nível {info.level}
               {progress.isMax ? " · Nível máximo" : ` · ${progress.remaining.toLocaleString("pt-BR")} XP para ${progress.nextRankName ?? "o próximo"}`}
             </p>
@@ -148,14 +150,14 @@ export function LevelCard({
         </div>
 
         {/* progress */}
-        <div className="relative mt-3.5">
+        <div className="relative mt-2.5">
           <XpProgressBar totalXP={totalXP} variant="profile" />
-          <div className="mt-1.5 flex items-center justify-between text-[10px] text-[var(--text-muted)]">
-            <span className="font-mono tabular-nums">
+          <div className="mt-1 flex items-center justify-between gap-2 text-[9px] text-[var(--text-muted)]">
+            <span className="whitespace-nowrap font-mono tabular-nums">
               {totalXP.toLocaleString("pt-BR")} / {progress.isMax ? "MAX" : levelFromXP(totalXP).nextThreshold!.toLocaleString("pt-BR")} XP
             </span>
             {nextRank ? (
-              <span className="inline-flex items-center gap-1.5 uppercase tracking-[.12em]">
+              <span className="inline-flex shrink-0 items-center gap-1 uppercase tracking-[.08em]">
                 Próximo:
                 <LevelChip rank={nextRank} />
               </span>
@@ -172,7 +174,7 @@ export function LevelCard({
 function LevelChip({ rank }: { rank: ReturnType<typeof rankByTier> }) {
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold"
+      className="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[8px] font-semibold"
       style={{ borderColor: `${rank.color}44`, color: rank.color, background: `${rank.color}14` }}
     >
       {rank.name}
