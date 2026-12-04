@@ -351,7 +351,26 @@ function NewMessagesPill({ count, onClick }: { count: number; onClick: () => voi
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
 /** Helper to determine bubble shape based on position in message group */
-function getBubbleClasses(isMe: boolean, groupPosition: string): string {
+function getBubbleClasses(isMe: boolean, groupPosition: string, glassMessages: boolean): string {
+  if (glassMessages) {
+    const radii = isMe
+      ? {
+          single: "rounded-[18px]",
+          first: "rounded-[18px] rounded-br-[6px]",
+          middle: "rounded-l-[18px] rounded-tr-[6px] rounded-br-[6px]",
+          last: "rounded-[18px] rounded-tr-[6px]",
+        }
+      : {
+          single: "rounded-[18px]",
+          first: "rounded-[18px] rounded-bl-[6px]",
+          middle: "rounded-r-[18px] rounded-tl-[6px] rounded-bl-[6px]",
+          last: "rounded-[18px] rounded-tl-[6px]",
+        };
+    const surface = isMe
+      ? "border border-white/25 bg-[var(--accent)] text-[var(--bg-primary)] shadow-[0_6px_22px_-12px_var(--accent-glow)]"
+      : "border border-[var(--border-subtle)] bg-[var(--glass-bg)] text-[var(--text)] backdrop-blur-sm";
+    return `chat-message-bubble ${surface} ${radii[groupPosition as keyof typeof radii] || radii.single}`;
+  }
   if (isMe) {
     const radii = {
       single: "rounded-[18px]",
@@ -383,6 +402,8 @@ function MessageBubble({
   showActionTrigger,
   onActionTrigger,
   mentionMembers,
+  linkify,
+  glassMessages,
   groupPosition,
   animateEntrance,
 }: {
@@ -401,6 +422,8 @@ function MessageBubble({
   onActionTrigger: (e: React.MouseEvent) => void;
   /** Group members for @mention rendering (DMs pass nothing → plain text). */
   mentionMembers?: MentionMember[];
+  linkify: boolean;
+  glassMessages: boolean;
   groupPosition: "single" | "first" | "middle" | "last";
   animateEntrance: boolean;
 }) {
@@ -459,7 +482,7 @@ function MessageBubble({
           {/* Bubble */}
           <div
             onContextMenu={handleContextMenu}
-            className={`chat-message-bubble relative w-fit min-w-[3rem] max-w-full cursor-pointer overflow-hidden transition ${getBubbleClasses(isMe, groupPosition)}`}
+            className={`chat-message-bubble relative w-fit min-w-[3rem] max-w-full cursor-pointer overflow-hidden transition ${getBubbleClasses(isMe, groupPosition, glassMessages)}`}
             onTouchStart={startLongPress}
             onTouchEnd={cancelLongPress}
             onTouchMove={cancelLongPress}
@@ -530,7 +553,7 @@ function MessageBubble({
               >
                 {mentionMembers?.length
                   ? <MentionText text={msg.body ?? ""} members={mentionMembers} isMe={isMe} />
-                  : msg.body}
+                  : linkify ? <LinkedText text={msg.body ?? ""} /> : msg.body}
               </div>
             ) : null}
             <div className={`flex items-center justify-end gap-1.5 px-3 pb-2 text-[11px] leading-none ${isMe ? "text-slate-900/80" : "text-slate-300/80"}`}>
@@ -583,6 +606,19 @@ function MessageBubble({
   );
 }
 
+function LinkedText({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+)/g);
+  return (
+    <>
+      {parts.map((part, index) => (
+        /^https?:\/\//i.test(part)
+          ? <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="underline decoration-current/40 underline-offset-2">{part}</a>
+          : <Fragment key={index}>{part}</Fragment>
+      ))}
+    </>
+  );
+}
+
 /* ─── Main ChatThread component ────────────────────────────────────── */
 
 const SCROLL_BOTTOM_THRESHOLD = 120;
@@ -596,6 +632,9 @@ export interface ChatThreadProps {
   conversationId?: string;
   showAvatar?: boolean;
   showSenderName?: boolean;
+  linkify?: boolean;
+  glassMessages?: boolean;
+  quickGreetingLabel?: string;
 
   /* Scroll-to-bottom-override for newly arriving messages */
   onSend?: (body: string) => Promise<void>;
@@ -644,6 +683,9 @@ export function ChatThread({
   conversationId = "default",
   showAvatar = false,
   showSenderName = false,
+  linkify = false,
+  glassMessages = false,
+  quickGreetingLabel = "Diga oi",
   onSend,
   onCopy,
   onReply,
@@ -1077,7 +1119,7 @@ export function ChatThread({
             <p className="font-display text-base font-semibold text-[var(--text)]">A conversa começa aqui</p>
             <p className="mt-1 max-w-xs text-sm text-[var(--text-muted)]">Mande uma mensagem para quebrar o gelo.</p>
             <button type="button" disabled={sending || !onSend} onClick={() => void handleQuickGreeting()} className="mt-4 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-4 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-300/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200 disabled:opacity-60">
-              Diga oi
+              {quickGreetingLabel}
             </button>
           </div>
         )}
@@ -1181,6 +1223,8 @@ export function ChatThread({
                 );
               }}
               mentionMembers={mentionMembers}
+              linkify={linkify}
+              glassMessages={glassMessages}
             />
             </div>
           );

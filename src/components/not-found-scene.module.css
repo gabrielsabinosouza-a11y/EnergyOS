@@ -97,17 +97,17 @@
 }
 
 .wingRight {
-  transform: scaleX(-1);
+  transform: scaleY(-1);
 }
 
-/* Half of the plane: a triangle hinged on the center spine. */
+/* Half of the plane: a wedge hinged on the center spine, nose forward. */
 .wingSkin {
   position: absolute;
   left: 50%;
   bottom: 50%;
   width: 32px;
   height: 15px;
-  clip-path: polygon(0 100%, 100% 0, 100% 100%);
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
   background: var(--plane, linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.3)));
   transform-origin: left bottom;
   will-change: transform;

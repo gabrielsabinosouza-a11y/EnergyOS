@@ -38,6 +38,7 @@ import { dmToChatMessage } from "@/types";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { streakIconSource } from "@/lib/energy-assets";
 import { api } from "@/lib/api-client";
+import { useSocialChat } from "@/components/social/social-chat-provider";
 import type {
   FriendSummary,
   FriendRequest,
@@ -114,7 +115,7 @@ function FriendCard({
   friend: FriendSummary;
   favorite: boolean;
   reduced: boolean;
-  onChat: () => void;
+  onChat: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onToggleFavorite: () => void;
   onContextMenu: (event: ReactMouseEvent) => void;
 }) {
@@ -193,23 +194,10 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
   const { user, loading: authLoading } = useAuthRedirect({ ifGuest: "/" });
   const reduced = useReducedMotion();
 
-  const [friends, setFriends] = useState<FriendSummary[]>([]);
+  const { friends, setFriends, setContactsError, setCurrentUserId, openConversation } = useSocialChat();
   const [requests, setRequests] = useState<FriendRequest[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  /* Current user's app-level profile id (parseProfileId(uid)). All ownership
-     comparisons (senderId, read receipts, isMe, etc.) must use this, NEVER the
-     raw Firebase user.uid — the server stores the hashed UUID form. */
-  const [myProfileId, setMyProfileId] = useState<string | null>(null);
-  /* Ownership comparisons (senderId === currentUserId) must use the app-level
-     profile id, never the raw user.uid. We also gate ChatThread rendering on
-     profileIdReady so the comparison never runs against the uid fallback
-     during the (brief) window before getProfile() settles. */
-  const [profileIdReady, setProfileIdReady] = useState(false);
-  /* Ownership key: only ever the normalized id. The raw uid is never valid,
-     so there is no fallback — profileIdReady gates every consumer. */
-  const currentUserId = myProfileId ?? "";
 
   /* Conversation list context menu */
   const [listMenu, setListMenu] = useState<{ x: number; y: number; friend: FriendSummary } | null>(null);
@@ -262,8 +250,6 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  /* DM Chat */
-  const [activeChat, setActiveChat] = useState<FriendSummary | null>(null);
   const openedInitialChat = useRef(false);
 
   /* ---------------------------------------------------------------- */
@@ -280,15 +266,16 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
         const friend = f.friends.find((item) => item.id === initialChatId);
         if (friend) {
           openedInitialChat.current = true;
-          setActiveChat(friend);
+          openConversation(friend);
         }
       }
     } catch {
       setError("Nao foi possivel carregar os dados sociais.");
+      setContactsError("Não foi possível carregar seus contatos.");
     } finally {
       setLoadingData(false);
     }
-  }, [initialChatId]);
+  }, [initialChatId, openConversation, setContactsError, setFriends]);
 
   useEffect(() => {
     if (authLoading || !user) return;
@@ -305,7 +292,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
       if (!active) return;
       attempts += 1;
       if (attempts <= 3) setTimeout(attempt, 1200 * attempts);
-      // never turn profileIdReady on without a resolved id: the raw uid is
+      // never publish an unresolved profile id: the raw uid is
       // never a valid ownership key, so the chat stays on its loading state.
     };
     const attempt = () => {
@@ -313,14 +300,13 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
       api.getProfile()
         .then(({ user: profile }) => {
           if (!active || !profile?.id) { retry(); return; }
-          setMyProfileId(profile.id);
-          setProfileIdReady(true);
+          setCurrentUserId(profile.id);
         })
         .catch(() => retry());
     };
     attempt();
     return () => { active = false; };
-  }, [user]);
+  }, [setCurrentUserId, user]);
 
   /* Search debounce */
   const handleSearch = useCallback((q: string) => {
@@ -642,7 +628,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
           ) : (
             <motion.div variants={stagger} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {[...friends].sort((a, b) => Number(favoriteIds.has(b.id)) - Number(favoriteIds.has(a.id)) || Number(isRecentlyActive(b, 15, clock)) - Number(isRecentlyActive(a, 15, clock)) || b.currentStreak - a.currentStreak).slice(0, 4).map((friend) => (
-                <motion.button key={friend.id} variants={fadeUp} layout whileHover={reduced ? undefined : { y: -4 }} onClick={() => setActiveChat(friend)} className="group relative flex min-w-0 items-center gap-3 overflow-hidden rounded-2xl border border-cyan-200/[.12] bg-[linear-gradient(115deg,rgba(14,35,59,.88),rgba(7,18,37,.92))] p-3.5 text-left shadow-[0_12px_40px_-34px_rgba(34,211,238,.55)] transition hover:border-cyan-200/30 hover:shadow-[0_16px_45px_-30px_rgba(34,211,238,.42)]">
+                <motion.button key={friend.id} variants={fadeUp} layout whileHover={reduced ? undefined : { y: -4 }} onClick={(event) => openConversation(friend, event.currentTarget)} className="group relative flex min-w-0 items-center gap-3 overflow-hidden rounded-2xl border border-cyan-200/[.12] bg-[linear-gradient(115deg,rgba(14,35,59,.88),rgba(7,18,37,.92))] p-3.5 text-left shadow-[0_12px_40px_-34px_rgba(34,211,238,.55)] transition hover:border-cyan-200/30 hover:shadow-[0_16px_45px_-30px_rgba(34,211,238,.42)]">
                   <span aria-hidden="true" className="absolute -right-5 -top-8 h-24 w-24 rounded-full bg-cyan-300/[.08] blur-2xl" />
                   <span className="relative rounded-full bg-gradient-to-br from-cyan-200/80 via-sky-300/20 to-blue-500/50 p-[2px]"><span className="block rounded-full bg-[#071225] p-[2px]"><UserAvatar user={friend} size={46} /></span><span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#0a1930] ${isRecentlyActive(friend, 15, clock) ? "bg-emerald-400" : "bg-slate-500"}`} /></span>
                   <span className="relative min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-100">{friend.displayName}</span><span className="mt-1 flex items-center gap-1 text-[10px] text-slate-400"><Flame size={11} className="text-orange-300" /> {friend.currentStreak} dias de sequência</span></span>
@@ -666,7 +652,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
               <div className="grid min-h-48 place-items-center rounded-2xl border border-dashed border-white/10 bg-[#09182d]/40 px-6 py-10 text-center"><div><div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-2xl border border-cyan-200/10 bg-cyan-200/[.06] text-cyan-200"><UsersRound size={19} /></div><p className="text-sm font-medium text-slate-200">{friends.length ? "Nenhuma conexão neste filtro" : "Sua rede está começando"}</p><p className="mt-1 max-w-xs text-xs leading-5 text-slate-500">{friends.length ? "Experimente outro filtro ou busque alguém pelo nome." : "Use a busca acima para encontrar pessoas e construir seu círculo."}</p></div></div>
             ) : (
               <motion.div layout variants={stagger} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                <AnimatePresence mode="popLayout">{visibleFriends.map((friend) => <FriendCard key={friend.id} friend={friend} favorite={favoriteIds.has(friend.id)} reduced={!!reduced} onChat={() => { setActiveChat(friend); if (friend.unreadCount) setFriends((prev) => prev.map((item) => item.id === friend.id ? { ...item, unreadCount: 0 } : item)); }} onToggleFavorite={() => setFavoriteIds((prev) => { const next = new Set(prev); if (next.has(friend.id)) next.delete(friend.id); else next.add(friend.id); return next; })} onContextMenu={(event) => { event.preventDefault(); setListMenu({ x: event.clientX, y: event.clientY, friend }); }} />)}</AnimatePresence>
+                <AnimatePresence mode="popLayout">{visibleFriends.map((friend) => <FriendCard key={friend.id} friend={friend} favorite={favoriteIds.has(friend.id)} reduced={!!reduced} onChat={(event) => openConversation(friend, event.currentTarget)} onToggleFavorite={() => setFavoriteIds((prev) => { const next = new Set(prev); if (next.has(friend.id)) next.delete(friend.id); else next.add(friend.id); return next; })} onContextMenu={(event) => { event.preventDefault(); setListMenu({ x: event.clientX, y: event.clientY, friend }); }} />)}</AnimatePresence>
               </motion.div>
             )}
           </motion.section>
@@ -676,38 +662,17 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
               <div className="mb-4 flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-slate-500">Sinal da comunidade</p><h2 className="mt-1 text-sm font-semibold text-slate-100">Pulso da sua rede</h2></div><span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-300/[.08] text-emerald-300"><Radio size={15} /></span></div>
               <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-300/10 bg-emerald-300/[.045] px-3 py-2.5"><span className="relative flex h-2 w-2">{!reduced && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-50" />}<span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" /></span><p className="text-xs text-slate-300"><strong className="font-semibold text-emerald-200">{activeFriends.length}</strong> {activeFriends.length === 1 ? "amigo ativo" : "amigos ativos"} nos últimos 15 min</p></div>
               <div className="space-y-1">
-                {friends.filter((friend) => isRecentlyActive(friend, 15, clock)).slice(0, 4).map((friend) => <div key={friend.id} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-white/[.035]"><UserAvatar user={friend} size={30} /><div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-slate-200">{friend.displayName}</p><p className="mt-0.5 text-[10px] text-emerald-300/75">Ativo há {relativeTime(friend.lastActiveAt)}</p></div><button type="button" onClick={() => setActiveChat(friend)} aria-label={`Conversar com ${friend.displayName}`} className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-cyan-200/10 hover:text-cyan-100"><MessageCircle size={13} /></button></div>)}
+                {friends.filter((friend) => isRecentlyActive(friend, 15, clock)).slice(0, 4).map((friend) => <div key={friend.id} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-white/[.035]"><UserAvatar user={friend} size={30} /><div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-slate-200">{friend.displayName}</p><p className="mt-0.5 text-[10px] text-emerald-300/75">Ativo há {relativeTime(friend.lastActiveAt)}</p></div><button type="button" onClick={(event) => openConversation(friend, event.currentTarget)} aria-label={`Conversar com ${friend.displayName}`} className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-cyan-200/10 hover:text-cyan-100"><MessageCircle size={13} /></button></div>)}
                 {activeFriends.length === 0 && <p className="px-2 py-3 text-xs leading-5 text-slate-500">Quando seus amigos estiverem por aqui, você verá a presença deles neste espaço.</p>}
               </div>
             </section>
 
             <section className="rounded-2xl border border-cyan-200/[.1] bg-[linear-gradient(145deg,rgba(13,34,58,.8),rgba(7,18,37,.8))] p-4 sm:p-5">
               <div className="flex items-center gap-2 text-cyan-100"><Zap size={15} /><h2 className="text-sm font-semibold">Uma conversa pode acender o dia</h2></div>
-              {friends.filter((friend) => friend.unreadCount > 0).length ? <div className="mt-3 space-y-2">{friends.filter((friend) => friend.unreadCount > 0).slice(0, 3).map((friend) => <button key={friend.id} type="button" onClick={() => { setActiveChat(friend); setFriends((prev) => prev.map((item) => item.id === friend.id ? { ...item, unreadCount: 0 } : item)); }} className="flex w-full items-center gap-2.5 rounded-xl border border-white/[.06] bg-black/10 p-2.5 text-left transition hover:border-cyan-200/20 hover:bg-cyan-200/[.04]"><UserAvatar user={friend} size={30} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-slate-200">{friend.displayName}</span><span className="mt-0.5 block text-[10px] text-slate-500">Tem {friend.unreadCount} mensagem(ns) para você</span></span><ArrowRight size={13} className="shrink-0 text-cyan-200/60" /></button>)}</div> : <p className="mt-2 text-xs leading-5 text-slate-400">Sua caixa está em dia. Chame alguém para celebrar uma sequência ou planejar o próximo foco.</p>}
+              {friends.filter((friend) => friend.unreadCount > 0).length ? <div className="mt-3 space-y-2">{friends.filter((friend) => friend.unreadCount > 0).slice(0, 3).map((friend) => <button key={friend.id} type="button" onClick={(event) => openConversation(friend, event.currentTarget)} className="flex w-full items-center gap-2.5 rounded-xl border border-white/[.06] bg-black/10 p-2.5 text-left transition hover:border-cyan-200/20 hover:bg-cyan-200/[.04]"><UserAvatar user={friend} size={30} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-slate-200">{friend.displayName}</span><span className="mt-0.5 block text-[10px] text-slate-500">Tem {friend.unreadCount} mensagem(ns) para você</span></span><ArrowRight size={13} className="shrink-0 text-cyan-200/60" /></button>)}</div> : <p className="mt-2 text-xs leading-5 text-slate-400">Sua caixa está em dia. Chame alguém para celebrar uma sequência ou planejar o próximo foco.</p>}
             </section>
           </motion.aside>
         </div>
-
-        {/* -------------------------------------------------------------- */}
-        {/*  DM Chat Panel                                                 */}
-        {/* -------------------------------------------------------------- */}
-        {activeChat && (
-          <ChatPanel
-            key={activeChat.id}
-            friend={activeChat}
-            currentUserId={currentUserId}
-            profileIdReady={profileIdReady}
-            reduced={!!reduced}
-            onClose={() => setActiveChat(null)}
-            onRead={() => {
-              setFriends((prev) =>
-                prev.map((x) =>
-                  x.id === activeChat.id ? { ...x, unreadCount: 0 } : x,
-                ),
-              );
-            }}
-          />
-        )}
 
         {/* Conversation list context menu */}
         {listMenu && (
@@ -746,7 +711,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
 /*  Chat Panel                                                        */
 /* ------------------------------------------------------------------ */
 
-function ChatPanel({
+export function ChatPanel({
   friend,
   currentUserId,
   profileIdReady,

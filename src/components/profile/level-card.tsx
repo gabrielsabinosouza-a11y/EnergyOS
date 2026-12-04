@@ -47,12 +47,12 @@ export function LevelCard({
 
   if (loading && !xp) {
     return (
-      <div className="h-[118px] w-full max-w-[260px] animate-pulse rounded-xl border border-white/[.07] bg-white/[.03] md:w-[240px]" />
+      <div className="h-full min-h-[118px] w-full animate-pulse rounded-xl border border-white/[.07] bg-white/[.03]" />
     );
   }
 
   return (
-    <div className="relative w-full max-w-[260px] md:w-[240px]">
+    <div data-level-card className="relative flex h-full w-full min-w-0 flex-col">
       {/* celebration engine — visually clipped, overlay still renders */}
       <div
         aria-hidden
@@ -76,7 +76,7 @@ export function LevelCard({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
         whileHover={reduced ? undefined : { y: -3 }}
-        className="relative overflow-hidden rounded-xl border p-3"
+        className="relative mt-auto flex flex-1 flex-col justify-between overflow-hidden rounded-xl border p-3 backdrop-blur-md"
         style={{
           borderColor: `${rank.color}33`,
           background: `linear-gradient(150deg, ${rank.color}14 0%, rgba(8,20,32,.92) 45%, rgba(6,16,26,.95) 100%)`,

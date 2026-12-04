@@ -11,6 +11,7 @@ import { api } from "@/lib/api-client";
 import type { DailyFocusLeaderboardResponse } from "@/lib/daily-focus-leaderboard";
 import { LevelBadge } from "@/components/level-badge";
 import type { FriendSummary, GroupSummary, User } from "@/types";
+import { useSocialChat } from "@/components/social/social-chat-provider";
 
 const VISIBLE_TOP = 10;
 const LEVEL_BY_RANK_NAME: Record<string, number> = { Explorador: 1, Aprendiz: 2, Veterano: 3, Mestre: 4 };
@@ -27,7 +28,7 @@ function formatFocusTime(minutes: number): string {
 
 export default function SocialHome() {
   const reduced = useReducedMotion() ?? false;
-  const [friends, setFriends] = useState<FriendSummary[]>([]);
+  const { friends, setFriends, setContactsError, setCurrentUserId, openContacts, openConversation } = useSocialChat();
   const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [profile, setProfile] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,9 +69,13 @@ export default function SocialHome() {
         setFriends(friendsResult.friends);
         setGroups(groupsResult.groups);
         setProfile(profileResult.user);
+        setCurrentUserId(profileResult.user.id);
       })
       .catch(() => {
-        if (active) setError("Não foi possível carregar sua rede social.");
+        if (active) {
+          setError("Não foi possível carregar sua rede social.");
+          setContactsError("Não foi possível carregar seus contatos.");
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -84,7 +89,7 @@ export default function SocialHome() {
       window.clearInterval(poll);
       window.clearInterval(tick);
     };
-  }, [loadLeaderboard]);
+  }, [loadLeaderboard, setContactsError, setCurrentUserId, setFriends]);
 
   const activeFriends = useMemo(() => friends.filter((friend) => activeNow(friend, now)).length, [friends, now]);
   const unreadCount = useMemo(() => (
@@ -110,7 +115,18 @@ export default function SocialHome() {
   return (
     <AppShell>
       <main className="min-h-screen px-3 py-7 sm:px-6 lg:px-10 lg:py-10">
-        <Header eyebrow="SOCIAL" title="Social" />
+        <div className="relative">
+          <Header eyebrow="SOCIAL" title="Social" />
+          <button
+            type="button"
+            onClick={(event) => openContacts(event.currentTarget)}
+            className="absolute right-0 top-0 inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text)] shadow-[inset_0_1px_0_rgba(255,255,255,.06)] transition hover:border-[var(--accent)] hover:bg-[var(--accent-bg)] hover:text-[var(--accent)] active:scale-[.97] sm:px-4 sm:text-sm"
+          >
+            <MessageCircle size={16} />
+            <span>Mensagens</span>
+            {unreadCount > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--bg-primary)]">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+          </button>
+        </div>
         <section className="panel mb-7 overflow-hidden border border-emerald-200/[.11] bg-[radial-gradient(ellipse_at_top_right,rgba(26,104,97,.2),transparent_42%),linear-gradient(135deg,rgba(10,27,42,.96),rgba(7,22,32,.92))] p-5 sm:p-7">
           <div className="mb-6 flex items-start gap-3">
             <div className="rounded-2xl border border-cyan-100/10 bg-cyan-200/[.07] p-3 text-cyan-200"><Sparkles size={20} /></div>
@@ -170,9 +186,9 @@ export default function SocialHome() {
                       {friend.displayName}
                     </Link>
                     <span className="mt-1 flex items-center gap-1 text-[10px] text-amber-200/85"><Flame size={11} /> {friend.currentStreak} dias</span>
-                    <Link href={`/social?panel=friends&chat=${encodeURIComponent(friend.id)}`} className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] text-cyan-100/80 hover:bg-cyan-100/10 focus-visible:outline-2 focus-visible:outline-cyan-200">
+                    <button type="button" onClick={(event) => openConversation(friend, event.currentTarget)} className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] text-cyan-100/80 hover:bg-cyan-100/10 focus-visible:outline-2 focus-visible:outline-cyan-200">
                       <MessageCircle size={11} /> Conversar
-                    </Link>
+                    </button>
                   </div>
                 );
               })}

@@ -22,7 +22,7 @@ async function measure(page, label) {
     return {
       avatar: r("[data-perfil-avatar]"),
       identity: r("[data-perfil-identity]"),
-      card: r("[data-level-card] > div"), // inner motion card (visible box)
+      card: r("[data-level-card] > div:last-child"), // inner motion card (visible box)
       cardOuter: r("[data-level-card]"),
       stats: r("[data-perfil-stats]"),
     };
@@ -32,12 +32,13 @@ async function measure(page, label) {
 const rows = [];
 for (const w of widths) {
   const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
+  await ctx.addCookies([{ name: "energyos_session", value: "dev-bypass", domain: "localhost", path: "/" }]);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.log("PAGEERROR", w, e.message));
-  await page.goto(`${BASE}/perfil`, { waitUntil: "domcontentloaded", timeout: 90000 }).catch(async () => {
+  await page.goto(`${BASE}/perfil`, { waitUntil: "domcontentloaded", timeout: 120000 }).catch(async () => {
     await page.waitForTimeout(4000);
   });
-  await page.waitForSelector("[data-level-card]", { timeout: 30000 }).catch(() => console.log("no card", w));
+  await page.waitForSelector("[data-level-card]", { timeout: 90000 }).catch(() => console.log("no card", w));
   await page.waitForTimeout(2500);
   const m = await measure(page);
   const card = m.card ?? m.cardOuter;

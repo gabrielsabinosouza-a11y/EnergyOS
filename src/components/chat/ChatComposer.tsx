@@ -9,6 +9,7 @@ import {
   Megaphone,
   Paperclip,
   Send,
+  Smile,
 } from "lucide-react";
 import { validateImageFile, validateMediaSize, uploadToCloudinary } from "@/lib/media";
 import { AvatarWithFrame } from "@/components/avatar";
@@ -39,6 +40,12 @@ export interface ChatComposerProps {
   }) => Promise<void>;
   /** Set while a reply is active (swaps the input placeholder). */
   replying?: boolean;
+  /** Optional controlled draft, used when a composer must survive unmounting. */
+  draftValue?: string;
+  onDraftChange?: (value: string) => void;
+  placeholder?: string;
+  enableEmoji?: boolean;
+  glassSurface?: boolean;
   /** External error line (page-level failures), rendered above the composer. */
   error?: string | null;
   /** When provided, "@" autocomplete over these members is enabled (groups). */
@@ -84,17 +91,31 @@ export function ChatComposer({
   onSendText,
   onSendMedia,
   replying = false,
+  draftValue,
+  onDraftChange,
+  placeholder,
+  enableEmoji = false,
+  glassSurface = false,
   error = null,
   mentionMembers,
   currentUserId,
 }: ChatComposerProps) {
-  const [input, setInput] = useState("");
+  const [localInput, setLocalInput] = useState("");
+  const input = draftValue ?? localInput;
+  const controlled = draftValue !== undefined;
+  const onDraftChangeRef = useRef(onDraftChange);
+  useEffect(() => { onDraftChangeRef.current = onDraftChange; }, [onDraftChange]);
+  const setInput = useCallback((value: string) => {
+    if (controlled) onDraftChangeRef.current?.(value);
+    else setLocalInput(value);
+  }, [controlled]);
   const [busy, setBusy] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionOpen, setMentionOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -114,7 +135,7 @@ export function ChatComposer({
         setBusy(false);
       }
     },
-    [busy, onSendText],
+    [busy, onSendText, setInput],
   );
 
   /** Set busy while persisting; rethrows so callers surface a friendly error. */
@@ -252,6 +273,12 @@ export function ChatComposer({
   }
 
   const shownError = error ?? localError;
+  const composerSurfaceClass = glassSurface
+    ? "border-[var(--border)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_3px_var(--accent-bg),0_12px_28px_-18px_rgba(0,0,0,.9)]"
+    : "border-white/10 bg-[#0c1b2b]/90 focus-within:border-cyan-300/35 focus-within:shadow-[0_0_0_3px_rgba(34,211,238,.06),0_12px_28px_-18px_rgba(0,0,0,.9)]";
+  const sendButtonClass = glassSurface
+    ? "bg-[var(--accent)] text-[var(--bg-primary)] shadow-[0_0_22px_var(--accent-glow)]"
+    : "bg-[var(--accent)] text-black";
 
   useEffect(() => {
     const textarea = textAreaRef.current;
@@ -295,7 +322,7 @@ export function ChatComposer({
         </motion.div>
       )}
 
-      <div className="chat-led-border chat-composer-surface flex items-center gap-1.5 rounded-2xl border border-white/10 bg-[#0c1b2b]/90 px-1.5 py-1.5 shadow-[0_12px_28px_-18px_rgba(0,0,0,.9),inset_0_1px_rgba(255,255,255,.06)] transition-[border-color,box-shadow] focus-within:border-cyan-300/35 focus-within:shadow-[0_0_0_3px_rgba(34,211,238,.06),0_12px_28px_-18px_rgba(0,0,0,.9)]">
+      <div className={`chat-led-border chat-composer-surface relative flex items-center gap-1.5 rounded-2xl border px-1.5 py-1.5 shadow-[0_12px_28px_-18px_rgba(0,0,0,.9),inset_0_1px_rgba(255,255,255,.06)] transition-[border-color,box-shadow] ${composerSurfaceClass}`}>
         <input
           ref={fileRef}
           type="file"
@@ -313,10 +340,28 @@ export function ChatComposer({
         </button>
         <button onClick={() => fileRef.current?.click()} disabled={uploadingMedia || busy} aria-label="Enviar imagem" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--accent-bg)] hover:text-[var(--accent)] disabled:opacity-30"><ImageIcon size={15} /></button>
         <button onClick={() => fileRef.current?.click()} disabled={uploadingMedia || busy} aria-label="Enviar documento" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--accent-bg)] hover:text-[var(--accent)] disabled:opacity-30"><FileText size={15} /></button>
+        {enableEmoji && (
+          <div className="relative">
+            <button type="button" onClick={() => setEmojiOpen((value) => !value)} aria-label="Inserir emoji" aria-expanded={emojiOpen} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--accent-bg)] hover:text-[var(--accent)]">
+              <Smile size={16} />
+            </button>
+            <AnimatePresence>
+              {emojiOpen && (
+                <motion.div initial={{ opacity: 0, y: 6, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: .97 }} className="absolute bottom-12 left-0 z-30 flex gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] p-2 shadow-xl">
+                  {["😀", "😂", "❤️", "🙌", "🔥", "✨"].map((emoji) => (
+                    <button key={emoji} type="button" onClick={() => { setInput(`${input}${emoji}`); setEmojiOpen(false); textAreaRef.current?.focus(); }} className="grid h-8 w-8 place-items-center rounded-lg text-lg transition hover:bg-[var(--accent-bg)]">
+                      {emoji}
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
         <textarea
           ref={textAreaRef}
           rows={1}
-          placeholder={replying ? "Responder..." : "Mensagem..."}
+          placeholder={placeholder ?? (replying ? "Responder..." : "Mensagem...")}
           value={input}
           onChange={(e) => {
             const value = e.target.value;
@@ -332,7 +377,7 @@ export function ChatComposer({
         <AnimatePresence mode="wait" initial={false}>
           {input.trim() ? (
             <motion.button key="send" initial={{ opacity: 0, scale: 0.75 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.75 }}
-              onClick={() => void sendText(input)} disabled={busy} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-black transition hover:brightness-110 disabled:opacity-30" aria-label="Enviar mensagem">
+              onClick={() => void sendText(input)} disabled={busy} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition hover:brightness-110 disabled:opacity-30 ${sendButtonClass}`} aria-label="Enviar mensagem">
               {busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
             </motion.button>
           ) : null}

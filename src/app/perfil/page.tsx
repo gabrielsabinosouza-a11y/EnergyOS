@@ -577,7 +577,7 @@ export default function PerfilPage() {
                   hasBanner ? "-mt-11 pt-5 md:-mt-12 md:pt-6" : ""
                 }`}
               >
-                <div className="flex min-w-0 flex-col items-center gap-4 md:flex-row md:items-start md:gap-5">
+                <div className="flex min-w-0 flex-col items-center gap-4 md:flex-row md:items-stretch md:gap-5">
                 <div data-perfil-avatar className="relative z-10 shrink-0">
                   <AvatarWithFrame
                     photoUrl={avatarSrc}
@@ -597,9 +597,6 @@ export default function PerfilPage() {
                       ? <Loader2 size={22} className="animate-spin text-white" />
                       : <Camera size={22} className="text-white" />}
                   </button>
-                  <span className="pointer-events-none absolute -bottom-1 -right-1 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg)] bg-[var(--accent-bg)] text-[var(--accent)]">
-                    {photoSaving ? <Loader2 size={11} className="animate-spin" /> : <Pencil size={11} />}
-                  </span>
                 </div>
 
                 <div data-perfil-identity className="min-w-0 flex-1">

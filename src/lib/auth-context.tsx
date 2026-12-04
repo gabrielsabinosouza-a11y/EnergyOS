@@ -38,7 +38,7 @@ function makeDevStubUser(): FirebaseUser | null {
   return {
     uid,
     email: "dev@energyos.local",
-    displayName: "CAFÉ",
+    displayName: process.env.NEXT_PUBLIC_DEV_DISPLAY_NAME ?? "CAFÉ",
     photoURL: null,
     phoneNumber: null,
     tenantId: null,
