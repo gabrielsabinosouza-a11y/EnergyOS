@@ -878,7 +878,13 @@ async function updateDailyTaskProgress(
         questDate: date,
         client,
       });
+    }
 
+    // All-complete bonus: granted once per day whenever the user reaches the
+    // state "every scheduled habit completed" — including when the habit that
+    // reached it was already rewarded today (completed -> unchecked ->
+    // re-completed). daily_habit_bonus_log's PK makes this exactly-once.
+    if (isCompleted) {
       const scheduled = await client.query<{
         id: string | number;
         frequency_type: HabitFrequencyType;

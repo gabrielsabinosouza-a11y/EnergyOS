@@ -1,4 +1,4 @@
-import type { PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import pool from "../db";
 import type { DailyQuest, UserQuestProgress, QuestProgressWithQuest, QuestType, MissionMetric } from "@/types";
 import { parseProfileId, ValidationError } from "./validation";
@@ -113,8 +113,8 @@ function mapUserQuestProgress(row: UserQuestProgressRow): UserQuestProgress {
 // Quest Management
 // ========================================
 
-export async function listDailyQuests(): Promise<DailyQuest[]> {
-  const result = await pool.query<DailyQuestRow>(
+export async function listDailyQuests(db: Pool | PoolClient = pool): Promise<DailyQuest[]> {
+  const result = await db.query<DailyQuestRow>(
     `select id, title, description, type, metric, target_value, coin_reward, is_active, created_at from daily_quests where is_active = true order by id`,
   );
   return result.rows.map(mapDailyQuest);
@@ -135,9 +135,10 @@ export async function getDailyQuest(questId: number): Promise<DailyQuest | null>
 export async function getUserQuestProgress(
   profileId: string,
   questDate: string,
+  db: Pool | PoolClient = pool,
 ): Promise<UserQuestProgress[]> {
   parseProfileId(profileId);
-  const result = await pool.query<UserQuestProgressRow>(
+  const result = await db.query<UserQuestProgressRow>(
     `select 
       uqp.id, uqp.profile_id, uqp.quest_id, uqp.quest_date, uqp.current_value, 
       uqp.is_completed, uqp.is_claimed, uqp.completed_at, uqp.claimed_at, uqp.created_at
@@ -345,21 +346,31 @@ function seededShuffle<T>(array: T[], seed: string): T[] {
 export async function initializeUserDailyQuests(
   profileId: string,
   questDate: string,
+  options?: { db?: PoolClient },
 ): Promise<UserQuestProgress[]> {
   parseProfileId(profileId);
 
+  // When called from inside a transaction (options.client in
+  // recordMissionProgress), ALL of this must run on that same client.
+  // The inserts below hit the FK on profiles(id); if they ran on a second
+  // pool connection while the caller's transaction holds
+  // `select ... from profiles ... for update`, the FK's `FOR KEY SHARE`
+  // would wait on the caller's lock -> self-deadlock -> the habit endpoint
+  // hangs until Vercel kills it (HTTP 500).
+  const db = options?.db ?? pool;
+
   // First, ensure the mission pool exists
   await ensureDailyQuestsExist();
-  
+
   // All active missions in the pool
-  const quests = await listDailyQuests();
+  const quests = await listDailyQuests(db);
 
   // Check which missions the user already has for this date
-  let existing = await getUserQuestProgress(profileId, questDate);
+  let existing = await getUserQuestProgress(profileId, questDate, db);
 
   // Legacy rows: if a user somehow has more than the daily limit, reset today's set.
   if (existing.length > DAILY_MISSION_LIMIT) {
-    await pool.query(
+    await db.query(
       `delete from user_quest_progress where profile_id = $1 and quest_date = $2`,
       [profileId, questDate],
     );
@@ -389,7 +400,7 @@ export async function initializeUserDailyQuests(
 
   const created: UserQuestProgress[] = [];
   for (const quest of pick) {
-    const result = await pool.query<UserQuestProgressRow>(
+    const result = await db.query<UserQuestProgressRow>(
       `insert into user_quest_progress (profile_id, quest_id, quest_date, current_value, is_completed, is_claimed)
        values ($1, $2, $3, 0, false, false)
        returning id, profile_id, quest_id, quest_date, current_value, is_completed, is_claimed, completed_at, claimed_at, created_at`,
@@ -431,7 +442,9 @@ export async function recordMissionProgress(
   const questDate = options.questDate ?? todayIso();
 
   // Make sure today's missions are assigned before recording progress.
-  await initializeUserDailyQuests(profileId, questDate);
+  // The client (when provided) MUST be used for assignment too — see the
+  // deadlock note inside initializeUserDailyQuests.
+  await initializeUserDailyQuests(profileId, questDate, options.client ? { db: options.client } : undefined);
 
   let query: string;
   let params: (string | number)[];
