@@ -60,7 +60,10 @@ export async function createNotification(input: {
 }, client?: PoolClient): Promise<void> {
   await (client ?? pool).query(
     `insert into notifications (user_id, type, title, body, data, idempotency_key)
-     values ($1, $2, $3, $4, $5::jsonb, $6)
+     select $1, $2, $3, $4, $5::jsonb, $6
+     where exists (
+       select 1 from user_settings where profile_id = $1 and notifications_enabled = true
+     )
      on conflict (user_id, idempotency_key) do nothing`,
     [
       input.userId,
@@ -83,7 +86,10 @@ export async function upsertGroupedNotification(input: {
 }): Promise<void> {
   await pool.query(
     `insert into notifications (user_id, type, title, body, data, idempotency_key)
-     values ($1, $2, $3, $4, $5::jsonb, $6)
+     select $1, $2, $3, $4, $5::jsonb, $6
+     where exists (
+       select 1 from user_settings where profile_id = $1 and notifications_enabled = true
+     )
      on conflict (user_id, idempotency_key) do update set
        title = excluded.title,
        body = excluded.body,

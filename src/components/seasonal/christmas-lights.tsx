@@ -16,7 +16,7 @@ import { motion, useReducedMotion } from "framer-motion";
  */
 
 const CARD_SELECTOR =
-  ".panel, .glass-card, .metric-card, .insight-panel, .question-panel";
+  ".panel, .glass-card, .metric-card, .insight-panel, .question-panel, .notification-panel";
 const STRIP_CLASS = "xmas-strip";
 
 const BULB_SPACING = 30; // target px between bulbs

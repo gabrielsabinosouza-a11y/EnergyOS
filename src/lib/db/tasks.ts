@@ -9,6 +9,7 @@ import { reconcileStreak, SHIELD_POLICY } from "@/lib/streak-reconcile";
 import { STREAK_COMPLETION_THRESHOLD } from "@/lib/daily-limits";
 import { assertCategoryForProfile, resolveDefaultCategoryId } from "./categories";
 import { recordMissionProgress } from "./daily-quests";
+import { createNotification } from "./notifications";
 
 function assertTaskId(taskId: number): void {
   if (!Number.isInteger(taskId) || taskId <= 0) throw new ValidationError("Tarefa inválida.");
@@ -280,14 +281,22 @@ export async function computeStreak(profileId: string, today: string): Promise<S
         [profileId, day, currentStreak],
       );
       if ((marker.rowCount ?? 0) > 0) {
-        const updated = await client.query(
+        const updated = await client.query<{ streak_shield_count: number }>(
           `update profiles set streak_shield_count = streak_shield_count - 1
            where id = $1 and streak_shield_count > 0 returning streak_shield_count`,
           [profileId],
         );
-        if ((updated.rowCount ?? 0) === 0) {
+        if (!updated.rows[0]) {
           throw new Error("shield mismatch");
         }
+        await createNotification({
+          userId: profileId,
+          type: "streak_shield",
+          title: "Escudo de streak usado",
+          body: `Seu escudo protegeu sua sequência em ${day}.`,
+          data: { url: "/dashboard", date: day, remainingShields: updated.rows[0].streak_shield_count },
+          idempotencyKey: `streak-shield:${day}`,
+        }, client);
       }
     }
 // Only write 'protected' when the day has no focus session (never downgrade success → protected).

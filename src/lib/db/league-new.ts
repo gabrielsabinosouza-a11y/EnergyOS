@@ -15,6 +15,7 @@ import {
   tierAfterWeeklyRank,
 } from "@/lib/league-new-meta";
 import { persistLeagueWeeklyResultOnce } from "@/lib/league-reset";
+import { createNotification } from "./notifications";
 
 export function tierRank(tier: NewLeagueTier): number {
   return NEW_TIER_ORDER.indexOf(tier);
@@ -272,7 +273,7 @@ export async function initializeLeagueGroups(weekStart: string): Promise<void> {
               ? "promoted"
               : "demoted";
 
-          await persistLeagueWeeklyResultOnce({
+          const recorded = await persistLeagueWeeklyResultOnce({
             recordResultIfAbsent: async (weeklyResult) => {
               const inserted = await client.query(
                 `insert into league_weekly_results
@@ -391,6 +392,19 @@ export async function initializeLeagueGroups(weekStart: string): Promise<void> {
             resultingTier: targetTier,
             tiedForTop: member.weekly_xp === topWeeklyXP,
           });
+          if (recorded && result !== "stayed") {
+            const promoted = result === "promoted";
+            await createNotification({
+              userId: member.profile_id,
+              type: "league_change",
+              title: promoted ? "Você subiu de liga!" : "Sua liga mudou",
+              body: promoted
+                ? `Promoção: ${group.tier} → ${targetTier}.`
+                : `Rebaixamento: ${group.tier} → ${targetTier}.`,
+              data: { url: "/liga", fromTier: group.tier, toTier: targetTier, rank },
+              idempotencyKey: `league:${group.id}:${member.profile_id}`,
+            }, client);
+          }
 
           if (targetTier !== "LEGENDS") await recordHighestTier(client, member.profile_id, targetTier);
 

@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { handleRoute, jsonOk } from "@/lib/http";
 import pool from "@/lib/db";
+import { tryCreateNotification } from "@/lib/db/notifications";
+import { getActiveSeason, getNextSeasonStart, getSeasonEndDate, spDateKey } from "@/config/seasons";
 
 /**
  * Scheduler endpoint for sending reminders.
@@ -140,9 +142,95 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    const streakWarnings = await pool.query<{ profile_id: string; current_streak: number; today: string }>(
+      `with clock as (
+         select now() at time zone 'America/Sao_Paulo' as local_now
+       ), settings as (
+         select s.profile_id,
+                coalesce(
+                  case when s.reminder_sleep_enabled then s.sleep_time end,
+                  case when s.reminder_focus_enabled then s.focus_time end
+                ) as reminder_time
+         from user_settings s
+         where s.notifications_enabled = true
+           and (s.reminder_sleep_enabled or s.reminder_focus_enabled)
+       )
+       select p.id as profile_id, p.current_streak,
+              to_char(clock.local_now::date, 'YYYY-MM-DD') as today
+       from profiles p
+       join settings s on s.profile_id = p.id
+       cross join clock
+       where p.current_streak > 0
+         and s.reminder_time is not null
+         and to_char(clock.local_now, 'HH24:MI') = to_char(s.reminder_time, 'HH24:MI')
+         and exists (
+           select 1 from focus_sessions yesterday
+           where yesterday.profile_id = p.id
+             and yesterday.ended_at is not null
+             and yesterday.duration_minutes >= 1
+             and (yesterday.ended_at at time zone 'America/Sao_Paulo')::date = clock.local_now::date - 1
+           union all
+           select 1 from streak_shield_usage protected
+           where protected.profile_id = p.id
+             and protected.used_on_date = clock.local_now::date - 1
+         )
+         and not exists (
+           select 1 from focus_sessions today
+           where today.profile_id = p.id
+             and today.ended_at is not null
+             and today.duration_minutes >= 1
+             and (today.ended_at at time zone 'America/Sao_Paulo')::date = clock.local_now::date
+         )`,
+    );
+    for (const profile of streakWarnings.rows) {
+      await tryCreateNotification({
+        userId: profile.profile_id,
+        type: "streak_warning",
+        title: "Sua sequência está em risco",
+        body: `Complete uma sessão de foco hoje para manter seus ${profile.current_streak} dias de sequência.`,
+        data: { url: "/dashboard", date: profile.today },
+        idempotencyKey: `streak-warning:${profile.today}`,
+      });
+    }
+
+    const seasonNow = new Date();
+    const activeSeason = getActiveSeason(seasonNow);
+    if (activeSeason) {
+      const recipients = await pool.query<{ profile_id: string }>(
+        `select profile_id from user_settings where notifications_enabled = true`,
+      );
+      const start = getNextSeasonStart(activeSeason, new Date(seasonNow.getTime() - 60_000));
+      const end = getSeasonEndDate(activeSeason, seasonNow);
+      const started = seasonNow.getTime() >= start.getTime() && seasonNow.getTime() - start.getTime() < 60_000;
+      const ending = end.getTime() >= seasonNow.getTime() && end.getTime() - seasonNow.getTime() < 60_000;
+      for (const recipient of recipients.rows) {
+        if (started) {
+          await tryCreateNotification({
+            userId: recipient.profile_id,
+            type: "seasonal_event",
+            title: `${activeSeason.name} começou!`,
+            body: `O evento sazonal ${activeSeason.name} está no ar.`,
+            data: { url: "/loja", season: activeSeason.id },
+            idempotencyKey: `season:${activeSeason.id}:start:${spDateKey(start)}`,
+          });
+        }
+        if (ending) {
+          await tryCreateNotification({
+            userId: recipient.profile_id,
+            type: "seasonal_event",
+            title: `${activeSeason.name} está terminando`,
+            body: "Aproveite os últimos momentos do evento sazonal.",
+            data: { url: "/loja", season: activeSeason.id },
+            idempotencyKey: `season:${activeSeason.id}:end:${spDateKey(end)}`,
+          });
+        }
+      }
+    }
+
     return jsonOk({
       success: true,
       remindersSent: sentReminders.length,
+      streakWarningsSent: streakWarnings.rowCount ?? 0,
       reminders: sentReminders,
     });
   });

@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg";
 import pool from "../db";
 import type { DailyQuest, UserQuestProgress, QuestProgressWithQuest, QuestType, MissionMetric } from "@/types";
 import { parseProfileId, ValidationError } from "./validation";
+import { createNotification } from "./notifications";
 import { addCoins } from "./settings";
 import { addDaysIso, todayIso } from "./dates";
 import { addLeagueXP } from "./league-new";
@@ -408,6 +409,26 @@ export async function initializeUserDailyQuests(
     );
     if (result.rows[0]) {
       created.push(mapUserQuestProgress(result.rows[0]));
+    }
+  }
+
+  if (created.length > 0) {
+    const settings = await db.query<{ enabled: boolean }>(
+      `select notifications_enabled and reminder_checkin_enabled as enabled
+       from user_settings where profile_id = $1`,
+      [profileId],
+    );
+    if (settings.rows[0]?.enabled) {
+      const notification = {
+        userId: profileId,
+        type: "daily_missions" as const,
+        title: "Novas missões disponíveis",
+        body: "As missões do dia foram atualizadas. Confira seu progresso.",
+        data: { url: "/dashboard", date: questDate },
+        idempotencyKey: `daily-missions:${questDate}`,
+      };
+      if (options?.db) await createNotification(notification, options.db);
+      else await createNotification(notification);
     }
   }
 
