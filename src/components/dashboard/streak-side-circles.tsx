@@ -484,7 +484,7 @@ export function ShieldPurchasePanel({
                 </button>
               </>
             )}
-          </motion.div>
+            </motion.div>
           </div>
         </div>
 

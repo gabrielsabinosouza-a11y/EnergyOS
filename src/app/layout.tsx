@@ -23,8 +23,8 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
   },
   icons: {
-    icon: "/icons_8bits/logo.png",
-    shortcut: "/icons_8bits/logo.png",
+    icon: "/Icons_energy_OS/logo.png",
+    shortcut: "/Icons_energy_OS/logo.png",
     apple: "/icons_pwa/apple-touch-icon.png",
   },
 };
