@@ -4,6 +4,7 @@ import {
   normalizeKiwifyEvent,
   verifyKiwifySignature,
 } from "./kiwify-webhook";
+import { getKiwifyCheckoutUrl } from "./kiwify-checkout";
 
 const products = { monthly: "monthly-product", annual: "annual-product" };
 
@@ -48,6 +49,17 @@ test("validates Kiwify's documented raw-body HMAC-SHA1 vector", () => {
     verifyKiwifySignature(body, "bf18f352a4f981b91dfa3f6d8742a81080ab8c87", "kiwify-token-de-teste"),
     false,
   );
+});
+
+test("monthly and annual selections resolve only to their configured Kiwify checkout", () => {
+  const urls = {
+    monthly: "https://pay.kiwify.com.br/monthly",
+    annual: "https://pay.kiwify.com.br/annual",
+  };
+  assert.equal(getKiwifyCheckoutUrl("monthly", urls), urls.monthly);
+  assert.equal(getKiwifyCheckoutUrl("annual", urls), urls.annual);
+  assert.equal(getKiwifyCheckoutUrl("monthly", { ...urls, monthly: "" }), null);
+  assert.equal(getKiwifyCheckoutUrl("annual", { ...urls, annual: "javascript:alert(1)" }), null);
 });
 
 test("only paid approvals and renewals grant access", () => {

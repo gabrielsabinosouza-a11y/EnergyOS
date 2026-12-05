@@ -8,6 +8,7 @@ export interface NormalizedKiwifyEvent {
   orderId: string;
   subscriptionId: string | null;
   buyerEmail: string | null;
+  providerCustomerId: string | null;
   productId: string;
   plan: PremiumPlan;
   status?: SubscriptionStatus;
@@ -60,7 +61,6 @@ export function normalizeKiwifyEvent(
 
   const subscription = record(payload.Subscription);
   const customerAccess = record(subscription?.customer_access);
-  const subscriptionPlan = record(subscription?.plan);
   const customer = record(payload.Customer) ?? record(payload.customer);
   const product = record(payload.Product) ?? record(payload.product);
   const productId = string(product?.id) ?? string(payload.product_id);
@@ -113,6 +113,7 @@ export function normalizeKiwifyEvent(
     orderId,
     subscriptionId: string(payload.subscription_id),
     buyerEmail: buyerEmail?.toLowerCase() ?? null,
+    providerCustomerId: string(customer?.id),
     productId,
     plan,
     status,

@@ -8,7 +8,7 @@ import { useTheme } from "@/lib/theme-provider";
 import { auth } from "@/lib/firebase";
 import {
   AlertCircle, Bell, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, HelpCircle, KeyRound,
-  Loader2, LogOut, Monitor, Moon, Palette, RefreshCw, ShieldCheck, Smartphone,
+  ExternalLink, Loader2, LogOut, Monitor, Moon, Palette, RefreshCw, ShieldCheck, Smartphone,
   Sparkles, Sun, Trash2, Users, Zap, CalendarSync,
 } from "lucide-react";
 import Link from "next/link";
@@ -22,6 +22,8 @@ import { getActiveSeason, SEASONS } from "@/config/seasons";
 import { normalizeSettingsTime, sleepDurationMinutes } from "@/lib/settings-time";
 import { GoogleCalendarCard } from "@/components/settings/google-calendar-card";
 import { PremiumIcon } from "@/components/premium-icon";
+import { KIWIFY_CUSTOMER_AREA_URL } from "@/config/premium";
+import type { PremiumStatus } from "@/lib/premium";
 
 type SettingsForm = Omit<UserSettings, "profileId">;
 type SettingKey = keyof SettingsForm;
@@ -60,6 +62,7 @@ export default function ConfiguracoesPage() {
   const [saveError, setSaveError] = useState("");
   const [retryAvailable, setRetryAvailable] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [premiumStatus, setPremiumStatus] = useState<PremiumStatus | null>(null);
   const [testNotificationMessage, setTestNotificationMessage] = useState("");
   const [permissionVersion, setPermissionVersion] = useState(0);
   const [activeSection, setActiveSection] = useState("appearance");
@@ -131,6 +134,18 @@ export default function ConfiguracoesPage() {
     const timer = window.setTimeout(() => void loadSettings(), 0);
     return () => window.clearTimeout(timer);
   }, [loadSettings]);
+
+  useEffect(() => {
+    let active = true;
+    if (userId) {
+      api.getPremiumStatus()
+        .then((current) => active && setPremiumStatus(current))
+        .catch(() => active && setPremiumStatus(null));
+    }
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   useEffect(() => {
     const ids = ["appearance", "social", "schedule", "reminders", "premium", "integrations", "app"];
@@ -589,6 +604,54 @@ export default function ConfiguracoesPage() {
                 </SettingsSection>
 
                 <SettingsSection id="premium" title="Premium" kicker="EXCLUSIVO" icon={<PremiumIcon size={22} alt="" />} delay={0.18} reducedMotion={reduceMotion}>
+                  {premiumStatus?.subscription && (
+                    <div className="mb-3 rounded-xl border border-violet-300/20 bg-violet-500/[.06] p-4">
+                      <p className="text-sm font-semibold text-white">
+                        Assinatura {premiumStatus.entitlements.isPremium ? "Premium" : "anterior"}
+                        {" · "}{premiumStatus.subscription.plan === "annual" ? "Anual" : "Mensal"}
+                      </p>
+                      <dl className="mt-3 grid gap-2 text-xs text-[var(--text-muted)] sm:grid-cols-2">
+                        <div>
+                          <dt>Status</dt>
+                          <dd className="text-[var(--text)]">{premiumStatus.subscription.status}</dd>
+                        </div>
+                        <div>
+                          <dt>Pagamento</dt>
+                          <dd className="text-[var(--text)]">{premiumStatus.subscription.paymentStatus ?? "Sem atualização recente"}</dd>
+                        </div>
+                        <div>
+                          <dt>Início</dt>
+                          <dd className="text-[var(--text)]">
+                            {premiumStatus.subscription.startedAt
+                              ? new Date(premiumStatus.subscription.startedAt).toLocaleDateString("pt-BR")
+                              : "Não informado"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Próxima cobrança / acesso até</dt>
+                          <dd className="text-[var(--text)]">
+                            {premiumStatus.subscription.nextBillingAt
+                              ? new Date(premiumStatus.subscription.nextBillingAt).toLocaleDateString("pt-BR")
+                              : new Date(premiumStatus.subscription.accessUntil).toLocaleDateString("pt-BR")}
+                          </dd>
+                        </div>
+                      </dl>
+                      {KIWIFY_CUSTOMER_AREA_URL ? (
+                        <a
+                          href={KIWIFY_CUSTOMER_AREA_URL}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-cyan-200 hover:underline"
+                        >
+                          Gerenciar ou cancelar na Kiwify <ExternalLink size={13} />
+                        </a>
+                      ) : (
+                        <p className="mt-3 text-xs text-[var(--text-muted)]">
+                          Para gerenciar ou cancelar, use a área de gestão indicada pela Kiwify no e-mail da compra.
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <Link
                     href="/premium"
                     className="flex items-center gap-3 rounded-xl border border-violet-400/30 bg-gradient-to-r from-violet-500/15 to-cyan-400/10 px-4 py-3.5 text-sm font-semibold text-white transition hover:border-violet-300/60 hover:from-violet-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"

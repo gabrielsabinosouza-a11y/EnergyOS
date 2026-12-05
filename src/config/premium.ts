@@ -3,16 +3,23 @@
  *
  * Todos os limites, preços e flags de entitlement vivem aqui para que a página
  * /premium, a Loja, as Configurações e o servidor leiam os MESMOS valores.
- * Ajuste os placeholders abaixo quando os valores reais forem definidos.
- *
- * Preços estão em REAIS (number). URLs de checkout vêm de env vars
- * NEXT_PUBLIC_KIWIFY_CHECKOUT_URL_MONTHLY / _ANNUAL (ver .env.example).
+ * Preços e URLs públicos vêm da configuração do deploy, sem valores fictícios.
  */
 
 function priceFromEnv(value: string | undefined): number | null {
   if (!value) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function httpsUrl(value: string | undefined): string {
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
 }
 
 export const PREMIUM_PRICES = {
@@ -39,10 +46,10 @@ export const KIWIFY_CHECKOUT_URLS = {
 } as const;
 
 /** Link da área do cliente Kiwify (cancelamento/autogestão da assinatura). */
-export const KIWIFY_CUSTOMER_AREA_URL = process.env.NEXT_PUBLIC_KIWIFY_CUSTOMER_AREA_URL ?? "";
+export const KIWIFY_CUSTOMER_AREA_URL = httpsUrl(process.env.NEXT_PUBLIC_KIWIFY_CUSTOMER_AREA_URL);
 
 /** Link da política de reembolso (FAQ). */
-export const REFUND_POLICY_URL = process.env.NEXT_PUBLIC_REFUND_POLICY_URL ?? "";
+export const REFUND_POLICY_URL = httpsUrl(process.env.NEXT_PUBLIC_REFUND_POLICY_URL);
 
 /* ------------------------------------------------------------------ */
 /*  Limites e regras — PLACEHOLDERS ajustáveis                          */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   motion,
@@ -32,6 +32,7 @@ import { useAuthRedirect } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
 import { PremiumBadge } from "@/components/premium-badge";
 import { PremiumIcon } from "@/components/premium-icon";
+import { getKiwifyCheckoutUrl } from "@/lib/kiwify-checkout";
 import {
   PREMIUM_PRICES,
   annualSavingsPercent,
@@ -106,11 +107,11 @@ const COMPARISON: { label: string; free: string | boolean; premium: string | boo
 const FAQS = [
   {
     q: "Como funciona a assinatura?",
-    a: "Você escolhe mensal ou anual e paga via Kiwify (Pix, cartão ou boleto). O Premium ativa automaticamente assim que o pagamento é confirmado — sem cartão de crédito recorrente no energyOS.",
+    a: "Você escolhe mensal ou anual e conclui o pagamento no checkout seguro da Kiwify. A assinatura e as cobranças recorrentes são gerenciadas pela Kiwify; o EnergyOS libera o Premium após a confirmação enviada pelo webhook.",
   },
   {
     q: "Como cancelar?",
-    a: "A qualquer momento na área do cliente Kiwify. Ao cancelar, você mantém o acesso até o fim do período já pago — nada é apagado.",
+    a: "A gestão e o cancelamento são feitos pela Kiwify, usando o fluxo/link informado por ela na compra. Ao cancelar, você mantém o acesso até o fim do período já pago — nada é apagado.",
   },
   {
     q: "O que acontece quando a assinatura termina?",
@@ -118,7 +119,7 @@ const FAQS = [
   },
   {
     q: "Quais formas de pagamento?",
-    a: "Pix, cartão de crédito e boleto, processados com segurança pela Kiwify.",
+    a: "As formas disponíveis para o plano escolhido aparecem no checkout seguro da Kiwify.",
   },
   {
     q: "Tem reembolso?",
@@ -135,6 +136,23 @@ function formatBRL(v: number) {
 }
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+function subscriptionStatusLabel(status: string) {
+  switch (status) {
+    case "active": return "Ativa";
+    case "late": return "Pagamento em atraso";
+    case "canceled": return "Cancelada — acesso até o fim do período pago";
+    case "ended": return "Encerrada";
+    default: return status;
+  }
+}
+function secureExternalUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -182,44 +200,46 @@ function PlanCard({
   plan,
   selected,
   onSelect,
+  onCheckout,
   reduced,
 }: {
   plan: PremiumPlan;
   selected: boolean;
   onSelect: () => void;
+  onCheckout: (plan: PremiumPlan) => void;
   reduced: boolean;
 }) {
   const isAnnual = plan === "annual";
   const price = isAnnual ? PREMIUM_PRICES.annualBRL : PREMIUM_PRICES.monthlyBRL;
-  const monthlyEquiv = isAnnual ? PREMIUM_PRICES.annualBRL / 12 : price;
+  const monthlyEquiv = isAnnual && price !== null ? price / 12 : price;
   const savings = annualSavingsPercent();
-  const checkoutUrl = KIWIFY_CHECKOUT_URLS[plan];
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={selected}
-      className={`relative w-full rounded-2xl border p-6 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${selected ? "border-violet-400/60 bg-violet-500/[.08]" : "border-white/10 bg-white/[.03] hover:border-white/25 hover:bg-white/[.05]"}`}
-      style={
-        selected
-          ? { boxShadow: "0 0 0 1px rgba(167,139,250,.4), 0 0 40px rgba(139,92,246,.25), inset 0 1px 0 rgba(255,255,255,.08)" }
-          : undefined
-      }
+    <div
+      className={`relative w-full rounded-2xl border p-5 transition-all duration-300 ${selected ? "border-violet-400/60 bg-violet-500/[.08]" : "border-white/10 bg-white/[.03] hover:border-white/25 hover:bg-white/[.05]"}`}
+      style={selected ? { boxShadow: "0 0 0 1px rgba(167,139,250,.4), 0 0 40px rgba(139,92,246,.25), inset 0 1px 0 rgba(255,255,255,.08)" } : undefined}
     >
       {isAnnual && (
         <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_16px_rgba(139,92,246,.6)]">
           Melhor valor
         </span>
       )}
-      <div className="flex items-start justify-between">
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-pressed={selected}
+        className="flex w-full items-start justify-between rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+      >
         <div>
           <p className="text-sm font-semibold text-white">{isAnnual ? "Anual" : "Mensal"}</p>
           <p className="mt-3 text-3xl font-bold tracking-tight text-white">
-            {formatBRL(monthlyEquiv)}
-            <span className="text-sm font-normal text-[var(--text-muted)]">/mês</span>
+            {monthlyEquiv === null
+              ? "Preço no checkout"
+              : <>{formatBRL(monthlyEquiv)}<span className="text-sm font-normal text-[var(--text-muted)]">/mês</span></>}
           </p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            {isAnnual ? `cobrança única de ${formatBRL(price)}/ano` : "cobrança mensal"}
+            {isAnnual
+              ? price === null ? "Cobrança anual recorrente via Kiwify" : `${formatBRL(price)} cobrados por ano`
+              : "Cobrança mensal recorrente via Kiwify"}
           </p>
         </div>
         <motion.span
@@ -229,16 +249,21 @@ function PlanCard({
         >
           <Check size={14} strokeWidth={3} />
         </motion.span>
-      </div>
-      {isAnnual && (
+      </button>
+      {isAnnual && price !== null && PREMIUM_PRICES.monthlyBRL !== null && (
         <p className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
           Economize {savings}% vs. mensal
         </p>
       )}
-      {!checkoutUrl && (
-        <p className="mt-3 text-[11px] text-amber-300/90">Checkout em configuração — placeholder de preço.</p>
-      )}
-    </button>
+      <button
+        type="button"
+        onClick={() => onCheckout(plan)}
+        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-3 text-sm font-bold text-white transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+      >
+        Assinar plano {isAnnual ? "anual" : "mensal"} <ExternalLink size={15} />
+      </button>
+      <p className="mt-3 text-center text-[11px] text-[var(--text-muted)]">Pagamento processado com segurança pela Kiwify</p>
+    </div>
   );
 }
 
@@ -284,6 +309,13 @@ export default function PremiumPage() {
   const [plan, setPlan] = useState<PremiumPlan>("annual");
   const [claiming, setClaiming] = useState(false);
   const [claimMsg, setClaimMsg] = useState("");
+  const [checkoutError, setCheckoutError] = useState("");
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkEmail, setLinkEmail] = useState("");
+  const [linkCode, setLinkCode] = useState("");
+  const [linkCodeSent, setLinkCodeSent] = useState(false);
+  const [linkMessage, setLinkMessage] = useState("");
+  const [linkLoading, setLinkLoading] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [showSticky, setShowSticky] = useState(false);
   const heroRef = useRef<HTMLDivElement>(null);
@@ -308,8 +340,19 @@ export default function PremiumPage() {
   }, [user?.uid]);
 
   const isPremium = status?.entitlements.isPremium === true;
-  const checkoutUrl = KIWIFY_CHECKOUT_URLS[plan];
   const savings = annualSavingsPercent();
+  const customerAreaUrl = secureExternalUrl(KIWIFY_CUSTOMER_AREA_URL);
+  const refundPolicyUrl = secureExternalUrl(REFUND_POLICY_URL);
+
+  function handleCheckout(selectedPlan: PremiumPlan) {
+    setCheckoutError("");
+    const checkout = getKiwifyCheckoutUrl(selectedPlan, KIWIFY_CHECKOUT_URLS);
+    if (!checkout) {
+      setCheckoutError(`O checkout ${selectedPlan === "annual" ? "anual" : "mensal"} ainda não está configurado. Tente novamente mais tarde.`);
+      return;
+    }
+    window.location.assign(checkout);
+  }
 
   async function handleClaim() {
     setClaiming(true);
@@ -331,28 +374,51 @@ export default function PremiumPage() {
     }
   }
 
-  const cta = useMemo(
-    () => (
-      <a
-        href={checkoutUrl || "#planos"}
-        className={`group relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-2xl px-8 py-4 text-sm font-bold text-white transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${!checkoutUrl ? "pointer-events-none opacity-60" : ""}`}
-        style={{
-          background: "linear-gradient(120deg,#7c3aed,#6366f1 50%,#22d3ee)",
-          boxShadow: "0 0 30px rgba(139,92,246,.45), 0 8px 30px rgba(34,211,238,.2)",
-        }}
-      >
-        {!reduced && (
-          <motion.span
-            className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent"
-            animate={{ x: ["0%", "200%"] }}
-            transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2 }}
-          />
-        )}
-        <PremiumIcon size={22} alt="" />
-        Assinar Premium
-      </a>
-    ),
-    [checkoutUrl, reduced],
+  async function handlePremiumLink() {
+    setLinkLoading(true);
+    setLinkMessage("");
+    try {
+      if (!linkCodeSent) {
+        await api.linkPremium({ action: "request", email: linkEmail });
+        setLinkCodeSent(true);
+        setLinkMessage("Se houver uma compra elegível para esse e-mail, enviaremos um código.");
+      } else {
+        await api.linkPremium({ action: "verify", email: linkEmail, code: linkCode });
+        const refreshed = await api.getPremiumStatus();
+        setStatus(refreshed);
+        setLinkMessage(refreshed.entitlements.isPremium
+          ? "Assinatura vinculada e Premium ativado."
+          : "Código confirmado, mas não há período Premium ativo.");
+        setLinkCodeSent(false);
+        setLinkCode("");
+      }
+    } catch (error) {
+      setLinkMessage(error instanceof Error ? error.message : "Não foi possível vincular a compra agora.");
+    } finally {
+      setLinkLoading(false);
+    }
+  }
+
+  const cta = (
+    <button
+      type="button"
+      onClick={() => handleCheckout(plan)}
+      className="group relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-2xl px-8 py-4 text-sm font-bold text-white transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+      style={{
+        background: "linear-gradient(120deg,#7c3aed,#6366f1 50%,#22d3ee)",
+        boxShadow: "0 0 30px rgba(139,92,246,.45), 0 8px 30px rgba(34,211,238,.2)",
+      }}
+    >
+      {!reduced && (
+        <motion.span
+          className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent"
+          animate={{ x: ["0%", "200%"] }}
+          transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2 }}
+        />
+      )}
+      <PremiumIcon size={22} alt="" />
+      Continuar com plano {plan === "annual" ? "anual" : "mensal"}
+    </button>
   );
 
   if (loading || !user) {
@@ -419,18 +485,24 @@ export default function PremiumPage() {
                 </h2>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">
                   Plano <strong className="text-white">{status.subscription.plan === "annual" ? "Anual" : "Mensal"}</strong>
-                  {" · "}status <strong className="text-emerald-300">{status.subscription.status}</strong>
+                  {" · "}status <strong className="text-emerald-300">{subscriptionStatusLabel(status.subscription.status)}</strong>
                   {" · "}ativa até <strong className="text-white">{formatDate(status.subscription.accessUntil)}</strong>
                 </p>
               </div>
-              <a
-                href={KIWIFY_CUSTOMER_AREA_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[.04] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition hover:bg-white/[.08]"
-              >
-                Gerenciar assinatura <ExternalLink size={14} />
-              </a>
+              {customerAreaUrl ? (
+                <a
+                  href={customerAreaUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[.04] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition hover:bg-white/[.08]"
+                >
+                  Gerenciar assinatura na Kiwify <ExternalLink size={14} />
+                </a>
+              ) : (
+                <p className="max-w-sm text-xs text-[var(--text-muted)]">
+                  Para gerenciar ou cancelar, use a área de gestão indicada pela Kiwify no e-mail da compra.
+                </p>
+              )}
             </div>
             <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[
@@ -470,11 +542,14 @@ export default function PremiumPage() {
               Cancele quando quiser · Pagamento seguro via Kiwify
             </p>
             <div className="mx-auto mt-8 grid max-w-2xl gap-4 sm:grid-cols-2">
-              <PlanCard plan="monthly" selected={plan === "monthly"} onSelect={() => setPlan("monthly")} reduced={reduced} />
-              <PlanCard plan="annual" selected={plan === "annual"} onSelect={() => setPlan("annual")} reduced={reduced} />
+              <PlanCard plan="monthly" selected={plan === "monthly"} onSelect={() => setPlan("monthly")} onCheckout={handleCheckout} reduced={reduced} />
+              <PlanCard plan="annual" selected={plan === "annual"} onSelect={() => setPlan("annual")} onCheckout={handleCheckout} reduced={reduced} />
             </div>
             <div className="mt-6 flex flex-col items-center gap-4">
               {cta}
+              {checkoutError && (
+                <p role="alert" className="max-w-lg text-center text-sm text-amber-300">{checkoutError}</p>
+              )}
               <button
                 type="button"
                 onClick={handleClaim}
@@ -489,7 +564,60 @@ export default function PremiumPage() {
                   <Zap size={12} className="text-amber-300" /> {claimMsg}
                 </p>
               )}
-              <p className="text-xs text-[var(--text-faint)]">Aceitamos Pix, cartão de crédito e boleto.</p>
+              <button
+                type="button"
+                onClick={() => setLinkOpen((open) => !open)}
+                className="text-sm text-cyan-200 underline-offset-4 hover:underline"
+              >
+                Comprou com outro e-mail?
+              </button>
+              {linkOpen && (
+                <form
+                  className="glass-card w-full max-w-lg space-y-3 p-4 text-left"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void handlePremiumLink();
+                  }}
+                >
+                  <label className="block text-xs text-[var(--text-muted)]">
+                    E-mail usado na compra
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={linkEmail}
+                      onChange={(event) => setLinkEmail(event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm text-white"
+                    />
+                  </label>
+                  {linkCodeSent && (
+                    <label className="block text-xs text-[var(--text-muted)]">
+                      Código enviado para esse e-mail
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]{8}"
+                        maxLength={8}
+                        required
+                        value={linkCode}
+                        onChange={(event) => setLinkCode(event.target.value)}
+                        className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm tracking-[0.3em] text-white"
+                      />
+                    </label>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={linkLoading}
+                    className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {linkLoading ? "Verificando..." : linkCodeSent ? "Vincular compra" : "Enviar código seguro"}
+                  </button>
+                  <p role="status" aria-live="polite" className="text-xs text-[var(--text-muted)]">
+                    {linkMessage || "O código comprova o acesso à caixa de e-mail usada na compra. Ele expira em 10 minutos."}
+                  </p>
+                </form>
+              )}
+              <p className="text-xs text-[var(--text-faint)]">O pagamento é concluído no checkout seguro da Kiwify. Preços e opções finais são exibidos antes da confirmação.</p>
             </div>
           </section>
         )}
@@ -576,7 +704,9 @@ export default function PremiumPage() {
               />
             ))}
             <p className="pt-2 text-center text-xs text-[var(--text-faint)]">
-              Reembolso: <a href={REFUND_POLICY_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-white hover:underline">política de reembolso</a>
+              Reembolso: {refundPolicyUrl
+                ? <a href={refundPolicyUrl} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-white hover:underline">política de reembolso</a>
+                : "consulte a política apresentada pela Kiwify no checkout."}
             </p>
           </div>
         </section>
@@ -596,8 +726,12 @@ export default function PremiumPage() {
               <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Pronto para o próximo nível?</h2>
               <p className="mx-auto mt-2 max-w-md text-sm text-[var(--text-muted)]">
                 {plan === "annual"
-                  ? `Anual por ${formatBRL(PREMIUM_PRICES.annualBRL / 12)}/mês — economize ${savings}%.`
-                  : `Mensal por ${formatBRL(PREMIUM_PRICES.monthlyBRL)}.`}
+                  ? PREMIUM_PRICES.annualBRL === null
+                    ? "Cobrança anual recorrente via Kiwify."
+                    : `Cobrança anual de ${formatBRL(PREMIUM_PRICES.annualBRL)}${PREMIUM_PRICES.monthlyBRL !== null ? ` — economize ${savings}%.` : "."}`
+                  : PREMIUM_PRICES.monthlyBRL === null
+                    ? "Cobrança mensal recorrente via Kiwify."
+                    : `Cobrança mensal de ${formatBRL(PREMIUM_PRICES.monthlyBRL)}.`}
               </p>
               <div className="mt-6 flex justify-center">{cta}</div>
             </div>
@@ -621,7 +755,9 @@ export default function PremiumPage() {
                   <PremiumIcon size={20} alt="" /> Premium
                 </p>
                 <p className="text-xs text-[var(--text-muted)]">
-                  {plan === "annual" ? `${formatBRL(PREMIUM_PRICES.annualBRL / 12)}/mês` : `${formatBRL(PREMIUM_PRICES.monthlyBRL)}/mês`}
+                  {plan === "annual"
+                    ? PREMIUM_PRICES.annualBRL === null ? "Anual via Kiwify" : `${formatBRL(PREMIUM_PRICES.annualBRL)}/ano`
+                    : PREMIUM_PRICES.monthlyBRL === null ? "Mensal via Kiwify" : `${formatBRL(PREMIUM_PRICES.monthlyBRL)}/mês`}
                 </p>
               </div>
               {cta}
@@ -633,6 +769,11 @@ export default function PremiumPage() {
       {loadError && (
         <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2 text-xs text-red-300 backdrop-blur">
           <AlertCircle size={14} /> Não foi possível carregar seu status Premium.
+        </div>
+      )}
+      {checkoutError && (
+        <div role="alert" className="fixed bottom-4 left-1/2 z-50 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-amber-400/30 bg-[#101427]/95 px-4 py-3 text-center text-xs text-amber-200 shadow-xl backdrop-blur">
+          {checkoutError}
         </div>
       )}
 

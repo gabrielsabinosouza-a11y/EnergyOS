@@ -68,6 +68,7 @@ export async function POST(request: NextRequest) {
     const profileId = profile.rows[0]?.profile_id;
     const subscriptionEvent = {
       ...event,
+      subscriptionId: event.subscriptionId ?? undefined,
       profileId,
       buyerEmail: event.buyerEmail ?? undefined,
     };

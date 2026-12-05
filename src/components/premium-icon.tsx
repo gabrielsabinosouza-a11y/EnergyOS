@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 
-export const PREMIUM_IMAGE = "/Icons_energy_OS/premium_energy.png";
+export const PREMIUM_IMAGE = "/premium_icons/premium_energy.png";
 
 /**
- * Ícone EnergyOS Premium usando o asset real (/Icons_energy_OS/premium_energy.png),
+ * Ícone EnergyOS Premium usando o asset real (/premium_icons/premium_energy.png),
  * em vez de um ícone genérico (Gem/Crown do lucide). Substitui o marcador
  * Premium em todo lugar onde o plano/selo Premium é exibido.
  * O asset tem cantos transparentes, então funciona sobre qualquer fundo.

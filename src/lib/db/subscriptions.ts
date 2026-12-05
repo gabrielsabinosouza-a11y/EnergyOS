@@ -185,8 +185,25 @@ export async function recordSubscriptionEvent(
       return "duplicate";
     }
 
-    // Informational events (such as PIX issued) are logged without changing
-    // subscription access.
+    // Informational events (such as PIX issued or a declined renewal) update
+    // payment metadata only and never grant or revoke access by themselves.
+    if (event.subscriptionId && event.profileId && !event.status && event.paymentStatus) {
+      await client.query(
+        `update subscriptions
+         set provider_order_id = coalesce($2, provider_order_id),
+             payment_status = $3,
+             raw = $4,
+             updated_at = now()
+         where provider = 'kiwify' and provider_subscription_id = $1`,
+        [
+          event.subscriptionId,
+          event.orderId ?? null,
+          event.paymentStatus,
+          event.raw ? JSON.stringify(event.raw) : null,
+        ],
+      );
+    }
+
     if (event.subscriptionId && event.profileId && event.status) {
       const current = await client.query<{ access_until: Date | string }>(
         `select access_until from subscriptions
@@ -208,7 +225,7 @@ export async function recordSubscriptionEvent(
             plan, status, access_until, started_at, next_billing_at, payment_status,
             provider_customer_id, raw)
          values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-         on conflict (provider, provider_subscription_id)
+         on conflict (provider, provider_subscription_id) where provider_subscription_id is not null
          do update set
            profile_id = excluded.profile_id,
            provider_order_id = excluded.provider_order_id,
@@ -271,7 +288,7 @@ export async function devSetPremium(
     `insert into subscriptions
        (profile_id, provider, provider_subscription_id, plan, status, access_until)
      values ($1, 'dev', $2, $3, 'active', now() + interval '30 days')
-     on conflict (provider, provider_subscription_id)
+     on conflict (provider, provider_subscription_id) where provider_subscription_id is not null
      do update set status = 'active', access_until = now() + interval '30 days', updated_at = now()`,
     [profileId, `dev-${profileId}`, plan],
   );
@@ -386,7 +403,7 @@ export async function claimPendingSubscriptions(
               plan, status, access_until, started_at, next_billing_at, payment_status,
               provider_customer_id, raw)
            values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-           on conflict (provider, provider_subscription_id)
+           on conflict (provider, provider_subscription_id) where provider_subscription_id is not null
            do update set
              profile_id = excluded.profile_id,
              provider_order_id = excluded.provider_order_id,

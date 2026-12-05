@@ -1,41 +1,42 @@
 import { randomInt } from "node:crypto";
 import type { NextRequest } from "next/server";
+import type { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
-import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
+import { handleRoute, jsonError, jsonOk, readJsonBody } from "@/lib/http";
 import { createPremiumLinkChallenge, verifyPremiumLinkChallenge } from "@/lib/db/subscriptions";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(async (): Promise<NextResponse> => {
     const { profileId } = await requireAuth(request);
     const body = await readJsonBody(request);
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     if (!EMAIL_PATTERN.test(email) || email.length > 254) {
-      return Response.json({ error: "Informe um e-mail válido." }, { status: 400 });
+      return jsonError(400, "Informe um e-mail válido.");
     }
 
     if (body.action === "verify") {
       const code = typeof body.code === "string" ? body.code.trim() : "";
       if (!/^\d{8}$/.test(code)) {
-        return Response.json({ error: "Código inválido ou expirado." }, { status: 400 });
+        return jsonError(400, "Código inválido ou expirado.");
       }
       const claimed = await verifyPremiumLinkChallenge(profileId, email, code);
       if (!claimed) {
-        return Response.json({ error: "Código inválido, expirado ou sem compra elegível." }, { status: 400 });
+        return jsonError(400, "Código inválido, expirado ou sem compra elegível.");
       }
       return jsonOk({ claimed });
     }
 
     if (body.action !== "request") {
-      return Response.json({ error: "Ação inválida." }, { status: 400 });
+      return jsonError(400, "Ação inválida.");
     }
 
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.RESEND_FROM_EMAIL;
     if (!apiKey || !from) {
       console.error("[premium-link] Resend is not configured");
-      return Response.json({ error: "Vinculação por e-mail indisponível no momento." }, { status: 503 });
+      return jsonError(503, "Vinculação por e-mail indisponível no momento.");
     }
 
     const code = String(randomInt(10_000_000, 100_000_000));
@@ -58,7 +59,7 @@ export async function POST(request: NextRequest) {
       });
       if (!response.ok) {
         console.error("[premium-link] Resend rejected the verification email", response.status);
-        return Response.json({ error: "Não foi possível enviar o código agora." }, { status: 502 });
+        return jsonError(502, "Não foi possível enviar o código agora.");
       }
     }
 
