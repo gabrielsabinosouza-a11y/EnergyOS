@@ -12,7 +12,7 @@ import { Modal } from "@/components/modal";
 import { api } from "@/lib/api-client";
 import type { DashboardSnapshot } from "@/lib/api-client";
 import type { AchievementProgress, User, UserXP } from "@/types";
-import { AvatarWithFrame } from "@/components/avatar";
+import { AVATAR_UPDATED_EVENT, AvatarUploader } from "@/components/avatar";
 import { CoinIcon } from "@/components/coin-icon";
 import { XpIcon } from "@/components/xp-icon";
 import { ProfileBanner } from "@/components/profile-banner";
@@ -55,16 +55,18 @@ import { todayIso } from "@/lib/db/dates";
 // evitando depender de serviços externos de upload.
 async function fileToDataUrl(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
-  const MAX = 400;
-  const scale = Math.min(1, MAX / Math.max(bitmap.width, bitmap.height));
-  const w = Math.max(1, Math.round(bitmap.width * scale));
-  const h = Math.max(1, Math.round(bitmap.height * scale));
+  const side = Math.min(bitmap.width, bitmap.height);
+  const x = Math.floor((bitmap.width - side) / 2);
+  const y = Math.floor((bitmap.height - side) / 2);
   const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = 400;
+  canvas.height = 400;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas não suportado");
-  ctx.drawImage(bitmap, 0, 0, w, h);
+  if (!ctx) {
+    bitmap.close();
+    throw new Error("Canvas não suportado");
+  }
+  ctx.drawImage(bitmap, x, y, side, side, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   return canvas.toDataURL("image/jpeg", 0.82);
 }
@@ -234,8 +236,7 @@ export default function PerfilPage() {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [photoSaving, setPhotoSaving] = useState(false);
-  const [photoError, setPhotoError] = useState("");
+  const [nameError, setNameError] = useState("");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [equippedDecorationId, setEquippedDecorationId] = useState<string | undefined>();
   const [dashboard, setDashboard] = useState<DashboardSnapshot | null>(null);
@@ -258,7 +259,6 @@ export default function PerfilPage() {
   const [xpLoaded, setXpLoaded] = useState(false);
   const [bannerSaving, setBannerSaving] = useState(false);
   const [bannerError, setBannerError] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const reduced = useReducedMotion();
 
@@ -349,6 +349,7 @@ export default function PerfilPage() {
 
   function startEdit() {
     setName(displayName);
+    setNameError("");
     setEditingName(true);
   }
 
@@ -356,6 +357,7 @@ export default function PerfilPage() {
     if (!name.trim() || name.trim() === displayName) { setEditingName(false); return; }
     if (!auth?.currentUser) return;
     setSaving(true);
+    setNameError("");
     try {
       await updateProfile(auth.currentUser, { displayName: name.trim() });
       await api.updateDisplayName(name.trim());
@@ -363,36 +365,22 @@ export default function PerfilPage() {
       setEditingName(false);
       setTimeout(() => setSaved(false), 2000);
     } catch {
-      setPhotoError("Não foi possível atualizar o nome.");
+      setNameError("Não foi possível atualizar o nome.");
     } finally {
       setSaving(false);
     }
   }
 
-  async function uploadPhoto(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > 7 * 1024 * 1024) {
-      setPhotoError("Escolha uma imagem de até 7 MB.");
-      return;
+  async function uploadPhoto(file: File) {
+    const nextPhotoUrl = await fileToDataUrl(file);
+    await api.updatePhotoUrl(nextPhotoUrl);
+    if (auth?.currentUser) {
+      try { await updateProfile(auth.currentUser, { photoURL: nextPhotoUrl }); } catch { /* best-effort */ }
     }
-    setPhotoSaving(true);
-    setPhotoError("");
-    try {
-      const photoUrl = await fileToDataUrl(file);
-      if (auth?.currentUser) {
-        try { await updateProfile(auth.currentUser, { photoURL: photoUrl }); } catch { /* best-effort */ }
-      }
-      await api.updatePhotoUrl(photoUrl);
-      setPhotoUrl(photoUrl);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } catch {
-      setPhotoError("Não foi possível enviar a foto.");
-    } finally {
-      setPhotoSaving(false);
-      event.target.value = "";
-    }
+    setPhotoUrl(nextPhotoUrl);
+    window.dispatchEvent(new CustomEvent(AVATAR_UPDATED_EVENT, { detail: { photoUrl: nextPhotoUrl } }));
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
   }
 
   async function uploadBanner(event: React.ChangeEvent<HTMLInputElement>) {
@@ -524,14 +512,6 @@ export default function PerfilPage() {
           <Header eyebrow="CONTA" title="Meu perfil" />
 
           <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            onChange={uploadPhoto}
-            className="sr-only"
-            disabled={photoSaving}
-          />
-          <input
             ref={bannerFileRef}
             type="file"
             accept="image/*"
@@ -577,26 +557,15 @@ export default function PerfilPage() {
                   hasBanner ? "-mt-11 pt-5 md:-mt-12 md:pt-6" : ""
                 }`}
               >
-                <div className="flex min-w-0 flex-col items-center gap-4 md:flex-row md:items-stretch md:gap-5">
-                <div data-perfil-avatar className="relative z-10 shrink-0">
-                  <AvatarWithFrame
+                <div className="flex min-w-0 flex-col items-center gap-4 md:flex-row md:items-start md:gap-5">
+                <div data-perfil-avatar className="relative z-10 shrink-0 self-start">
+                  <AvatarUploader
                     photoUrl={avatarSrc}
                     name={displayName}
                     size={84}
                     equippedDecorationId={equippedDecorationId}
+                    onUpload={uploadPhoto}
                   />
-                  {/* camera overlay */}
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    disabled={photoSaving}
-                    aria-label="Trocar foto"
-                    className="group absolute inset-0 z-20 flex items-center justify-center rounded-full bg-black/50 opacity-0 transition-opacity hover:opacity-100 disabled:opacity-0"
-                  >
-                    {photoSaving
-                      ? <Loader2 size={22} className="animate-spin text-white" />
-                      : <Camera size={22} className="text-white" />}
-                  </button>
                 </div>
 
                 <div data-perfil-identity className="min-w-0 flex-1">
@@ -634,7 +603,7 @@ export default function PerfilPage() {
                   )}
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {createdAt}</p>
                   {saved && <p className="mt-1 text-xs text-[var(--accent)]">Salvo!</p>}
-                  {photoError && <p className="mt-1 text-xs text-[var(--red)]">{photoError}</p>}
+                  {nameError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{nameError}</p>}
                   {bannerError && <p className="mt-1 text-xs text-[var(--red)]">{bannerError}</p>}
                 </div>
                 </div>

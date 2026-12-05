@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { Camera, Loader2 } from "lucide-react";
 import type { DecorationRarity } from "@/types";
 import { SEASONAL_FRAMES } from "@/config/seasons";
 
@@ -87,6 +89,7 @@ interface AvatarProps {
   className?: string;
   /** Override das iniciais (fallback sem foto). Default: iniciais do nome. */
   initials?: string;
+  overlay?: ReactNode;
 }
 
 /**
@@ -112,6 +115,7 @@ export function Avatar({
   equippedDecorationId,
   className = "",
   initials: initialsOverride,
+  overlay,
 }: AvatarProps) {
   const initials = initialsOverride ?? (name ?? "?")
     .split(" ")
@@ -131,7 +135,7 @@ export function Avatar({
   return (
     <div
       className={`relative shrink-0 ${className}`}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, aspectRatio: "1 / 1", flex: "0 0 auto" }}
     >
       {/* Equipped frame background — sized larger than the photo, centered behind */}
       {frame && !frameErrored && (
@@ -152,6 +156,7 @@ export function Avatar({
         style={{
           width: size,
           height: size,
+          aspectRatio: "1 / 1",
           fontSize: size * 0.38,
         }}
       >
@@ -161,6 +166,7 @@ export function Avatar({
         ) : (
           initials
         )}
+        {overlay}
       </div>
 
       {frame && frameErrored && <DecorationRing rarity={frame.rarity} size={size} />}
@@ -178,6 +184,7 @@ interface AvatarWithFrameProps {
   glowColor?: string;
   /** Override das iniciais (fallback sem foto). Default: iniciais do nome. */
   initials?: string;
+  overlay?: ReactNode;
 }
 
 /**
@@ -193,6 +200,7 @@ export function AvatarWithFrame({
   className = "",
   glowColor,
   initials,
+  overlay,
 }: AvatarWithFrameProps) {
   const frame = equippedDecorationId ? FRAME_ASSETS[equippedDecorationId] : undefined;
   const halo = glowColor ?? (frame ? RARITY_GLOW[frame.rarity] : undefined);
@@ -203,6 +211,8 @@ export function AvatarWithFrame({
       style={{
         width: size,
         height: size,
+        aspectRatio: "1 / 1",
+        flex: "0 0 auto",
         transform: "translateZ(0)",
       }}
     >
@@ -224,8 +234,147 @@ export function AvatarWithFrame({
           size={size}
           equippedDecorationId={equippedDecorationId}
           initials={initials}
+          overlay={overlay}
         />
       </div>
+    </div>
+  );
+}
+
+const AVATAR_MAX_FILE_SIZE = 5 * 1024 * 1024;
+const AVATAR_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+interface AvatarUploaderProps extends Omit<AvatarWithFrameProps, "overlay"> {
+  onUpload: (file: File) => Promise<void>;
+}
+
+export const AVATAR_UPDATED_EVENT = "energyos:avatar-updated";
+
+export function AvatarUploader({
+  onUpload,
+  ...avatarProps
+}: AvatarUploaderProps) {
+  const { size = 80 } = avatarProps;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [previewUrl, setPreviewUrl] = useState<string>();
+  const [retryFile, setRetryFile] = useState<File | null>(null);
+  const [error, setError] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const successTimer = useRef<number | null>(null);
+  const activePreview = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    if (successTimer.current !== null) window.clearTimeout(successTimer.current);
+    if (activePreview.current) URL.revokeObjectURL(activePreview.current);
+  }, []);
+
+  async function upload(file: File) {
+    if (!AVATAR_IMAGE_TYPES.has(file.type)) {
+      setRetryFile(null);
+      setError("Use uma imagem PNG, JPG ou WebP.");
+      return;
+    }
+    if (file.size > AVATAR_MAX_FILE_SIZE) {
+      setRetryFile(null);
+      setError("A imagem deve ter no máximo 5 MB.");
+      return;
+    }
+
+    const localPreview = URL.createObjectURL(file);
+    activePreview.current = localPreview;
+    if (successTimer.current !== null) window.clearTimeout(successTimer.current);
+    setPreviewUrl(localPreview);
+    setRetryFile(file);
+    setError("");
+    setSuccess(false);
+    setUploading(true);
+    try {
+      await onUpload(file);
+      setRetryFile(null);
+      setSuccess(true);
+      successTimer.current = window.setTimeout(() => setSuccess(false), 800);
+    } catch {
+      setError("Não foi possível enviar a foto. Tente novamente.");
+    } finally {
+      URL.revokeObjectURL(localPreview);
+      activePreview.current = null;
+      setPreviewUrl(undefined);
+      setUploading(false);
+    }
+  }
+
+  const uploaderStyle: CSSProperties = {
+    width: size,
+    height: size,
+    aspectRatio: "1 / 1",
+    flex: "0 0 auto",
+  };
+  const overlay = (
+    <button
+      type="button"
+      className="avatar-uploader-control"
+      aria-label={uploading ? "Enviando foto" : "Alterar foto"}
+      aria-busy={uploading}
+      disabled={uploading}
+      onClick={() => inputRef.current?.click()}
+    >
+      {uploading ? (
+        <>
+          <svg className="avatar-uploader-progress-ring" viewBox="0 0 48 48" aria-hidden="true">
+            <circle cx="24" cy="24" r="20" />
+          </svg>
+          <Loader2 className="animate-spin" size={22} aria-hidden="true" />
+        </>
+      ) : (
+        <>
+          <span className="avatar-uploader-desktop">
+            <Camera size={20} aria-hidden="true" />
+            <span>Alterar foto</span>
+          </span>
+          <span className="avatar-uploader-touch" aria-hidden="true">
+            <Camera size={13} />
+          </span>
+        </>
+      )}
+    </button>
+  );
+
+  return (
+    <div
+      className={`avatar-uploader${success ? " avatar-uploader-success" : ""}`}
+      style={uploaderStyle}
+    >
+      <AvatarWithFrame
+        {...avatarProps}
+        photoUrl={previewUrl ?? avatarProps.photoUrl}
+        overlay={overlay}
+      />
+      <input
+        ref={inputRef}
+        className="sr-only"
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        aria-label="Selecionar foto de perfil"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void upload(file);
+        }}
+      />
+      <span className="sr-only" aria-live="polite">
+        {uploading ? "Enviando foto." : success ? "Foto salva." : ""}
+      </span>
+      {error && (
+        <div className="avatar-uploader-error" role="alert" aria-live="polite">
+          <span>{error}</span>
+          {retryFile && (
+            <button type="button" onClick={() => void upload(retryFile)} disabled={uploading}>
+              Tentar de novo
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

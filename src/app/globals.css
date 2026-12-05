@@ -1,5 +1,149 @@
 @import "tailwindcss";
 
+.avatar-uploader {
+  position: relative;
+  flex: 0 0 auto;
+  aspect-ratio: 1 / 1;
+}
+
+.avatar-uploader .avatar-uploader-control {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(3, 7, 15, 0.66);
+  color: white;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.avatar-uploader .avatar-uploader-control:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.avatar-uploader .avatar-uploader-control:active {
+  transform: scale(0.97);
+}
+
+.avatar-uploader-desktop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+}
+
+.avatar-uploader-touch {
+  position: absolute;
+  right: 2%;
+  bottom: 2%;
+  display: none;
+  width: 1.65rem;
+  height: 1.65rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 50%;
+  background: rgba(3,7,15,.88);
+  box-shadow: 0 2px 8px rgba(0,0,0,.4);
+}
+
+.avatar-uploader-progress-ring {
+  position: absolute;
+  inset: 5%;
+  width: 90%;
+  height: 90%;
+  overflow: visible;
+  animation: avatar-uploader-spin 1.4s linear infinite;
+}
+
+.avatar-uploader-progress-ring circle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 34 92;
+}
+
+.avatar-uploader:hover .avatar-uploader-control,
+.avatar-uploader:focus-within .avatar-uploader-control,
+.avatar-uploader .avatar-uploader-control:focus-visible,
+.avatar-uploader .avatar-uploader-control:disabled {
+  opacity: 1;
+}
+
+.avatar-uploader:hover {
+  filter: drop-shadow(0 0 9px var(--accent-glow));
+}
+
+.avatar-uploader-success {
+  animation: avatar-uploader-success 700ms ease-out;
+}
+
+.avatar-uploader-error {
+  position: fixed;
+  z-index: 1000;
+  bottom: 1.5rem;
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: min(17rem, 80vw);
+  align-items: center;
+  gap: 0.6rem;
+  transform: translateX(-50%);
+  border: 1px solid rgba(248,113,113,.3);
+  border-radius: 0.75rem;
+  background: var(--bg-secondary);
+  padding: 0.5rem 0.65rem;
+  color: var(--red);
+  font-size: 0.7rem;
+  box-shadow: 0 8px 24px rgba(0,0,0,.25);
+}
+
+.avatar-uploader-error button {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@keyframes avatar-uploader-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes avatar-uploader-success {
+  50% { transform: scale(1.03); }
+}
+
+@media (hover: none) {
+  .avatar-uploader .avatar-uploader-control {
+    background: transparent;
+    opacity: 1;
+  }
+
+  .avatar-uploader-desktop { display: none; }
+  .avatar-uploader-touch { display: flex; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-uploader,
+  .avatar-uploader-control,
+  .avatar-uploader-progress-ring,
+  .avatar-uploader .animate-spin {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 @theme inline {
   --color-landing-bg: var(--landing-bg);
   --color-landing-cyan: var(--landing-cyan);

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
-import { AvatarWithFrame } from "@/components/avatar";
+import { AVATAR_UPDATED_EVENT, AvatarWithFrame } from "@/components/avatar";
 import { api } from "@/lib/api-client";
 import { auth } from "@/lib/firebase";
 import { levelFromXP } from "@/lib/xp-levels";
@@ -26,6 +26,7 @@ const PROFILE_ROUTE = "/perfil";
 export function SidebarProfile() {
   const reduced = useReducedMotion() ?? false;
   const [profile, setProfile] = useState<User | null>(null);
+  const avatarOverride = useRef<string | null>(null);
   const [firebaseFallback] = useState<{ name: string | null; photo: string | null }>(() => ({
     name: auth?.currentUser?.displayName ?? null,
     photo: auth?.currentUser?.photoURL ?? null,
@@ -36,17 +37,31 @@ export function SidebarProfile() {
   /* dados existentes: perfil + XP + conquistas (reuso da camada api) */
   useEffect(() => {
     let active = true;
+    const onAvatarUpdated = (event: Event) => {
+      const { photoUrl } = (event as CustomEvent<{ photoUrl: string }>).detail;
+      avatarOverride.current = photoUrl;
+      setProfile((current) => current ? { ...current, photoUrl } : current);
+    };
+    window.addEventListener(AVATAR_UPDATED_EVENT, onAvatarUpdated);
 
     Promise.all([
       api.getProfile().catch(() => null),
       api.getFocusData().catch(() => null),
     ]).then(([profileRes, focusRes]) => {
       if (!active) return;
-      if (profileRes?.user) setProfile(profileRes.user);
+      if (profileRes?.user) {
+        setProfile({
+          ...profileRes.user,
+          photoUrl: avatarOverride.current ?? profileRes.user.photoUrl,
+        });
+      }
       if (focusRes?.xp && typeof focusRes.xp.totalXP === "number") setTotalXP(focusRes.xp.totalXP);
     });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.removeEventListener(AVATAR_UPDATED_EVENT, onAvatarUpdated);
+    };
   }, []);
 
   /* frase troca na meia-noite local sem reload */

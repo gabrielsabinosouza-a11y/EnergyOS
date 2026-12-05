@@ -499,7 +499,6 @@ export function SocialChatProvider({ children }: { children: ReactNode }) {
                           loading={!contactsLoaded}
                           error={contactsError}
                           reduced={reduced}
-                          selectedFriendId={selectedFriend?.id}
                           onRetry={() => { void retryContacts(); }}
                           onSelect={(friend, trigger) => openConversation(friend, trigger)}
                         />
