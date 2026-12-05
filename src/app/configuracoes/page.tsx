@@ -7,7 +7,7 @@ import { useAuthRedirect } from "@/lib/auth-context";
 import { useTheme } from "@/lib/theme-provider";
 import { auth } from "@/lib/firebase";
 import {
-  AlertCircle, Bell, Check, CheckCircle2, ChevronLeft, Clock3, HelpCircle, KeyRound,
+  AlertCircle, Bell, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Gem, HelpCircle, KeyRound,
   Loader2, LogOut, Monitor, Moon, Palette, RefreshCw, ShieldCheck, Smartphone,
   Sparkles, Sun, Trash2, Users, Zap,
 } from "lucide-react";
@@ -131,7 +131,7 @@ export default function ConfiguracoesPage() {
   }, [loadSettings]);
 
   useEffect(() => {
-    const ids = ["appearance", "social", "schedule", "reminders", "app"];
+    const ids = ["appearance", "social", "schedule", "reminders", "premium", "app"];
     const elements = ids.map((id) => document.getElementById(id)).filter((element): element is HTMLElement => !!element);
     const observer = new IntersectionObserver((entries) => {
       const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
@@ -584,6 +584,20 @@ export default function ConfiguracoesPage() {
                     <p className="settings-permission-hint">Ao ativar um lembrete, o navegador solicitará permissão para notificações.</p>
                   )}
                   {testNotificationMessage && <p role="status" aria-live="polite" className="settings-permission-hint">{testNotificationMessage}</p>}
+                </SettingsSection>
+
+                <SettingsSection id="premium" title="Premium" kicker="EXCLUSIVO" icon={<Gem size={18} />} delay={0.18} reducedMotion={reduceMotion}>
+                  <Link
+                    href="/premium"
+                    className="flex items-center gap-3 rounded-xl border border-violet-400/30 bg-gradient-to-r from-violet-500/15 to-cyan-400/10 px-4 py-3.5 text-sm font-semibold text-white transition hover:border-violet-300/60 hover:from-violet-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                  >
+                    <Gem size={18} className="shrink-0 text-violet-300" />
+                    <span className="min-w-0 flex-1">
+                      Conhecer o EnergyOS Premium
+                      <span className="block text-xs font-normal text-[var(--text-muted)]">Selo exclusivo, mais escudos, calendário e mais</span>
+                    </span>
+                    <ChevronRight size={16} className="shrink-0 text-[var(--text-muted)]" />
+                  </Link>
                 </SettingsSection>
 
                 <SettingsSection id="app" title="App" kicker="ENERGYOS EM TODO LUGAR" icon={<Smartphone size={18} />} delay={0.16} reducedMotion={reduceMotion}>

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Gem } from "lucide-react";
+import Link from "next/link";
 import { CoinIcon } from "@/components/coin-icon";
 import { XpIcon, xpLevelImage } from "@/components/xp-icon";
 import { AnimatedNumber } from "@/components/ui/animated-number";
@@ -44,6 +45,7 @@ export function HeaderPills({
   const navigate = useRouter();
   const reduced = useReducedMotion();
   const [xpOpen, setXpOpen] = useState(false);
+  const [isPremium, setIsPremium] = useState<boolean | null>(null);
   const [coinPulse, setCoinPulse] = useState(0);
   const [xpPulse, setXpPulse] = useState(0);
   const coinPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -51,6 +53,15 @@ export function HeaderPills({
   const menuRef = useRef<HTMLDivElement>(null);
 
   const levelInfo = xp ? levelFromXP(xp) : null;
+
+  // Chip de upgrade: só aparece para usuários free (premium não precisa).
+  useEffect(() => {
+    let active = true;
+    api.getPremiumStatus()
+      .then((s) => active && setIsPremium(s.entitlements.isPremium))
+      .catch(() => active && setIsPremium(null));
+    return () => { active = false; };
+  }, []);
 
   // Listen for coin balance updates
   useEffect(() => {
@@ -272,6 +283,17 @@ export function HeaderPills({
             )}
           </AnimatePresence>
         </div>
+      )}
+      {isPremium === false && (
+        <Link
+          href="/premium"
+          className="flex items-center gap-1.5 rounded-full border border-violet-400/40 bg-gradient-to-r from-violet-500/20 to-cyan-400/15 px-3 py-1.5 text-xs font-bold text-violet-200 shadow-[0_0_16px_rgba(139,92,246,.35)] backdrop-blur-md transition hover:scale-[1.04] hover:border-violet-300/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+          aria-label="Conhecer o EnergyOS Premium"
+          title="Conhecer o Premium"
+        >
+          <Gem size={13} />
+          Premium
+        </Link>
       )}
       <NotificationCenter />
     </div>

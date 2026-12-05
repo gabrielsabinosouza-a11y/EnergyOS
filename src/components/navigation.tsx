@@ -9,6 +9,7 @@ import type { NavigationItem } from "@/shared/navigation-config";
 import { SeasonalLogoAccessory } from "@/components/seasonal/seasonal-decorations";
 import { useStoreSeen } from "@/lib/store-seen";
 import { SidebarProfile } from "@/components/sidebar-profile";
+import { PremiumSidebarCard } from "@/components/premium-sidebar-card";
 
 function iconPath(icon: NavigationItem["icon"]) {
   if (icon === "social") return "/icons/social.png";
@@ -137,6 +138,9 @@ export function Sidebar({ pathname }: { pathname: string }) {
           );
         })}
       </nav>
+
+      {/* Entry point Premium */}
+      <PremiumSidebarCard />
 
       {/* Part 2 — perfil no rodapé da sidebar */}
       <SidebarProfile />
