@@ -39,8 +39,8 @@ function parseAccessUntil(...values: unknown[]): Date | null {
 
 function inferPlan(payload: Record<string, unknown>): PremiumPlan {
   const explicit = firstString(payload.plan, payload.plano, payload.offer_plan);
-  if (explicit === "annual" || explicit === "anual" || /anual|annual/i.test(explicit)) return "annual";
-  if (explicit === "monthly" || explicit === "mensal" || /mensal|monthly/i.test(explicit)) return "monthly";
+  if (explicit === "annual" || explicit === "anual" || (explicit ? /anual|annual/i.test(explicit) : false)) return "annual";
+  if (explicit === "monthly" || explicit === "mensal" || (explicit ? /mensal|monthly/i.test(explicit) : false)) return "monthly";
   const haystack = [payload.product, payload.product_name, payload.offer, payload.offer_name, payload.iframe_name]
     .filter((v): v is string => typeof v === "string")
     .join(" ");
@@ -103,9 +103,11 @@ export async function POST(req: NextRequest) {
     firstString(payload.order_id, payload.orderId, payload.invoice_id, payload.invoiceId, payload.sale_id, payload.saleId) ??
     subscriptionId ??
     "";
+  const asRecord = (v: unknown): Record<string, unknown> | undefined =>
+    v && typeof v === "object" ? (v as Record<string, unknown>) : undefined;
   const buyerEmail = firstString(
     payload.email, payload.buyer_email, payload.customer_email, payload.customerEmail,
-    payload.buyer?.email, payload.customer?.email,
+    asRecord(payload.buyer)?.email, asRecord(payload.customer)?.email,
   )?.toLowerCase();
 
   if (!orderId && !subscriptionId) {

@@ -44,8 +44,8 @@ import {
 import {
   PREMIUM_LIMITS,
   type PremiumStatus,
-  type PremiumPlan,
 } from "@/lib/premium";
+import type { PremiumPlan } from "@/config/premium";
 
 /* ------------------------------------------------------------------ */
 /*  Dados                                                              */

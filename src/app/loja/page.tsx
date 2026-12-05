@@ -987,6 +987,7 @@ export default function LojaPage() {
     balance: number;
     banner: { hasCustomBanner: boolean; bannerImageUrl: string | null; unlocked: boolean };
     shieldCount: number;
+    maxShieldSlots?: number;
     xpBoostQuantity: number;
     xpBoost: ActiveXPBoost | null;
     ownedAuras?: string[];

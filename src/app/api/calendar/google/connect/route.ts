@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
     if (!stateSecret()) return jsonError(500, "OAuth state secret não configurado.");
     const url = buildAuthUrl(signOAuthState(profileId));
     if (!url) return jsonError(500, "Google OAuth não configurado (GOOGLE_CLIENT_ID/REDIRECT_URI).");
-    return Response.redirect(url, 302);
+    return NextResponse.redirect(url, 302);
   });
 }
 

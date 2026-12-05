@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, X } from "lucide-react";
 import type { WeeklyPlanItem } from "@/types";
 import { CalendarSync } from "lucide-react";
-import { isoToPlanTime, type GoogleCalendarEvent } from "./google-events";
+import { isoToPlanDate, isoToPlanTime, type GoogleCalendarEvent } from "./google-events";
 import { dayOfYear, isoWeekNumber } from "@/lib/planning/year-orbit";
 import { parseIsoKey, todayIso } from "@/lib/planning/dates";
 import type { OrbitChip } from "@/lib/planning/year-orbit";
@@ -91,11 +91,7 @@ export function YearOrbitPanel({
   const showMilestones = filter === "all";
   const dayMilestones = useMemo(() => milestones.filter((m) => m.date === date), [milestones, date]);
   const dayGoogle = useMemo(
-    () => googleItems.filter((ev) => {
-      const iso = ev.startAt;
-      const key = `${iso.slice(0, 4)}-${iso.slice(5, 7)}-${iso.slice(8, 10)}`;
-      return key === date;
-    }),
+    () => googleItems.filter((ev) => isoToPlanDate(ev.startAt) === date),
     [googleItems, date],
   );
   const showGoogle = filter === "all";
@@ -215,7 +211,6 @@ export function YearOrbitPanel({
           ? dayGoogle.map((ev) => {
               const meta = [
                 ev.isAllDay ? "Dia inteiro" : isoToPlanTime(ev.startAt),
-                ev.location,
               ].filter(Boolean).join(" · ");
               const body = (
                 <>

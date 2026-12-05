@@ -10,6 +10,11 @@ import { STREAK_COMPLETION_THRESHOLD } from "@/lib/daily-limits";
 import { assertCategoryForProfile, resolveDefaultCategoryId } from "./categories";
 import { recordMissionProgress } from "./daily-quests";
 import { createNotification } from "./notifications";
+import {
+  computeMonthFocusCounts,
+  computeStreakDayStates,
+  type StreakCalendarDayState,
+} from "@/lib/streak-day-states";
 
 function assertTaskId(taskId: number): void {
   if (!Number.isInteger(taskId) || taskId <= 0) throw new ValidationError("Tarefa inválida.");

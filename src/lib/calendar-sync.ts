@@ -278,15 +278,15 @@ function planToEventTime(item: WeeklyPlanItem): { start: Record<string, string>;
     const sp = new Date(d.toLocaleString("en-US", { timeZone: tz }));
     return sp.getTime() - utc.getTime();
   })();
-  const startUtc = new Date(Date.UTC(
+  const startUtcMs = Date.UTC(
     Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)),
     sh, sm,
-  ).getTime() - spOffset);
-  const endUtc = startUtc + duration * 60_000;
+  ) - spOffset;
+  const endUtcMs = startUtcMs + duration * 60_000;
   const iso = (ms: number) => new Date(ms).toISOString();
   return {
-    start: { dateTime: iso(startUtc), timeZone: tz },
-    end: { dateTime: iso(endUtc), timeZone: tz },
+    start: { dateTime: iso(startUtcMs), timeZone: tz },
+    end: { dateTime: iso(endUtcMs), timeZone: tz },
   };
 }
 
