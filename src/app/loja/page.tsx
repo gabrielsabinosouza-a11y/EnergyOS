@@ -24,6 +24,7 @@ import {
   Timer,
 } from "lucide-react";
 import { CoinIcon } from "@/components/coin-icon";
+import { PremiumIcon } from "@/components/premium-icon";
 import { XpIcon } from "@/components/xp-icon";
 import { PriceButton } from "@/components/price-button";
 import { publishCoinBalance } from "@/components/coin-balance-chip";
@@ -1713,7 +1714,7 @@ export default function LojaPage() {
                             draggable={false}
                           />
                         ) : premiumLocked ? (
-                          <Lock size={12} className="text-violet-300" />
+                          <PremiumIcon size={20} alt="" />
                         ) : (
                           <Shield
                             size={14}
@@ -1731,7 +1732,7 @@ export default function LojaPage() {
               <span className="text-xs text-[var(--text-muted)]">
                 {store.shieldCount} de {(store.maxShieldSlots ?? MAX_SHIELDS)} escudos
                 {(store.maxShieldSlots ?? MAX_SHIELDS) < SHIELD_SLOTS_PREMIUM && (
-                  <Link href="/premium" className="ml-1 text-violet-300 underline-offset-2 hover:underline">Premium: 5</Link>
+                  <Link href="/premium" className="ml-1 inline-flex items-center gap-1 align-middle text-violet-300 underline-offset-2 hover:underline"><PremiumIcon size={14} alt="" /> Premium: 5</Link>
                 )}
               </span>
             </div>

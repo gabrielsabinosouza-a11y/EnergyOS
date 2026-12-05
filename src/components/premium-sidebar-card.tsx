@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Gem, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { api } from "@/lib/api-client";
+import { PremiumIcon } from "@/components/premium-icon";
 
 /**
  * Card de entrada para /premium no rodapé da sidebar (desktop).
@@ -28,7 +29,7 @@ export function PremiumSidebarCard() {
         href="/premium"
         className="mt-3 flex items-center gap-2.5 rounded-xl border border-violet-400/25 bg-violet-500/[.07] px-3 py-2.5 text-xs font-semibold text-violet-200 transition hover:bg-violet-500/[.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
       >
-        <Gem size={14} className="shrink-0" />
+        <PremiumIcon size={18} alt="" className="shrink-0" />
         <span className="min-w-0 flex-1 truncate">EnergyOS Premium</span>
         <ChevronRight size={13} className="shrink-0 opacity-60" />
       </Link>
@@ -44,7 +45,7 @@ export function PremiumSidebarCard() {
         boxShadow: "0 0 18px rgba(139,92,246,.25)",
       }}
     >
-      <Gem size={14} className="shrink-0 text-violet-200" />
+      <PremiumIcon size={18} alt="" className="shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block truncate">EnergyOS Premium</span>
         <span className="block text-[10px] font-medium text-violet-200/80">Desbloqueie vantagens</span>

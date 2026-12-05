@@ -5,18 +5,21 @@
  * Display" (Matthew Juggins) para React + Framer Motion, adaptado ao tema
  * dark glass do energyOS.
  *
- * Geometria: cada anel cobre um arco de 270° dividido em N seções. O item i
- * fica no ângulo -135° + (i + 0.5) * (270°/N) (0° = topo). O anel inteiro
- * (arco + itens) rotaciona para levar o item selecionado ao topo; cada item
- * contra-rotaciona para permanecer sempre na vertical.
+ * GEOMETRIA (tokens explícitos, raio em px a partir do centro do dial):
+ *   relógio            r = 75   (dial de 150px)
+ *   faixa semanas      79–119   (40px, centerline 99)
+ *   faixa meses        121–177  (56px, centerline 149 — cabe mês + contagem)
+ *   faixa dias         181–225  (44px, centerline 203 — ícones de 24px)
+ * Cada faixa tem um gap claro da vizinha; os rótulos sentam exatamente na
+ * centerline da própria faixa. Os itens são posicionados por matemática
+ * polar (sen/cos) em torno do MESMO centro; rótulos de texto giram
+ * tangencialmente ao arco (como no CodePen), ícones permanecem upright.
+ * O arco de 270° (gap embaixo) gira junto com os itens para levar o valor
+ * selecionado ao topo, como no original; a legenda do mês e as setas de
+ * navegação ficam ABAIXO do dial, fora do arco.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   motion,
   useMotionValue,
@@ -29,18 +32,31 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { StreakIcon } from "@/components/streak-icon";
-import type { StreakDayStatus } from "@/types";
+import type { StreakCalendarDayState } from "@/lib/streak-day-states";
+
+/* ── Tokens de raio (px, a partir do centro) ── */
+export const DIAL_SIZE = 450;
+const CLOCK_RADIUS = 75;
+const CLOCK_SIZE = CLOCK_RADIUS * 2;
+
+const WEEK_BAND_INNER = 79;
+const WEEK_BAND_OUTER = 119;
+const WEEK_CENTERLINE = (WEEK_BAND_INNER + WEEK_BAND_OUTER) / 2; // 99
+
+const MONTH_BAND_INNER = 121;
+const MONTH_BAND_OUTER = 177;
+const MONTH_CENTERLINE = (MONTH_BAND_INNER + MONTH_BAND_OUTER) / 2; // 149
+
+const DAY_BAND_INNER = 181;
+const DAY_BAND_OUTER = 225;
+const DAY_CENTERLINE = (DAY_BAND_INNER + DAY_BAND_OUTER) / 2; // 203
+
+/* Espessura do arco (borda) de cada anel = tamanho da faixa. */
+const WEEK_BORDER = WEEK_BAND_OUTER - WEEK_BAND_INNER; // 40
+const MONTH_BORDER = MONTH_BAND_OUTER - MONTH_BAND_INNER; // 56
+const DAY_BORDER = DAY_BAND_OUTER - DAY_BAND_INNER; // 44
 
 const ARC_SPAN = 270;
-
-export const DAY_RING_SIZE = 450;
-export const MONTH_RING_SIZE = 350;
-export const WEEK_RING_SIZE = 250;
-export const CLOCK_SIZE = 150;
-
-const DAY_BORDER = 45;
-const MONTH_BORDER = 38;
-const WEEK_BORDER = 32;
 
 const WEEKDAY_LABELS = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
 const MONTH_LABELS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
@@ -57,6 +73,10 @@ function itemAngle(i: number, count: number): number {
 /** Rotação do anel que leva a seção `selectedIndex` (0-based) ao topo. */
 function rotationFor(selectedIndex: number, count: number): number {
   return -itemAngle(selectedIndex, count);
+}
+
+function toRad(deg: number): number {
+  return (deg * Math.PI) / 180;
 }
 
 /**
@@ -81,67 +101,83 @@ function useRingRotation(target: number, entranceDelayMs: number): MotionValue<n
   return reduced ? raw : spring;
 }
 
-/** Trilha fixa (ring-back do CodePen): círculo branco a 10% de opacidade. */
-function RingTrack({ border }: { border: number }) {
+/** Trilha fixa (ring-back do CodePen): anel branco a 10% de opacidade. */
+function RingTrack({ outer, border }: { outer: number; border: number }) {
+  const size = outer * 2;
   return (
-    <div className="absolute inset-0 rounded-full" style={{ opacity: 0.1 }}>
-      <div
-        className="absolute rounded-full"
-        style={{ inset: 5, border: `${Math.max(border - 10, 8)}px solid #fff` }}
-      />
-    </div>
+    <div
+      className="absolute rounded-full"
+      style={{
+        width: size,
+        height: size,
+        left: DIAL_SIZE / 2 - outer,
+        top: DIAL_SIZE / 2 - outer,
+        opacity: 0.1,
+        // Anel interno da trilha: borda transparente até o raio interno.
+        border: `${border}px solid #fff`,
+      }}
+    />
   );
 }
 
 /**
- * Um item do anel: wrapper rotacionado até o ângulo da seção (acompanhando a
- * rotação do anel) com o conteúdo contra-rotacionado para ficar sempre
- * upright.
+ * Arco de 270° de um anel (borda com gap embaixo), girando com a seleção.
+ * A trilha fica atrás; os itens ficam na frente.
  */
-function RingItem({
-  count,
-  index,
+function RingArc({ outer, border, rotation }: { outer: number; border: number; rotation: MotionValue<number> }) {
+  const size = outer * 2;
+  return (
+    <motion.div
+      className="absolute rounded-full"
+      style={{
+        width: size,
+        height: size,
+        left: DIAL_SIZE / 2 - outer,
+        top: DIAL_SIZE / 2 - outer,
+        border: `${border}px solid #202020`,
+        borderBottomColor: "transparent",
+        boxShadow: "0px -2px 2px #000",
+        rotate: rotation,
+      }}
+    />
+  );
+}
+
+/**
+ * Item posicionado por matemática polar no centroline da sua faixa. O
+ * ângulo visual acompanha a rotação do anel; texto gira tangencialmente
+ * (`tangential`), ícones ficam sempre upright.
+ */
+function PolarItem({
+  radius,
+  angle,
   rotation,
-  offset,
-  width,
+  tangential,
   children,
-  highlighted,
+  raised,
 }: {
-  count: number;
-  index: number;
+  radius: number;
+  angle: number;
   rotation: MotionValue<number>;
-  /** Distância do topo do anel até o centro do item (dentro da faixa). */
-  offset: number;
-  width: number;
+  tangential?: boolean;
   children: React.ReactNode;
-  highlighted?: boolean;
+  raised?: boolean;
 }) {
-  const angle = itemAngle(index, count);
-  const wrapperRotate = useTransform(rotation, (r) => angle + r);
-  const counterRotate = useTransform(rotation, (r) => -(angle + r));
+  const cx = DIAL_SIZE / 2;
+  const left = useTransform(rotation, (r) => cx + radius * Math.sin(toRad(angle + r)));
+  const top = useTransform(rotation, (r) => cx - radius * Math.cos(toRad(angle + r)));
+  const rotate = useTransform(rotation, (r) => (tangential ? angle + r : 0));
 
   return (
-    <motion.div className="absolute inset-0" style={{ rotate: wrapperRotate }}>
+    <motion.div className="absolute" style={{ left, top, zIndex: raised ? 20 : 10 }}>
       <motion.div
-        className="absolute flex flex-col items-center justify-center rounded-full"
-        style={{
-          top: offset,
-          left: "50%",
-          x: "-50%",
-          rotate: counterRotate,
-          width,
-          height: width,
-          zIndex: highlighted ? 20 : undefined,
-        }}
+        className="absolute flex flex-col items-center justify-center"
+        style={{ x: "-50%", y: "-50%", rotate }}
       >
         {children}
       </motion.div>
     </motion.div>
   );
-}
-
-function useDaysInMonth(year: number, month: number): number {
-  return useMemo(() => new Date(Date.UTC(year, month + 1, 0)).getUTCDate(), [year, month]);
 }
 
 /* ─────────────────────────── Relógio central ─────────────────────────── */
@@ -170,21 +206,36 @@ function StreakClock() {
     return () => clearInterval(id);
   }, [hourRaw, minuteRaw, secondRaw]);
 
-  const handBase = "absolute rounded-full";
+  // Comprimentos < raio interno do dial (75px), com folga.
   const hourHand = reduced ? hourRaw : hour;
   const minuteHand = reduced ? minuteRaw : minute;
   const secondHand = reduced ? secondRaw : second;
-  const handStyle = (rot: MotionValue<number>) => ({
-    top: 0,
-    height: CLOCK_SIZE,
-    width: 2,
-    left: "calc(50% - 1px)",
-    rotate: rot,
-  });
+
+  const hand = (
+    rot: MotionValue<number>,
+    length: number,
+    width: number,
+    color: string,
+    radius: number,
+  ) => (
+    <motion.div
+      className="absolute"
+      style={{
+        left: `calc(50% - ${width / 2}px)`,
+        bottom: "50%",
+        width,
+        height: length,
+        background: color,
+        borderRadius: radius,
+        transformOrigin: "50% 100%",
+        rotate: rot,
+      }}
+    />
+  );
 
   return (
     <div
-      className="relative rounded-full"
+      className="relative overflow-hidden rounded-full"
       style={{
         width: CLOCK_SIZE,
         height: CLOCK_SIZE,
@@ -194,48 +245,22 @@ function StreakClock() {
       role="img"
       aria-label="Relógio"
     >
-      {/* Ponteiro das horas */}
-      <motion.div className={handBase} style={handStyle(hourHand)}>
-        <div
+      {hand(hourHand, 34, 10, "#FFF", 5)}
+      {hand(minuteHand, 50, 10, "#CCC", 5)}
+      {hand(secondHand, 58, 2, "#AAA", 1)}
+      {/* Marcas de hora (12/3/6/9) discretas */}
+      {[0, 90, 180, 270].map((deg) => (
+        <span
+          key={deg}
+          aria-hidden
+          className="absolute left-1/2 top-1/2 rounded-full bg-white/15"
           style={{
-            position: "absolute",
-            top: "calc(50% - 45px)",
-            left: "calc(50% - 5px)",
-            width: 10,
-            height: 50,
-            background: "#FFF",
-            borderRadius: 5,
-          }}
-        />
-      </motion.div>
-      {/* Ponteiro dos minutos */}
-      <motion.div className={handBase} style={handStyle(minuteHand)}>
-        <div
-          style={{
-            position: "absolute",
-            top: "calc(50% - 65px)",
-            left: "calc(50% - 5px)",
-            width: 10,
-            height: 70,
-            background: "#CCC",
-            borderRadius: 5,
-          }}
-        />
-      </motion.div>
-      {/* Ponteiro dos segundos */}
-      <motion.div className={handBase} style={handStyle(secondHand)}>
-        <div
-          style={{
-            position: "absolute",
-            top: "calc(50% - 69px)",
-            left: "calc(50% - 1px)",
             width: 2,
-            height: 70,
-            background: "#AAA",
-            borderRadius: 1,
+            height: 6,
+            transform: `translate(-50%,-50%) rotate(${deg}deg) translateY(-62px)`,
           }}
         />
-      </motion.div>
+      ))}
       <div
         className="absolute left-1/2 top-1/2 rounded-full"
         style={{ width: 10, height: 10, transform: "translate(-50%,-50%)", background: "#FFF" }}
@@ -249,52 +274,29 @@ function StreakClock() {
 export interface CircularStreakCalendarProps {
   year: number;
   month: number;
-  days: Record<string, StreakDayStatus>;
+  days: Record<string, StreakCalendarDayState>;
   monthCounts: number[] | null;
   onMonthChange: (delta: number) => void;
 }
 
-type DayKind = "success" | "protected" | "lost" | "today-pending" | "future" | "pre-activity";
-
-function dayKind(
-  day: number,
-  dateStr: string,
-  todayStr: string,
-  days: Record<string, StreakDayStatus>,
-  firstActivityDate: string | null,
-): DayKind {
-  if (dateStr > todayStr) return "future";
-  const status = days[dateStr];
-  if (status) return status;
-  if (dateStr === todayStr) return "today-pending";
-  if (firstActivityDate && dateStr < firstActivityDate) return "pre-activity";
-  return "lost";
-}
-
-const KIND_LABEL: Record<DayKind, string> = {
-  success: "Foco completo",
+const KIND_LABEL: Record<StreakCalendarDayState, string> = {
+  alive: "Foco completo",
   protected: "Protegido por escudo",
   lost: "Sem streak",
-  "today-pending": "Hoje — foco pendente",
+  pending: "Hoje — foco pendente",
   future: "Dia futuro",
-  "pre-activity": "Sem registro",
+  none: "Sem registro",
 };
 
-function DayIcon({ kind, size }: { kind: DayKind; size: number }) {
-  if (kind === "success") {
-    return <StreakIcon size={size} variant="saved" />;
-  }
-  if (kind === "protected") {
-    return <StreakIcon size={size} variant="protected" />;
-  }
-  if (kind === "lost") {
-    return <StreakIcon size={size} variant="lost" />;
-  }
-  if (kind === "today-pending") {
+function DayIcon({ state, size }: { state: StreakCalendarDayState; size: number }) {
+  if (state === "alive") return <StreakIcon size={size} variant="saved" />;
+  if (state === "protected") return <StreakIcon size={size} variant="protected" />;
+  if (state === "lost") return <StreakIcon size={size} variant="lost" />;
+  if (state === "pending") {
     return (
       <span
         aria-hidden
-        className="block rounded-full border border-dashed border-white/25"
+        className="block rounded-full border border-dashed border-white/30"
         style={{ width: size - 8, height: size - 8 }}
       />
     );
@@ -317,13 +319,11 @@ export function CircularStreakCalendar({
   const todayMonth = Number(todayStr.slice(5, 7)) - 1;
   const todayYear = Number(todayStr.slice(0, 4));
 
-  const daysInMonth = useDaysInMonth(year, month);
+  const daysInMonth = useMemo(
+    () => new Date(Date.UTC(year, month + 1, 0)).getUTCDate(),
+    [year, month],
+  );
   const isCurrentMonth = year === todayYear && month === todayMonth;
-
-  const firstActivityDate = useMemo(() => {
-    const dates = Object.keys(days).sort();
-    return dates.length > 0 ? dates[0] : null;
-  }, [days]);
 
   const [hovered, setHovered] = useState<{ key: string; label: string } | null>(null);
   const [entered, setEntered] = useState(false);
@@ -346,9 +346,9 @@ export function CircularStreakCalendar({
     [year, month],
   );
 
-  const dayAria = useCallback(
-    (day: number, kind: DayKind) =>
-      `${day} de ${format(parseISO(`${dayDateStr(day)}T12:00:00`), "MMMM", { locale: ptBR })}: ${KIND_LABEL[kind]}`,
+  const dayLabel = useCallback(
+    (day: number, state: StreakCalendarDayState) =>
+      `${day} de ${format(parseISO(`${dayDateStr(day)}T12:00:00`), "MMMM", { locale: ptBR })}: ${KIND_LABEL[state]}`,
     [dayDateStr],
   );
 
@@ -359,116 +359,93 @@ export function CircularStreakCalendar({
   });
 
   return (
-    <div
-      className="relative"
-      style={{ width: DAY_RING_SIZE, height: DAY_RING_SIZE }}
-      role="group"
-      aria-label={`Calendário de sequência — ${format(new Date(Date.UTC(year, month, 1)), "MMMM 'de' yyyy", { locale: ptBR })}`}
-    >
-      {/* Anel externo: dias do mês exibido */}
-      <motion.div {...fade(0)} className="absolute inset-0">
-        <RingTrack border={DAY_BORDER} />
-        <motion.div
-          className="absolute inset-0 rounded-full"
-          style={{
-            border: `${DAY_BORDER}px solid #202020`,
-            borderBottomColor: "transparent",
-            boxShadow: "0px -2px 2px #000",
-            rotate: dayRotation,
-          }}
-        />
-        {Array.from({ length: daysInMonth }, (_, i) => {
-          const day = i + 1;
-          const dateStr = dayDateStr(day);
-          const kind = dayKind(day, dateStr, todayStr, days, firstActivityDate);
-          const isToday = dateStr === todayStr;
-          const dim = kind === "future" || kind === "pre-activity";
-          return (
-            <RingItem
-              key={dateStr}
-              count={daysInMonth}
-              index={i}
-              rotation={dayRotation}
-              offset={10}
-              width={26}
-              highlighted={isToday}
-            >
-              <button
-                type="button"
-                className={`relative flex items-center justify-center rounded-full outline-none transition-opacity ${
-                  isToday ? "streak-day--today" : ""
-                } ${dim ? "opacity-40" : ""} focus-visible:ring-2 focus-visible:ring-[var(--accent)]`}
-                style={{ width: 26, height: 26 }}
-                aria-label={dayAria(day, kind)}
-                onMouseEnter={() => setHovered({ key: dateStr, label: dayAria(day, kind) })}
-                onMouseLeave={() => setHovered((h) => (h?.key === dateStr ? null : h))}
-                onFocus={() => setHovered({ key: dateStr, label: dayAria(day, kind) })}
-                onBlur={() => setHovered((h) => (h?.key === dateStr ? null : h))}
-                tabIndex={dim ? -1 : 0}
+    <div className="flex flex-col items-center">
+      <div
+        className="relative"
+        style={{ width: DIAL_SIZE, height: DIAL_SIZE }}
+        role="group"
+        aria-label={`Calendário de sequência — ${format(new Date(Date.UTC(year, month, 1)), "MMMM 'de' yyyy", { locale: ptBR })}`}
+      >
+        {/* ── Anel externo: dias (faixa 181–225, centerline 203) ── */}
+        <motion.div {...fade(0)} className="absolute inset-0">
+          <RingTrack outer={DAY_BAND_OUTER} border={DAY_BORDER} />
+          <RingArc outer={DAY_BAND_OUTER} border={DAY_BORDER} rotation={dayRotation} />
+          {Array.from({ length: daysInMonth }, (_, i) => {
+            const day = i + 1;
+            const dateStr = dayDateStr(day);
+            const state = days[dateStr] ?? (dateStr > todayStr ? "future" : "lost");
+            const isToday = dateStr === todayStr;
+            const dim = state === "future" || state === "none";
+            return (
+              <PolarItem
+                key={dateStr}
+                radius={DAY_CENTERLINE}
+                angle={itemAngle(i, daysInMonth)}
+                rotation={dayRotation}
+                raised={isToday}
               >
-                {isToday && (
-                  <span
-                    aria-hidden
-                    className="streak-day__glow absolute inset-0 rounded-full"
-                    style={{ boxShadow: `0 0 12px 2px ${COLOR_DAY}80` }}
-                  />
-                )}
-                <DayIcon kind={kind} size={24} />
-              </button>
-              {hovered?.key === dateStr && (
-                <span
-                  role="tooltip"
-                  className="pointer-events-none absolute left-1/2 top-full z-30 mt-1 -translate-x-1/2 whitespace-nowrap rounded-md border border-white/10 bg-black/85 px-2 py-1 text-[10px] text-white"
+                <button
+                  type="button"
+                  className={`relative flex items-center justify-center rounded-full outline-none transition-opacity ${
+                    dim ? "opacity-45" : ""
+                  } focus-visible:ring-2 focus-visible:ring-[var(--accent)]`}
+                  style={{ width: 26, height: 26 }}
+                  aria-label={dayLabel(day, state)}
+                  onMouseEnter={() => setHovered({ key: dateStr, label: dayLabel(day, state) })}
+                  onMouseLeave={() => setHovered((h) => (h?.key === dateStr ? null : h))}
+                  onFocus={() => setHovered({ key: dateStr, label: dayLabel(day, state) })}
+                  onBlur={() => setHovered((h) => (h?.key === dateStr ? null : h))}
+                  tabIndex={dim ? -1 : 0}
                 >
-                  {hovered.label}
-                </span>
-              )}
-            </RingItem>
-          );
-        })}
-      </motion.div>
+                  {isToday && (
+                    <span
+                      aria-hidden
+                      className="streak-day__glow absolute -inset-1 rounded-full"
+                      style={{ boxShadow: `0 0 12px 3px ${COLOR_DAY}80`, border: `1.5px solid ${COLOR_DAY}` }}
+                    />
+                  )}
+                  <DayIcon state={state} size={24} />
+                </button>
+                {hovered?.key === dateStr && (
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none absolute left-1/2 top-full z-30 mt-1 -translate-x-1/2 whitespace-nowrap rounded-md border border-white/10 bg-black/85 px-2 py-1 text-[10px] text-white"
+                  >
+                    {hovered.label}
+                  </span>
+                )}
+              </PolarItem>
+            );
+          })}
+        </motion.div>
 
-      {/* Anel do meio: meses com contagem de dias de foco */}
-      <motion.div {...fade(1)} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-        <div className="relative" style={{ width: MONTH_RING_SIZE, height: MONTH_RING_SIZE }}>
-          <RingTrack border={MONTH_BORDER} />
-          <motion.div
-            className="absolute inset-0 rounded-full"
-            style={{
-              border: `${MONTH_BORDER}px solid #202020`,
-              borderBottomColor: "transparent",
-              boxShadow: "0px -2px 2px #000",
-              rotate: monthRotation,
-            }}
-          />
+        {/* ── Anel do meio: meses (faixa 121–177, centerline 149) ── */}
+        <motion.div {...fade(1)} className="absolute inset-0">
+          <RingTrack outer={MONTH_BAND_OUTER} border={MONTH_BORDER} />
+          <RingArc outer={MONTH_BAND_OUTER} border={MONTH_BORDER} rotation={monthRotation} />
           {MONTH_LABELS.map((label, i) => {
             const isFuture = year > todayYear || (year === todayYear && i > todayMonth);
             const isDisplayed = i === month;
-            const isCurrent = year === todayYear && i === todayMonth;
             const count = monthCounts?.[i] ?? 0;
             return (
-              <RingItem
+              <PolarItem
                 key={label}
-                count={12}
-                index={i}
+                radius={MONTH_CENTERLINE}
+                angle={itemAngle(i, 12)}
                 rotation={monthRotation}
-                offset={8}
-                width={64}
-                highlighted={isDisplayed}
+                tangential
+                raised={isDisplayed}
               >
                 <button
                   type="button"
                   disabled={isFuture}
                   onClick={() => {
-                    if (!isFuture) {
-                      const delta = i > month ? i - month : i < month ? i - month : 0;
-                      if (delta !== 0) onMonthChange(delta);
-                    }
+                    if (!isFuture && i !== month) onMonthChange(i - month);
                   }}
-                  className={`flex flex-col items-center justify-center rounded-md outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                    isFuture ? "cursor-default opacity-35" : "cursor-pointer hover:opacity-100"
+                  className={`flex flex-col items-center justify-center gap-0.5 rounded-md p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                    isFuture ? "cursor-default opacity-35" : "cursor-pointer"
                   }`}
-                  style={{ opacity: isDisplayed || isCurrent ? 1 : 0.7 }}
+                  style={{ opacity: isDisplayed ? 1 : 0.75 }}
                   aria-label={
                     isFuture
                       ? `${label} (mês futuro)`
@@ -477,71 +454,60 @@ export function CircularStreakCalendar({
                   aria-current={isDisplayed ? "true" : undefined}
                 >
                   <span
-                    className="text-[11px] font-semibold tracking-widest"
-                    style={{ color: isDisplayed ? COLOR_MONTH : "#8a8a8a" }}
+                    className="text-[11px] font-semibold leading-none tracking-widest"
+                    style={{ color: isDisplayed ? COLOR_MONTH : "#9a9a9a" }}
                   >
                     {label}
                   </span>
                   <span
-                    className="mt-0.5 rounded-full px-1.5 text-[9px] font-medium leading-3.5"
+                    className="rounded-full px-1.5 text-[9px] font-semibold leading-[14px]"
                     style={{
                       color: isDisplayed ? "#0b2233" : "#9aa7b5",
-                      background: isDisplayed ? COLOR_MONTH : "rgba(255,255,255,.07)",
+                      background: isDisplayed ? COLOR_MONTH : "rgba(255,255,255,.08)",
                     }}
                   >
                     {count}
                   </span>
                 </button>
-              </RingItem>
+              </PolarItem>
             );
           })}
-        </div>
-      </motion.div>
+        </motion.div>
 
-      {/* Anel interno: dias da semana */}
-      <motion.div {...fade(2)} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-        <div className="relative" style={{ width: WEEK_RING_SIZE, height: WEEK_RING_SIZE }}>
-          <RingTrack border={WEEK_BORDER} />
-          <motion.div
-            className="absolute inset-0 rounded-full"
-            style={{
-              border: `${WEEK_BORDER}px solid #202020`,
-              borderBottomColor: "transparent",
-              boxShadow: "0px -2px 2px #000",
-              rotate: weekRotation,
-            }}
-          />
+        {/* ── Anel interno: dias da semana (faixa 79–119, centerline 99) ── */}
+        <motion.div {...fade(2)} className="absolute inset-0">
+          <RingTrack outer={WEEK_BAND_OUTER} border={WEEK_BORDER} />
+          <RingArc outer={WEEK_BAND_OUTER} border={WEEK_BORDER} rotation={weekRotation} />
           {WEEKDAY_LABELS.map((label, i) => (
-            <RingItem
+            <PolarItem
               key={label}
-              count={7}
-              index={i}
+              radius={WEEK_CENTERLINE}
+              angle={itemAngle(i, 7)}
               rotation={weekRotation}
-              offset={6}
-              width={40}
-              highlighted={i === todayWeekIndex}
+              tangential
+              raised={i === todayWeekIndex}
             >
               <span
-                className="text-[10px] font-semibold tracking-widest"
-                style={{ color: i === todayWeekIndex ? COLOR_WEEK : "#7a7a7a" }}
+                className="text-[11px] font-semibold tracking-widest"
+                style={{ color: i === todayWeekIndex ? COLOR_WEEK : "#8a8a8a" }}
               >
                 {label}
               </span>
-            </RingItem>
+            </PolarItem>
           ))}
-        </div>
-      </motion.div>
+        </motion.div>
 
-      {/* Relógio central */}
-      <motion.div
-        {...fade(3)}
-        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-      >
-        <StreakClock />
-      </motion.div>
+        {/* ── Relógio central ── */}
+        <motion.div
+          {...fade(3)}
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+        >
+          <StreakClock />
+        </motion.div>
+      </div>
 
-      {/* Setas de navegação de mês */}
-      <div className="absolute inset-x-0 bottom-0 flex items-center justify-between px-1" style={{ zIndex: 25 }}>
+      {/* Legenda do mês + navegação, fora do dial (nunca sobrepõe o arco) */}
+      <div className="relative -mt-2 flex items-center justify-center gap-3" style={{ width: DIAL_SIZE }}>
         <button
           type="button"
           onClick={() => onMonthChange(-1)}
@@ -550,7 +516,7 @@ export function CircularStreakCalendar({
         >
           <ChevronLeft size={16} />
         </button>
-        <span className="text-[10px] font-medium uppercase tracking-widest text-[var(--text-faint)]">
+        <span className="min-w-44 text-center text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--text-faint)]">
           {format(new Date(Date.UTC(year, month, 1)), "MMMM 'de' yyyy", { locale: ptBR })}
         </span>
         <button

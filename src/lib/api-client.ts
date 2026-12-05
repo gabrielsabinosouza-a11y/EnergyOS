@@ -223,7 +223,7 @@ export const api = {
   // Dashboard
   getDashboard: () => request<DashboardSnapshot>("/api/dashboard"),
   getStreakCalendar: (year: number, month: number) =>
-    request<{ year: number; month: number; days: Record<string, StreakDayStatus>; monthCounts: number[] }>(`/api/streak-calendar?year=${year}&month=${month}`),
+    request<{ year: number; month: number; days: Record<string, import("@/lib/streak-day-states").StreakCalendarDayState>; monthCounts: number[] }>(`/api/streak-calendar?year=${year}&month=${month}`),
 
   // Perfil
   getProfile: () => request<{ user: User }>("/api/profile"),

@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ChevronDown, Gem } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { CoinIcon } from "@/components/coin-icon";
+import { PremiumIcon } from "@/components/premium-icon";
 import { XpIcon, xpLevelImage } from "@/components/xp-icon";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { api } from "@/lib/api-client";
@@ -291,7 +292,7 @@ export function HeaderPills({
           aria-label="Conhecer o EnergyOS Premium"
           title="Conhecer o Premium"
         >
-          <Gem size={13} />
+          <PremiumIcon size={16} alt="" />
           Premium
         </Link>
       )}

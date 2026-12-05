@@ -7,11 +7,11 @@ import Image from "next/image";
 import { Modal } from "@/components/modal";
 import { api } from "@/lib/api-client";
 import { StreakIcon } from "@/components/streak-icon";
-import type { StreakDayStatus } from "@/types";
+import type { StreakCalendarDayState } from "@/lib/streak-day-states";
 import { todayIso } from "@/lib/db/dates";
 import {
   CircularStreakCalendar,
-  DAY_RING_SIZE,
+  DIAL_SIZE,
 } from "@/components/dashboard/circular-streak-calendar";
 import {
   ShieldPurchasePanel,
@@ -20,8 +20,9 @@ import {
 } from "@/components/dashboard/streak-side-circles";
 
 /** Largura de design da linha horizontal: círculo + anel + círculo. */
-const ROW_DESIGN_W = 200 + 28 + DAY_RING_SIZE + 28 + 200;
-const DIAL_DESIGN_W = DAY_RING_SIZE + 8;
+const ROW_DESIGN_W = 200 + 28 + DIAL_SIZE + 28 + 200;
+const DIAL_DESIGN_W = DIAL_SIZE + 8;
+const DIAL_DESIGN_H = DIAL_SIZE + 40;
 const SIDE_ROW_W = 200 + 24 + 200;
 
 /**
@@ -81,7 +82,7 @@ export function StreakCalendarModal({
   const today = todayIso();
   const [cursorYear, setCursorYear] = useState(Number(today.slice(0, 4)));
   const [cursorMonth, setCursorMonth] = useState(Number(today.slice(5, 7)) - 1);
-  const [days, setDays] = useState<Record<string, StreakDayStatus>>({});
+  const [days, setDays] = useState<Record<string, StreakCalendarDayState>>({});
   const [monthCounts, setMonthCounts] = useState<number[] | null>(null);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const glowColor = "#ffb86b";
@@ -128,18 +129,11 @@ export function StreakCalendarModal({
   };
 
   const changeMonth = (delta: number) => {
-    setCursorMonth((m) => {
-      const next = m + delta;
-      if (next < 0) {
-        setCursorYear((y) => y - 1);
-        return 11;
-      }
-      if (next > 11) {
-        setCursorYear((y) => y + 1);
-        return 0;
-      }
-      return next;
-    });
+    // Puro (sem setState aninhado em updater): StrictMode invoca updaters
+    // duas vezes, o que corrompia o ano nas viradas de mês/ano.
+    const total = cursorYear * 12 + cursorMonth + delta;
+    setCursorYear(Math.floor(total / 12));
+    setCursorMonth(((total % 12) + 12) % 12);
   };
 
   // Largura disponível ainda desconhecida no primeiro frame: assume desktop.
@@ -182,7 +176,7 @@ export function StreakCalendarModal({
           <div ref={measureRef} className="relative w-full">
             {stacked ? (
               <div className="flex flex-col items-center gap-2">
-                <ScaledBox designW={DIAL_DESIGN_W} designH={DAY_RING_SIZE} scale={dialScale}>
+                <ScaledBox designW={DIAL_DESIGN_W} designH={DIAL_DESIGN_H} scale={dialScale}>
                   <div className="flex justify-center">
                     <CircularStreakCalendar
                       year={cursorYear}
@@ -204,7 +198,7 @@ export function StreakCalendarModal({
                 </ScaledBox>
               </div>
             ) : (
-              <ScaledBox designW={ROW_DESIGN_W} designH={DAY_RING_SIZE} scale={rowScale}>
+              <ScaledBox designW={ROW_DESIGN_W} designH={DIAL_DESIGN_H} scale={rowScale}>
                 <div className="flex h-full items-center justify-center gap-7">
                   <StreakSideCircle current={streak} best={bestStreak} />
                   <CircularStreakCalendar

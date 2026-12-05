@@ -3496,8 +3496,15 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   padding: 0;
   justify-content: center;
   border-radius: 6px;
+  /* O ícone já é o tile Premium (gradiente próprio) — sem fundo duplicado. */
+  background: none;
+  box-shadow: none;
+  overflow: visible;
 }
-.premium-badge__gem { filter: drop-shadow(0 0 3px rgba(255,255,255,.7)); }
+.premium-badge__icon {
+  filter: drop-shadow(0 0 4px rgba(139, 92, 246, .55)) drop-shadow(0 0 8px rgba(34, 211, 238, .3));
+  border-radius: 22%;
+}
 .premium-badge__shine {
   position: absolute;
   inset: 0;

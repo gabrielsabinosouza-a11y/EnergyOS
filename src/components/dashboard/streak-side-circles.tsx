@@ -19,6 +19,7 @@ import { Loader2, Plus, X } from "lucide-react";
 import Image from "next/image";
 import { api } from "@/lib/api-client";
 import { MAX_SHIELDS, SHIELD_COST } from "@/lib/streak-shields";
+import { CoinIcon } from "@/components/coin-icon";
 import { STREAK_SAVED_IMAGE } from "@/components/streak-icon";
 
 const SIDE_RING_SIZE = 200;
@@ -168,13 +169,29 @@ export function ShieldSideCircle({
 
 type PurchasePhase = "idle" | "confirm" | "loading" | "success";
 
-const SEGMENT_ANGLES = [-90, 30, 150];
-const SEGMENT_RADIUS = 112;
+/**
+ * Geometria da órbita radial: UM centro e UM raio compartilhados pelo anel
+ * tracejado e pelos slots. Slots: angle_i = -90° + i · (360°/slotCount) —
+ * para 3 slots: topo, inferior-direito, inferior-esquerdo (120° entre si).
+ */
+const ORBIT_SIZE = 380;
+const ORBIT_CENTER = ORBIT_SIZE / 2;
+const ORBIT_RADIUS = 132;
+const SLOT_TILE = 84;
+
+function slotPosition(i: number, slotCount: number): { left: number; top: number } {
+  const angleDeg = -90 + (i * 360) / slotCount;
+  const rad = (angleDeg * Math.PI) / 180;
+  return {
+    left: ORBIT_CENTER + ORBIT_RADIUS * Math.cos(rad),
+    top: ORBIT_CENTER + ORBIT_RADIUS * Math.sin(rad),
+  };
+}
 
 /** Partículas da explosão de moedas (offsets pré-fixados, só transform/opacity). */
 const BURST = Array.from({ length: 10 }, (_, i) => {
   const angle = (i / 10) * Math.PI * 2;
-  return { x: Math.cos(angle) * 90, y: Math.sin(angle) * 90 };
+  return { x: Math.cos(angle) * 96, y: Math.sin(angle) * 96 };
 });
 
 export function ShieldPurchasePanel({
@@ -275,9 +292,10 @@ export function ShieldPurchasePanel({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.7, y: 24 }}
         transition={{ type: "spring", stiffness: 320, damping: 26 }}
-        className="relative flex flex-col items-center overflow-visible rounded-2xl border border-white/10 px-6 pb-5 pt-4"
+        className="relative flex flex-col items-center overflow-visible rounded-2xl border border-white/10 px-6 pb-4 pt-4"
         style={{
-          background: "linear-gradient(158deg, rgba(23,44,74,.92) 0%, rgba(10,22,40,.94) 48%, rgba(6,14,26,.96) 100%)",
+          background:
+            "linear-gradient(158deg, rgba(23,44,74,.92) 0%, rgba(10,22,40,.94) 48%, rgba(6,14,26,.96) 100%)",
           boxShadow:
             "0 34px 90px -24px rgba(0,0,0,.8), 0 0 70px -30px rgba(113,212,255,.45), inset 0 1px 0 rgba(255,255,255,.14)",
         }}
@@ -289,7 +307,7 @@ export function ShieldPurchasePanel({
           className="pointer-events-none absolute inset-x-0 top-0 h-px"
           style={{ background: "linear-gradient(90deg, transparent, rgba(74,222,128,.8), transparent)" }}
         />
-        <div className="mb-1 flex w-full items-center justify-between">
+        <div className="mb-2 flex w-full items-center justify-between">
           <span className="eyebrow" style={{ color: "#4ade80" }}>
             ESCUDOS DE STREAK
           </span>
@@ -303,81 +321,92 @@ export function ShieldPurchasePanel({
           </button>
         </div>
 
-        <div className="relative" style={{ width: 320, height: 300 }}>
-          {/* Anel-guia */}
+        {/* Órbita: centro e raio compartilhados entre o anel e os slots. */}
+        <div className="relative" style={{ width: ORBIT_SIZE, height: ORBIT_SIZE }}>
+          {/* Anel-guia (mesmo centro e raio dos slots) */}
           <div
             aria-hidden
-            className="absolute left-1/2 top-1/2 rounded-full border border-dashed border-white/10"
-            style={{ width: SEGMENT_RADIUS * 2, height: SEGMENT_RADIUS * 2, transform: "translate(-50%,-50%)" }}
+            className="absolute rounded-full border border-dashed border-white/10"
+            style={{
+              width: ORBIT_RADIUS * 2,
+              height: ORBIT_RADIUS * 2,
+              left: ORBIT_CENTER - ORBIT_RADIUS,
+              top: ORBIT_CENTER - ORBIT_RADIUS,
+            }}
           />
 
-          {SEGMENT_ANGLES.map((angleDeg, i) => {
-            const rad = (angleDeg * Math.PI) / 180;
+          {Array.from({ length: MAX_SHIELDS }, (_, i) => {
             const owned = i < shieldCount;
             const justFilled = phase === "success" && i === shieldCount - 1;
+            const { left, top } = slotPosition(i, MAX_SHIELDS);
             return (
-              <motion.div
+              /* Wrapper estático: posiciona o tile EXATAMENTE no círculo
+                 (o motion.div interno anima sem sobrescrever o translate). */
+              <div
                 key={i}
                 className="absolute"
-                style={{
-                  left: `calc(50% + ${Math.cos(rad) * SEGMENT_RADIUS}px)`,
-                  top: `calc(50% + ${Math.sin(rad) * SEGMENT_RADIUS}px)`,
-                  transform: "translate(-50%,-50%)",
-                }}
-                initial={reduced ? false : { opacity: 0, scale: 0.5 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: reduced ? 0 : 0.08 * i, type: "spring", stiffness: 300, damping: 22 }}
+                style={{ left, top, transform: "translate(-50%, -50%)" }}
               >
-                {owned ? (
-                  <motion.div
-                    key={justFilled ? `filled-${shieldCount}` : `owned-${i}`}
-                    className="flex h-20 w-20 items-center justify-center rounded-2xl"
-                    style={{
-                      background: "rgba(74,222,128,.12)",
-                      border: "1px solid rgba(74,222,128,.35)",
-                      boxShadow: "0 0 24px -4px rgba(74,222,128,.55)",
-                    }}
-                    animate={justFilled && !reduced ? { scale: [1.35, 0.95, 1] } : undefined}
-                    transition={{ duration: 0.5 }}
-                    role="img"
-                    aria-label={`Escudo ${i + 1} de ${MAX_SHIELDS} adquirido`}
-                  >
-                    <Image
-                      src="/streak/shield_for_right_circle.png"
-                      alt=""
-                      width={44}
-                      height={44}
-                      unoptimized
-                      className="object-contain"
-                      draggable={false}
-                    />
-                  </motion.div>
-                ) : (
-                  <button
-                    type="button"
-                    data-autofocus={i === shieldCount ? true : undefined}
-                    onClick={() => {
-                      if (atMax || busy) return;
-                      setError(null);
-                      setPhase("confirm");
-                    }}
-                    disabled={atMax || busy}
-                    aria-label={`Comprar escudo por ${SHIELD_COST} moedas`}
-                    className="flex h-20 w-20 flex-col items-center justify-center gap-0.5 rounded-2xl border border-dashed border-white/15 bg-white/[.03] outline-none transition-colors hover:border-[rgba(74,222,128,.4)] hover:bg-white/[.06] focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Plus size={16} className="text-[var(--text-muted)]" />
-                    <span className="text-[10px] font-semibold text-[var(--text-muted)]">
-                      {SHIELD_COST}
-                    </span>
-                  </button>
-                )}
-              </motion.div>
+                <motion.div
+                  initial={reduced ? false : { opacity: 0, scale: 0.5 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: reduced ? 0 : 0.08 * i, type: "spring", stiffness: 300, damping: 22 }}
+                >
+                  {owned ? (
+                    <motion.div
+                      key={justFilled ? `filled-${shieldCount}` : `owned-${i}`}
+                      className="flex items-center justify-center rounded-2xl"
+                      style={{
+                        width: SLOT_TILE,
+                        height: SLOT_TILE,
+                        background: "rgba(74,222,128,.12)",
+                        border: "1px solid rgba(74,222,128,.35)",
+                        boxShadow: "0 0 24px -4px rgba(74,222,128,.55)",
+                      }}
+                      animate={justFilled && !reduced ? { scale: [1.35, 0.95, 1] } : undefined}
+                      transition={{ duration: 0.5 }}
+                      role="img"
+                      aria-label={`Escudo ${i + 1} de ${MAX_SHIELDS} adquirido`}
+                    >
+                      <Image
+                        src="/streak/shield_for_right_circle.png"
+                        alt=""
+                        width={46}
+                        height={46}
+                        unoptimized
+                        className="object-contain"
+                        draggable={false}
+                      />
+                    </motion.div>
+                  ) : (
+                    <button
+                      type="button"
+                      data-autofocus={i === shieldCount ? true : undefined}
+                      onClick={() => {
+                        if (atMax || busy) return;
+                        setError(null);
+                        setPhase("confirm");
+                      }}
+                      disabled={atMax || busy}
+                      title="Comprar escudo"
+                      aria-label={`Comprar escudo por ${SHIELD_COST} moedas`}
+                      className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-white/15 bg-white/[.03] outline-none transition-colors hover:border-[rgba(74,222,128,.4)] hover:bg-white/[.06] focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                      style={{ width: SLOT_TILE, height: SLOT_TILE }}
+                    >
+                      <Plus size={16} className="text-[var(--text-muted)]" />
+                      <span className="flex items-center gap-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                        <CoinIcon size={14} /> {SHIELD_COST}
+                      </span>
+                    </button>
+                  )}
+                </motion.div>
+              </div>
             );
           })}
 
           {/* Explosão de moedas no sucesso */}
           {phase === "success" && !reduced && (
-            <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2">
+            <span aria-hidden className="pointer-events-none absolute" style={{ left: ORBIT_CENTER, top: ORBIT_CENTER }}>
               {BURST.map((offset, i) => (
                 <motion.span
                   key={i}
@@ -391,13 +420,17 @@ export function ShieldPurchasePanel({
             </span>
           )}
 
-          {/* Centro: saldo + ação principal */}
-          <motion.div
-            key={shakeKey}
-            className="absolute left-1/2 top-1/2 flex w-44 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2"
-            animate={shakeKey > 0 && !reduced ? { x: [0, -6, 6, -4, 4, 0] } : undefined}
-            transition={{ duration: 0.4 }}
+          {/* Centro: saldo com ícone de moeda + ação principal */}
+          <div
+            className="absolute"
+            style={{ left: ORBIT_CENTER, top: ORBIT_CENTER, transform: "translate(-50%, -50%)" }}
           >
+            <motion.div
+              key={shakeKey}
+              className="flex w-40 flex-col items-center gap-1.5"
+              animate={shakeKey > 0 && !reduced ? { x: [0, -6, 6, -4, 4, 0] } : undefined}
+              transition={{ duration: 0.4 }}
+            >
             {phase === "confirm" ? (
               <>
                 <p className="text-center text-xs font-semibold text-[var(--text)]">
@@ -430,26 +463,29 @@ export function ShieldPurchasePanel({
             ) : (
               <>
                 <span className="text-[11px] text-[var(--text-muted)]">Seu saldo</span>
-                <span className="font-display text-xl font-bold text-[#ffd76b]">
+                <span className="flex items-center gap-1.5 font-display text-xl font-bold text-[#ffd76b]">
+                  <CoinIcon size={20} />
                   {coinBalance.toLocaleString("pt-BR")}
                 </span>
                 <button
                   type="button"
                   onClick={purchase}
                   disabled={busy || atMax}
+                  title="Comprar escudo"
                   aria-label={
                     atMax
                       ? "Máximo de escudos atingido"
                       : `Comprar escudo por ${SHIELD_COST} moedas`
                   }
-                  className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[rgba(255,200,90,.32)] bg-[linear-gradient(180deg,rgba(255,215,107,.16),rgba(255,165,60,.12))] text-xs font-bold text-[#ffd76b] outline-none transition-all hover:border-[rgba(255,215,107,.55)] focus-visible:ring-2 focus-visible:ring-[rgba(255,215,107,.85)] disabled:cursor-not-allowed disabled:opacity-55"
+                  className="mt-1 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[rgba(255,200,90,.32)] bg-[linear-gradient(180deg,rgba(255,215,107,.16),rgba(255,165,60,.12))] text-xs font-bold text-[#ffd76b] outline-none transition-all hover:border-[rgba(255,215,107,.55)] focus-visible:ring-2 focus-visible:ring-[rgba(255,215,107,.85)] disabled:cursor-not-allowed disabled:opacity-55"
                 >
-                  {busy && <Loader2 size={13} className="animate-spin" />}
-                  {atMax ? "Máximo atingido" : `Comprar escudo · ${SHIELD_COST}`}
+                  {busy ? <Loader2 size={13} className="animate-spin" /> : <CoinIcon size={16} />}
+                  {atMax ? "Máximo atingido" : SHIELD_COST}
                 </button>
               </>
             )}
           </motion.div>
+          </div>
         </div>
 
         {/* Mensagens de estado */}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CalendarSync, CheckCircle2, Loader2, Lock, RefreshCw, Unplug, AlertCircle, ExternalLink } from "lucide-react";
 import { api } from "@/lib/api-client";
+import { PremiumIcon } from "@/components/premium-icon";
 
 type Status = {
   configured: boolean;
@@ -100,7 +101,7 @@ export function GoogleCalendarCard() {
               href="/premium"
               className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 px-3.5 py-2 text-xs font-bold text-white shadow-[0_0_18px_rgba(139,92,246,.4)] transition hover:scale-[1.03]"
             >
-              Assinar Premium <ExternalLink size={12} />
+              <PremiumIcon size={16} alt="" /> Assinar Premium <ExternalLink size={12} />
             </Link>
           </div>
         </div>

@@ -99,6 +99,24 @@ export async function GET(request: NextRequest) {
     ]);
     mark("getStreakCalendar completed");
 
+    // TEMPORÁRIO (debug): log de desenvolvimento para conferência manual dos
+    // estados de dia (mês atual + anterior) e das contagens mensais.
+    // Ativar com ?debugStreak=1 na rota, apenas fora de produção.
+    if (process.env.NODE_ENV !== "production" && url.searchParams.get("debugStreak") === "1") {
+      const prevMonth = month === 0 ? 11 : month - 1;
+      const prevYear = month === 0 ? year - 1 : year;
+      const prevStates = await getStreakCalendar(profileId, prevYear, prevMonth);
+      console.info(
+        `[streak-calendar:debug] ${String(month + 1).padStart(2, "0")}/${year}`,
+        JSON.stringify(byDate),
+      );
+      console.info(
+        `[streak-calendar:debug] ${String(prevMonth + 1).padStart(2, "0")}/${prevYear}`,
+        JSON.stringify(prevStates),
+      );
+      console.info("[streak-calendar:debug] monthCounts", JSON.stringify(monthCounts));
+    }
+
     return jsonOk({ year, month, days: byDate, monthCounts });
   }, routeContext(request, "/api/streak-calendar"));
 }

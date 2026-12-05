@@ -10,8 +10,6 @@ import {
   useMotionValueEvent,
 } from "framer-motion";
 import {
-  Gem,
-  Crown,
   Shield,
   Palmtree,
   Wrench,
@@ -24,7 +22,6 @@ import {
   ExternalLink,
   Loader2,
   AlertCircle,
-  BadgeCheck,
   Eye,
   EyeOff,
   Infinity as InfinityIcon,
@@ -34,6 +31,7 @@ import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
 import { PremiumBadge } from "@/components/premium-badge";
+import { PremiumIcon } from "@/components/premium-icon";
 import {
   PREMIUM_PRICES,
   annualSavingsPercent,
@@ -53,9 +51,9 @@ import type { PremiumPlan } from "@/config/premium";
 
 const BENEFITS = [
   {
-    icon: BadgeCheck,
+    icon: PremiumIcon,
     title: "Selo Premium ao lado do seu nome",
-    desc: "Gem violeta→ciano visível no perfil, amigos, chat, grupos e rankings.",
+    desc: "O ícone EnergyOS Premium visível no perfil, amigos, chat, grupos e rankings.",
   },
   {
     icon: Sparkles,
@@ -143,7 +141,7 @@ function formatDate(iso: string) {
 /*  Sub-componentes                                                    */
 /* ------------------------------------------------------------------ */
 
-function GemHero({ reduced }: { reduced: boolean }) {
+function PremiumHero({ reduced }: { reduced: boolean }) {
   return (
     <div className="relative mx-auto h-44 w-44 sm:h-56 sm:w-56" aria-hidden="true">
       {/* halo */}
@@ -156,15 +154,11 @@ function GemHero({ reduced }: { reduced: boolean }) {
         animate={reduced ? undefined : { y: [0, -10, 0], rotate: [0, 4, -3, 0] }}
         transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
       >
-        <div
-          className="flex h-28 w-28 items-center justify-center rounded-[2rem] sm:h-36 sm:w-36"
-          style={{
-            background: "linear-gradient(135deg,#7c3aed,#6366f1 50%,#22d3ee)",
-            boxShadow: "0 0 60px rgba(139,92,246,.55), 0 0 120px rgba(34,211,238,.25), inset 0 2px 0 rgba(255,255,255,.4)",
-          }}
-        >
-          <Gem size={56} className="text-white drop-shadow-[0_0_12px_rgba(255,255,255,.8)] sm:!size-14" strokeWidth={1.6} />
-        </div>
+        <PremiumIcon
+          size={144}
+          alt=""
+          className="drop-shadow-[0_0_44px_rgba(139,92,246,.5)]"
+        />
       </motion.div>
       {/* partículas */}
       {!reduced && [0, 1, 2, 3, 4, 5].map((i) => (
@@ -354,7 +348,7 @@ export default function PremiumPage() {
             transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2 }}
           />
         )}
-        <Crown size={18} />
+        <PremiumIcon size={22} alt="" />
         Assinar Premium
       </a>
     ),
@@ -376,7 +370,7 @@ export default function PremiumPage() {
       <main className="mx-auto w-full max-w-5xl px-4 pb-32 sm:px-6">
         {/* ── HERO ─────────────────────────────────────────── */}
         <div ref={heroRef} className="relative pt-10 text-center sm:pt-14">
-          <GemHero reduced={reduced} />
+          <PremiumHero reduced={reduced} />
           <motion.div
             initial={reduced ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -396,7 +390,7 @@ export default function PremiumPage() {
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               {isPremium ? (
                 <span className="inline-flex items-center gap-2 rounded-2xl bg-emerald-400/10 px-6 py-4 text-sm font-semibold text-emerald-300">
-                  <BadgeCheck size={18} /> Você já é Premium
+                  <PremiumIcon size={22} alt="" /> Você já é Premium
                 </span>
               ) : (
                 cta
@@ -421,7 +415,7 @@ export default function PremiumPage() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h2 className="flex items-center gap-2 text-xl font-bold text-white">
-                  <Gem size={20} className="text-violet-300" /> Você é Premium
+                  <PremiumIcon size={26} alt="" /> Você é Premium
                 </h2>
                 <p className="mt-1 text-sm text-[var(--text-muted)]">
                   Plano <strong className="text-white">{status.subscription.plan === "annual" ? "Anual" : "Mensal"}</strong>
@@ -535,7 +529,11 @@ export default function PremiumPage() {
                 <tr className="border-b border-white/[.08] text-left">
                   <th className="px-5 py-4 font-medium text-[var(--text-muted)]">Recurso</th>
                   <th className="px-5 py-4 text-center font-medium text-[var(--text-muted)]">Grátis</th>
-                  <th className="px-5 py-4 text-center font-semibold text-violet-300">Premium</th>
+                  <th className="px-5 py-4 text-center font-semibold text-violet-300">
+                    <span className="inline-flex items-center gap-1.5 align-middle">
+                      <PremiumIcon size={16} alt="" /> Premium
+                    </span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -594,7 +592,7 @@ export default function PremiumPage() {
                 boxShadow: "0 0 60px rgba(139,92,246,.2)",
               }}
             >
-              <GemHero reduced />
+              <PremiumHero reduced />
               <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Pronto para o próximo nível?</h2>
               <p className="mx-auto mt-2 max-w-md text-sm text-[var(--text-muted)]">
                 {plan === "annual"
@@ -619,7 +617,9 @@ export default function PremiumPage() {
           >
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-white">Premium</p>
+                <p className="flex items-center gap-2 truncate text-sm font-semibold text-white">
+                  <PremiumIcon size={20} alt="" /> Premium
+                </p>
                 <p className="text-xs text-[var(--text-muted)]">
                   {plan === "annual" ? `${formatBRL(PREMIUM_PRICES.annualBRL / 12)}/mês` : `${formatBRL(PREMIUM_PRICES.monthlyBRL)}/mês`}
                 </p>
