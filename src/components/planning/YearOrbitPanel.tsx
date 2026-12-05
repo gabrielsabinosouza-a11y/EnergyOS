@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { Check, X } from "lucide-react";
 import type { WeeklyPlanItem } from "@/types";
+import { CalendarSync } from "lucide-react";
+import { isoToPlanTime, type GoogleCalendarEvent } from "./google-events";
 import { dayOfYear, isoWeekNumber } from "@/lib/planning/year-orbit";
 import { parseIsoKey, todayIso } from "@/lib/planning/dates";
 import type { OrbitChip } from "@/lib/planning/year-orbit";
@@ -16,6 +18,8 @@ interface YearOrbitPanelProps {
   date: string;
   items: WeeklyPlanItem[];
   milestones: OrbitMilestone[];
+  /** Google Calendar events for the selected day — read-only, never editable. */
+  googleItems?: GoogleCalendarEvent[];
   onSelectDate?: (date: string) => void;
   onToggleCompleted?: (plan: WeeklyPlanItem, completed: boolean) => Promise<void>;
   onEditPlan?: (plan: WeeklyPlanItem) => void;
@@ -54,6 +58,7 @@ export function YearOrbitPanel({
   date,
   items,
   milestones,
+  googleItems = [],
   onSelectDate,
   onToggleCompleted,
   onEditPlan,
@@ -85,7 +90,16 @@ export function YearOrbitPanel({
   );
   const showMilestones = filter === "all";
   const dayMilestones = useMemo(() => milestones.filter((m) => m.date === date), [milestones, date]);
-  const count = visible.length + (showMilestones ? dayMilestones.length : 0);
+  const dayGoogle = useMemo(
+    () => googleItems.filter((ev) => {
+      const iso = ev.startAt;
+      const key = `${iso.slice(0, 4)}-${iso.slice(5, 7)}-${iso.slice(8, 10)}`;
+      return key === date;
+    }),
+    [googleItems, date],
+  );
+  const showGoogle = filter === "all";
+  const count = visible.length + (showMilestones ? dayMilestones.length : 0) + (showGoogle ? dayGoogle.length : 0);
 
   const stepDay = (delta: number) => {
     if (!onSelectDate) return;
@@ -197,6 +211,43 @@ export function YearOrbitPanel({
             </div>
           );
         })}
+        {showGoogle
+          ? dayGoogle.map((ev) => {
+              const meta = [
+                ev.isAllDay ? "Dia inteiro" : isoToPlanTime(ev.startAt),
+                ev.location,
+              ].filter(Boolean).join(" · ");
+              const body = (
+                <>
+                  <span className="orb-check static" style={{ borderColor: "#22d3ee" }} aria-hidden="true">
+                    <i className="orb-milestone-dot" style={{ background: "#22d3ee" }} />
+                  </span>
+                  <div className="orb-task-body">
+                    <span className="orb-task-title">{ev.title}</span>
+                    <span className="orb-task-meta">
+                      <i style={{ background: "#22d3ee" }} aria-hidden="true" />
+                      GOOGLE CALENDAR{meta ? ` · ${meta}` : ""}
+                    </span>
+                  </div>
+                </>
+              );
+              return ev.htmlLink ? (
+                <a
+                  key={`google-${ev.id}`}
+                  className="orb-task milestone"
+                  href={ev.htmlLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Abrir no Google Calendar"
+                >
+                  {body}
+                  <span className="orb-task-del" aria-hidden="true"><CalendarSync size={12} /></span>
+                </a>
+              ) : (
+                <div key={`google-${ev.id}`} className="orb-task milestone">{body}</div>
+              );
+            })
+          : null}
         {showMilestones
           ? dayMilestones.map((m, i) => (
               <div key={`milestone-${m.title}-${i}`} className="orb-task milestone">

@@ -9,12 +9,14 @@ import { buildMonthGrid, isInCalendarMonth } from "@/lib/planning/month-grid";
 import { EventChip } from "./EventChip";
 import { Plus, X } from "lucide-react";
 import { PlanRow, planItemKey } from "./PlanRow";
+import { groupGoogleEventsByDate, GoogleEventChip, type GoogleCalendarEvent } from "./google-events";
 
 type SizeMode = "mobile" | "tablet" | "desktop";
 
 interface MonthViewProps {
   monthRange: { start: string; end: string };
   plans: WeeklyPlanItem[];
+  googleEvents?: GoogleCalendarEvent[];
   selectedDate: string;
   navigationDirection?: "prev" | "next" | "zoom" | null;
   importantDays: ReadonlyMap<string, readonly string[]>;
@@ -38,6 +40,7 @@ const EMPTY_REASONS: readonly string[] = [];
 export function MonthView({
   monthRange,
   plans,
+  googleEvents,
   selectedDate,
   navigationDirection,
   importantDays,
@@ -101,6 +104,8 @@ export function MonthView({
   const chipCap = sizeMode === "mobile" ? 0 : sizeMode === "tablet"
     ? CHIP_CAP_TABLET
     : desktopChipCap;
+
+  const googleByDate = useMemo(() => groupGoogleEventsByDate(googleEvents ?? []), [googleEvents]);
 
   const plansByDate = useMemo(() => {
     const grouped = new Map<string, WeeklyPlanItem[]>();
@@ -239,6 +244,7 @@ export function MonthView({
     <SelectedDayPanel
       date={selectedDate}
       plans={dayPlans}
+      googleEvents={googleByDate.get(selectedDate) ?? EMPTY_GOOGLE}
       importantReasons={selectedReasons}
       importantDaysError={importantDaysError}
       plansError={plansError}
@@ -345,6 +351,7 @@ export function MonthView({
                   key={date}
                   date={date}
                   dayPlans={plansByDate.get(date) ?? EMPTY_PLANS}
+                  dayGoogleEvents={googleByDate.get(date) ?? EMPTY_GOOGLE}
                   importantReasons={importantDays.get(date) ?? EMPTY_REASONS}
                   isAdjacent={!isInCalendarMonth(date, year, month)}
                   isToday={date === today}
@@ -390,10 +397,12 @@ export function MonthView({
 }
 
 const EMPTY_PLANS: WeeklyPlanItem[] = [];
+const EMPTY_GOOGLE: GoogleCalendarEvent[] = [];
 
 interface MonthCellProps {
   date: string;
   dayPlans: WeeklyPlanItem[];
+  dayGoogleEvents: GoogleCalendarEvent[];
   importantReasons: readonly string[];
   isAdjacent: boolean;
   isToday: boolean;
@@ -412,6 +421,7 @@ interface MonthCellProps {
 const MonthCell = memo(function MonthCell({
   date,
   dayPlans,
+  dayGoogleEvents,
   importantReasons,
   isAdjacent,
   isToday,
@@ -438,7 +448,7 @@ const MonthCell = memo(function MonthCell({
   const ariaLabel = [
     dayLabel,
     isToday ? "hoje" : null,
-    dayPlans.length ? `${dayPlans.length} ${dayPlans.length === 1 ? "plano" : "planos"}` : "sem planos",
+    dayPlans.length || dayGoogleEvents.length ? `${dayPlans.length + dayGoogleEvents.length} ${dayPlans.length + dayGoogleEvents.length === 1 ? "evento" : "eventos"}` : "sem eventos",
     completedCount ? `${completedCount} concluídos` : null,
     importantLabel ? `dia importante: ${importantLabel}` : null,
   ].filter(Boolean).join(", ");
@@ -503,6 +513,9 @@ const MonthCell = memo(function MonthCell({
                 <EventChip plan={plan} />
               </motion.div>
             ))}
+            {dayGoogleEvents.slice(0, 2).map((ev) => (
+              <GoogleEventChip key={ev.id} event={ev} compact={chipCap < 2} />
+            ))}
           </div>
         )}
       </div>
@@ -542,6 +555,7 @@ const MonthCell = memo(function MonthCell({
 export interface SelectedDayPanelProps {
   date: string;
   plans: WeeklyPlanItem[];
+  googleEvents?: GoogleCalendarEvent[];
   importantReasons: readonly string[];
   importantDaysError?: string | null;
   plansError?: string | null;
@@ -557,6 +571,7 @@ export interface SelectedDayPanelProps {
 export function SelectedDayPanel({
   date,
   plans,
+  googleEvents,
   importantReasons,
   importantDaysError,
   plansError,
@@ -647,6 +662,16 @@ export function SelectedDayPanel({
             ) : (
               <p className="mv-panel-empty">Nenhum plano para este dia.</p>
             )}
+            {(googleEvents ?? []).length > 0 ? (
+              <div className="mt-3 space-y-1.5">
+                {(googleEvents ?? []).map((ev) => (
+                  <div key={ev.id} className="flex items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-400/[.05] px-3 py-2">
+                    <GoogleEventChip event={ev} />
+                    <span className="ml-auto shrink-0 text-[9px] uppercase tracking-wide text-cyan-300/70">somente leitura</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </section>
 
           {onPlanCreate ? (

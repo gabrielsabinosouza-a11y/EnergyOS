@@ -197,6 +197,12 @@ export async function dailyCompletions(profileId: string, fromDate: string, toDa
   }));
 }
 
+/**
+ * Regra ÚNICA de "dia com foco" (usada pelo contador de streak e pelo
+ * calendário circular): sessão finalizada (ended_at) com duração ≥ 1 min.
+ */
+const FOCUS_SESSION_WHERE = `ended_at is not null and duration_minutes >= 1`;
+
 export interface StreakInfo {
   currentStreak: number;
   longestStreak: number;
@@ -237,13 +243,13 @@ export async function computeStreak(profileId: string, today: string): Promise<S
 
     // Dias com pelo menos uma sessão de foco completada (qualquer duração ≥ 1min).
     // `ended_at is not null` marca sessões finalizadas; duração 0 (abandono
-    // imediato) não conta.
+    // imediato) não conta. Mesma regra usada pelo calendário circular
+    // (FOCUS_SESSION_WHERE).
     const sessions = await client.query<{ day: string; n: string | number }>(
       `select to_char((ended_at at time zone $1)::date, 'YYYY-MM-DD') as day, count(*)::int as n
          from focus_sessions
         where profile_id = $2
-          and ended_at is not null
-          and duration_minutes >= 1
+          and ${FOCUS_SESSION_WHERE}
           and (ended_at at time zone $1)::date > ($3::date - interval '400 days')
           and (ended_at at time zone $1)::date <= $3::date
         group by day`,
@@ -394,43 +400,44 @@ for (const day of [...protectedDays, ...newProtectedDays]) {
 }
 
 /**
- * Historia real por dia para o calendario de sequencia: le diretamente do
- * streak_day_log, que e a fonte unica de verdade escrita por computeStreak.
- * Dias sem entrada no log nao aparecem (sem streak naquele dia).
+ * Estado de cada dia do calendario de sequencia para o mes informado.
+ * Le a MESMA fonte que o contador de streak (focus_sessions, mesma regra de
+ * "dia com foco") e o registro real de escudos consumidos
+ * (streak_shield_usage) — nunca o log derivado, que pode estar incompleto.
+ * Dias calculados no fuso do produto (America/Sao_Paulo), com chave local
+ * "yyyy-MM-dd".
  */
 export async function getStreakCalendar(
   profileId: string,
   year: number,
   month: number,
-): Promise<Record<string, StreakDayStatus>> {
+): Promise<Record<string, StreakCalendarDayState>> {
   parseProfileId(profileId);
 
-  const fromDate = `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  const monthStart = `${year}-${String(month + 1).padStart(2, "0")}-01`;
   const nextMonth = month === 11 ? 0 : month + 1;
   const nextYear = month === 11 ? year + 1 : year;
-  const toDateExclusive = `${nextYear}-${String(nextMonth + 1).padStart(2, "0")}-01`;
+  const monthEndExclusive = `${nextYear}-${String(nextMonth + 1).padStart(2, "0")}-01`;
 
-  const logRes = await pool.query<{ log_date: string; status: string }>(
-    `select to_char(log_date, 'YYYY-MM-DD') as log_date, status
-       from streak_day_log
-      where profile_id = $1
-        and log_date >= $2::date
-        and log_date < $3::date`,
-    [profileId, fromDate, toDateExclusive],
-  );
+  const [focusDays, protectedDays] = await Promise.all([
+    getFocusDaysBetween(profileId, monthStart, monthEndExclusive),
+    getProtectedDaysBetween(profileId, monthStart, monthEndExclusive),
+  ]);
 
-  const byDate: Record<string, StreakDayStatus> = {};
-  for (const row of logRes.rows) {
-    byDate[row.log_date] = row.status as StreakDayStatus;
-  }
-  return byDate;
+  return computeStreakDayStates({
+    today: todayIso(),
+    monthStart,
+    monthEndExclusive,
+    focusDays,
+    protectedDays,
+  });
 }
 
 /**
  * Número de DIAS DISTINTOS com foco completo por mês do ano (para o anel de
- * meses do calendário circular). Contagem independente de streak: um dia
- * conta exatamente quando o log marca 'success' (mesma definição do ícone de
- * chama); dias apenas protegidos por escudo NÃO contam.
+ * meses do calendário circular), lido da MESMA fonte do contador de streak
+ * (focus_sessions, mesma regra de "dia com foco"). Streak quebrada não
+ * reduz a contagem; escudo sem foco real não conta.
  */
 export async function getStreakMonthCounts(
   profileId: string,
@@ -438,22 +445,47 @@ export async function getStreakMonthCounts(
 ): Promise<number[]> {
   parseProfileId(profileId);
 
-  const result = await pool.query<{ month: string; days: string }>(
-    `select to_char(log_date, 'MM') as month, count(distinct log_date)::text as days
-       from streak_day_log
-      where profile_id = $1
-        and status = 'success'::streak_day_status
-        and log_date >= $2::date
-        and log_date < $3::date
-      group by month`,
-    [profileId, `${year}-01-01`, `${year + 1}-01-01`],
+  const focusDays = await getFocusDaysBetween(
+    profileId,
+    `${year}-01-01`,
+    `${year + 1}-01-01`,
   );
+  return computeMonthFocusCounts(focusDays);
+}
 
-  const counts = Array.from({ length: 12 }, () => 0);
-  for (const row of result.rows) {
-    counts[Number(row.month) - 1] = Number(row.days);
-  }
-  return counts;
+/** Dias com foco (regra única do streak) no intervalo [from, toExclusive). */
+async function getFocusDaysBetween(
+  profileId: string,
+  fromDate: string,
+  toDateExclusive: string,
+): Promise<string[]> {
+  const result = await pool.query<{ day: string }>(
+    `select distinct to_char((ended_at at time zone $1)::date, 'YYYY-MM-DD') as day
+       from focus_sessions
+      where profile_id = $2
+        and ${FOCUS_SESSION_WHERE}
+        and (ended_at at time zone $1)::date >= $3::date
+        and (ended_at at time zone $1)::date < $4::date`,
+    [APP_TIMEZONE, profileId, fromDate, toDateExclusive],
+  );
+  return result.rows.map((row) => row.day);
+}
+
+/** Dias em que um escudo foi realmente consumido no intervalo [from, to). */
+async function getProtectedDaysBetween(
+  profileId: string,
+  fromDate: string,
+  toDateExclusive: string,
+): Promise<string[]> {
+  const result = await pool.query<{ day: string }>(
+    `select to_char(used_on_date, 'YYYY-MM-DD') as day
+       from streak_shield_usage
+      where profile_id = $1
+        and used_on_date >= $2::date
+        and used_on_date < $3::date`,
+    [profileId, fromDate, toDateExclusive],
+  );
+  return result.rows.map((row) => row.day);
 }
 
 /**

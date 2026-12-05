@@ -6,12 +6,14 @@ import { Plus } from "lucide-react";
 import type { WeeklyPlanItem } from "@/types";
 import { addDays, formatLocalDate, todayIso } from "@/lib/planning/dates";
 import { PlanRow, planItemKey } from "./PlanRow";
+import { groupGoogleEventsByDate, GoogleEventChip, type GoogleCalendarEvent } from "./google-events";
 
 interface WeekDay {
   date: string;
   dayName: string;
   dayNumber: number;
   plans: WeeklyPlanItem[];
+  googleEvents: GoogleCalendarEvent[];
   isToday: boolean;
   isSelected: boolean;
 }
@@ -40,6 +42,7 @@ function AddPlanButton({ date, onPlanCreate }: AddPlanButtonProps) {
 interface WeekViewProps {
   weekRange: { start: string; end: string };
   plans: WeeklyPlanItem[];
+  googleEvents?: GoogleCalendarEvent[];
   selectedDate: string;
   onDateSelect: (date: string) => void;
   onPlanCreate: (date: string) => void;
@@ -51,6 +54,7 @@ interface WeekViewProps {
 export function WeekView({
   weekRange,
   plans,
+  googleEvents,
   selectedDate,
   onDateSelect,
   onPlanCreate,
@@ -64,6 +68,7 @@ export function WeekView({
     const timeout = window.setTimeout(() => setToday(todayIso()), 0);
     return () => window.clearTimeout(timeout);
   }, []);
+  const googleByDate = useMemo(() => groupGoogleEventsByDate(googleEvents ?? []), [googleEvents]);
   const days = useMemo<WeekDay[]>(() => Array.from({ length: 7 }, (_, index) => {
     const date = addDays(weekRange.start, index);
     return {
@@ -71,10 +76,11 @@ export function WeekView({
       dayName: formatLocalDate(date, { weekday: "short" }),
       dayNumber: Number(date.slice(8, 10)),
       plans: plans.filter((plan) => plan.planDate === date),
+      googleEvents: googleByDate.get(date) ?? [],
       isToday: date === today,
       isSelected: date === selectedDate,
     };
-  }), [plans, selectedDate, today, weekRange.start]);
+  }), [googleByDate, plans, selectedDate, today, weekRange.start]);
   const planCount = days.reduce((total, day) => total + day.plans.length, 0);
   const isCurrentWeek = days.some((day) => day.isToday);
 
@@ -132,7 +138,7 @@ export function WeekView({
               </button>
             </div>
 
-            {day.plans.length ? (
+            {day.plans.length || day.googleEvents.length ? (
               <>
                 <div className="flex min-w-0 flex-col gap-1.5">
                   {day.plans.map((plan) => (
@@ -144,6 +150,9 @@ export function WeekView({
                       onEdit={onEditPlan}
                       onDelete={onDeletePlan}
                     />
+                  ))}
+                  {day.googleEvents.map((ev) => (
+                    <GoogleEventChip key={ev.id} event={ev} />
                   ))}
                 </div>
                 <div className="mt-auto flex justify-center pt-1.5">

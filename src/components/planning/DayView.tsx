@@ -5,11 +5,14 @@ import { todayIso, formatLocalDate } from "@/lib/planning/dates";
 import type { WeeklyPlanItem } from "@/types";
 import { PlannerTimeGrid, type TimeGridDay } from "./PlannerTimeGrid";
 import { PlanRow } from "./PlanRow";
+import { isoToPlanTime, GoogleChip, type GoogleCalendarEvent } from "./google-events";
+import { toMinutes } from "@/lib/planning/time";
 import { Plus } from "lucide-react";
 
 interface DayViewProps {
   date: string;
   plans: WeeklyPlanItem[];
+  googleEvents?: GoogleCalendarEvent[];
   onToggleCompleted: (plan: WeeklyPlanItem, completed: boolean) => void;
   onEditPlan: (plan: WeeklyPlanItem) => void;
   onDeletePlan: (plan: WeeklyPlanItem) => void;
@@ -19,6 +22,7 @@ interface DayViewProps {
 export function DayView({
   date,
   plans,
+  googleEvents,
   onToggleCompleted,
   onEditPlan,
   onDeletePlan,
@@ -36,16 +40,48 @@ export function DayView({
     () => [...plans].sort((a, b) => (a.startTime ?? "99:99").localeCompare(b.startTime ?? "99:99")),
     [plans],
   );
+  const dayGoogle = useMemo(
+    () => (googleEvents ?? []).filter((ev) => {
+      const d = ev.startAt ? new Date(ev.startAt).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) : null;
+      return d === date;
+    }),
+    [googleEvents, date],
+  );
+  const timedGoogle = useMemo(
+    () => dayGoogle
+      .map((ev) => {
+        const start = toMinutes(isoToPlanTime(ev.startAt));
+        const end = toMinutes(isoToPlanTime(ev.endAt)) ?? (start != null ? start + 60 : null);
+        if (start == null || end == null || end <= start) return null;
+        return { id: ev.id, title: ev.title, start, end };
+      })
+      .filter((x): x is { id: string; title: string; start: number; end: number } => x !== null),
+    [dayGoogle],
+  );
   const gridDays: TimeGridDay[] = useMemo(
     () => [{
       date,
       today: isToday,
       selected: true,
       events: sorted.filter((plan) => Boolean(plan.startTime)),
+      googleEvents: timedGoogle,
     }],
-    [date, isToday, sorted],
+    [date, isToday, sorted, timedGoogle],
   );
-  const nextEvent = sorted.find((plan) => !plan.completedAt && plan.startTime) ?? null;
+  // "Próximo evento" considera planos E google (ordenado por horário).
+  const nextCandidates = useMemo(() => {
+    const planNext = sorted.find((plan) => !plan.completedAt && plan.startTime);
+    const gMin = timedGoogle.reduce((min, ev) => Math.min(min, ev.start), Infinity);
+    const gNext = Number.isFinite(gMin) ? timedGoogle.find((ev) => ev.start === gMin) : null;
+    if (!planNext) return gNext ? { kind: "google" as const, plan: null, google: gNext } : null;
+    if (!gNext) return { kind: "plan" as const, plan: planNext, google: null };
+    const planStart = toMinutes(planNext.startTime) ?? Infinity;
+    return planStart <= gNext.start
+      ? { kind: "plan" as const, plan: planNext, google: null }
+      : { kind: "google" as const, plan: null, google: gNext };
+  }, [sorted, timedGoogle]);
+  const nextEvent = nextCandidates?.kind === "plan" ? nextCandidates.plan : null;
+  const nextGoogle = nextCandidates?.kind === "google" ? nextCandidates.google : null;
   const completedCount = sorted.filter((plan) => Boolean(plan.completedAt)).length;
 
   return (
@@ -105,15 +141,26 @@ export function DayView({
           </div>
         </div>
 
-        {nextEvent ? (
+        {nextEvent || nextGoogle ? (
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] p-3">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">Próximo evento</p>
-            <button type="button" onClick={() => onEditPlan(nextEvent)} className="mt-2 min-w-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">
-              <span className="block truncate text-[13px] font-semibold text-[var(--text)]">{nextEvent.title || "(sem título)"}</span>
-              <span className="text-[11px] tabular-nums text-[var(--text-faint)]">
-                {nextEvent.startTime}{nextEvent.durationMinutes ? ` · ${nextEvent.durationMinutes} min` : ""}
-              </span>
-            </button>
+            {nextEvent ? (
+              <button type="button" onClick={() => onEditPlan(nextEvent)} className="mt-2 min-w-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">
+                <span className="block truncate text-[13px] font-semibold text-[var(--text)]">{nextEvent.title || "(sem título)"}</span>
+                <span className="text-[11px] tabular-nums text-[var(--text-faint)]">
+                  {nextEvent.startTime}{nextEvent.durationMinutes ? ` · ${nextEvent.durationMinutes} min` : ""}
+                </span>
+              </button>
+            ) : nextGoogle ? (
+              <div className="mt-2 min-w-0">
+                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-cyan-100">
+                  <GoogleChip /> <span className="truncate">{nextGoogle.title}</span>
+                </span>
+                <span className="text-[11px] tabular-nums text-[var(--text-faint)]">
+                  {String(Math.floor(nextGoogle.start / 60)).padStart(2, "0")}:{String(nextGoogle.start % 60).padStart(2, "0")}
+                </span>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -121,7 +168,7 @@ export function DayView({
           <h3 id="day-plan-list-title" className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">
             Todos os planos
           </h3>
-          {sorted.length ? (
+          {sorted.length || dayGoogle.length ? (
             <div className="flex min-w-0 flex-col gap-1.5">
               {sorted.map((plan) => (
                 <PlanRow
@@ -131,6 +178,13 @@ export function DayView({
                   onEdit={onEditPlan}
                   onDelete={onDeletePlan}
                 />
+              ))}
+              {dayGoogle.map((ev) => (
+                <div key={ev.id} className="flex items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-400/[.05] px-2.5 py-2">
+                  <GoogleChip />
+                  <span className="min-w-0 flex-1 truncate text-xs text-cyan-100">{ev.title}</span>
+                  <span className="shrink-0 font-mono text-[10px] text-cyan-300/70">{isoToPlanTime(ev.startAt) ?? ""}</span>
+                </div>
               ))}
             </div>
           ) : (

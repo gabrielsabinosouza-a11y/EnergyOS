@@ -24,9 +24,10 @@ import { WeekView } from "@/components/planning/WeekView";
 import { DayView } from "@/components/planning/DayView";
 import { PlanDialog } from "@/components/planning/PlanDialog";
 import { PlanRow } from "@/components/planning/PlanRow";
+import type { GoogleCalendarEvent, CalendarSyncState } from "@/components/planning/google-events";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, CalendarSync, TriangleAlert } from "lucide-react";
 import { RewardClaimModal } from "@/components/reward-claim-modal";
 import { PLANNER_TASK_REWARD } from "@/lib/daily-limits";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -137,6 +138,8 @@ export default function PlanningPage() {
   const [goalDeadlines, setGoalDeadlines] = useState<Array<{ date: string; title: string }>>([]);
   const [goalDeadlinesError, setGoalDeadlinesError] = useState<string | null>(null);
   const [plansError, setPlansError] = useState<string | null>(null);
+  const [googleEvents, setGoogleEvents] = useState<GoogleCalendarEvent[]>([]);
+  const [calendarSync, setCalendarSync] = useState<CalendarSyncState | null>(null);
   const [feedback, setFeedback] = useState<{ message: string; error: boolean } | null>(null);
   const [rewardModal, setRewardModal] = useState<{ coins: number; xp: number; baseXp: number; balance?: number } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -363,6 +366,22 @@ export default function PlanningPage() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [openCreate, planningDate, view]);
+
+  // Google Calendar (read-only): eventos externos do período visível.
+  useEffect(() => {
+    if (!user || !dateReady) return;
+    let current = true;
+    api.getCalendarEvents(dataRange.start, dataRange.end)
+      .then((res) => {
+        if (!current) return;
+        setGoogleEvents(res.events);
+        setCalendarSync(res.sync);
+      })
+      .catch(() => {
+        if (!current) return;
+      });
+    return () => { current = false; };
+  }, [dataRange.end, dataRange.start, dateReady, user]);
 
   const inRange = (start: string, end: string) => (plan: WeeklyPlanItem) =>
     plan.planDate && plan.planDate >= start && plan.planDate <= end;
@@ -735,6 +754,24 @@ export default function PlanningPage() {
         </div>
 
         <div className={`flex flex-col px-4 pt-3 sm:px-6 ${view === "week" ? "flex-none gap-4" : "min-h-0 flex-1 gap-3"}`}>
+          {calendarSync?.connected && !calendarSync.enabled ? (
+            <p className="flex items-center gap-1.5 rounded-lg border border-amber-400/25 bg-amber-400/[.07] px-3 py-1.5 text-[11px] text-amber-200" role="status">
+              <TriangleAlert size={12} aria-hidden />
+              Sincronização com Google Calendar pausada — ative em Configurações.
+            </p>
+          ) : null}
+          {calendarSync?.connected && calendarSync.enabled && calendarSync.lastSyncError ? (
+            <p className="flex items-center gap-1.5 rounded-lg border border-red-400/25 bg-red-400/[.07] px-3 py-1.5 text-[11px] text-red-200" role="alert">
+              <TriangleAlert size={12} aria-hidden />
+              Falha na sincronização com o Google Calendar — nova tentativa no próximo ciclo.
+            </p>
+          ) : null}
+          {calendarSync?.connected && calendarSync.enabled && !calendarSync.lastSyncError ? (
+            <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[var(--text-faint)]" role="status">
+              <CalendarSync size={11} className="text-cyan-300" aria-hidden />
+              Google Calendar sincronizado
+            </p>
+          ) : null}
           {plansError && view !== "week" ? (
             <p className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-400" role="alert">
               {plansError}
@@ -766,6 +803,7 @@ export default function PlanningPage() {
                   onToggleCompleted={handleToggleCompleted}
                   onEditPlan={openEdit}
                   onDeletePlan={requestDelete}
+                  googleEvents={googleEvents}
                 />
               </motion.div>
             )}
@@ -781,6 +819,7 @@ export default function PlanningPage() {
                 <WeekView
                   weekRange={week}
                   plans={weekTasks}
+                  googleEvents={googleEvents}
                   selectedDate={planningDate}
                   onDateSelect={(date) => {
                     setSelectedDate(date);
@@ -794,6 +833,7 @@ export default function PlanningPage() {
                   monthStart={month.start}
                   monthEnd={month.end}
                   plans={monthGridTasks}
+                  googleEvents={googleEvents}
                   selectedDate={planningDate}
                   onDateSelect={(date) => {
                     setSelectedDate(date);
@@ -814,6 +854,7 @@ export default function PlanningPage() {
                 <DayView
                   date={selectedDate}
                   plans={dayTasks}
+                  googleEvents={googleEvents}
                   onToggleCompleted={handleToggleCompleted}
                   onEditPlan={openEdit}
                   onDeletePlan={requestDelete}
@@ -833,6 +874,7 @@ export default function PlanningPage() {
                 <YearOrbitView
                   year={Number(year.start.slice(0, 4))}
                   plans={yearTasks}
+                  googleEvents={googleEvents}
                   milestones={goalDeadlines}
                   selectedDate={selectedDate}
                   onSelectDate={setSelectedDate}

@@ -21,6 +21,7 @@ import {
   type OrbitChip,
 } from "@/lib/planning/year-orbit";
 import { YearOrbitPanel, type OrbitMilestone } from "./YearOrbitPanel";
+import { isoToPlanDate, isoToPlanTime, type GoogleCalendarEvent } from "./google-events";
 
 /**
  * "Ano" view — full-bleed port of the ORBITAL CodePen dial.
@@ -31,6 +32,7 @@ import { YearOrbitPanel, type OrbitMilestone } from "./YearOrbitPanel";
 interface YearOrbitViewProps {
   year: number;
   plans: WeeklyPlanItem[];
+  googleEvents?: GoogleCalendarEvent[];
   /** Goal deadlines shown as read-only milestone nodes/items. */
   milestones?: OrbitMilestone[];
   selectedDate: string;
@@ -74,6 +76,7 @@ interface DialTask {
   done: boolean;
   ring: number;
   milestone?: boolean;
+  google?: boolean;
 }
 
 function buildYearDays(year: number): { days: DialDay[]; indexByKey: Map<string, number> } {
@@ -153,6 +156,7 @@ interface EngineApi {
 export function YearOrbitView({
   year,
   plans,
+  googleEvents,
   milestones = [],
   selectedDate,
   onSelectDate,
@@ -200,16 +204,33 @@ export function YearOrbitView({
         milestone: true,
       });
     });
+    (googleEvents ?? []).forEach((ev) => {
+      const key = isoToPlanDate(ev.startAt);
+      if (!key) return;
+      push(key, {
+        id: `google-${ev.id}`,
+        title: ev.title,
+        time: isoToPlanTime(ev.startAt),
+        color: "#22d3ee",
+        done: false,
+        ring: hashRing(ev.id),
+        google: true,
+      });
+    });
     return map;
-  }, [plans, milestones]);
+  }, [plans, milestones, googleEvents]);
 
   const pendingNodeCount = useMemo(
-    () => plans.filter((p) => !p.completedAt && !p.skipped).length + milestones.length,
-    [plans, milestones],
+    () => plans.filter((p) => !p.completedAt && !p.skipped).length + milestones.length + (googleEvents?.length ?? 0),
+    [plans, milestones, googleEvents],
   );
 
   const dayPlans = useMemo(() => plans.filter((p) => p.planDate === selectedDate), [plans, selectedDate]);
   const dayMilestones = useMemo(() => milestones.filter((m) => m.date === selectedDate), [milestones, selectedDate]);
+  const dayGoogle = useMemo(
+    () => (googleEvents ?? []).filter((ev) => isoToPlanDate(ev.startAt) === selectedDate),
+    [googleEvents, selectedDate],
+  );
 
   // Focal readout — derived from the single source of truth (selectedDate).
   const readout = useMemo(() => {
@@ -1190,6 +1211,7 @@ export function YearOrbitView({
           date={selectedDate}
           items={dayPlans}
           milestones={dayMilestones}
+          googleItems={dayGoogle}
           onSelectDate={onSelectDate}
           onToggleCompleted={onToggleCompleted}
           onEditPlan={onEditPlan}

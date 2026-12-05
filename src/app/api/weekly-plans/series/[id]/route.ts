@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
+import { markCalendarDirty } from "@/lib/calendar-sync";
 import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
 import {
   ensureWeeklyPlanSeriesSchema,
@@ -24,6 +25,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   return handleRoute(async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
+    void markCalendarDirty(profileId);
     await ensureWeeklyPlanSeriesSchema();
     const { id } = await params;
     const body = await readJsonBody(request);
@@ -53,6 +55,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   return handleRoute(async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
+    void markCalendarDirty(profileId);
     await ensureWeeklyPlanSeriesSchema();
     const { id } = await params;
     await deleteWeeklyPlanSeries(profileId, Number(id));

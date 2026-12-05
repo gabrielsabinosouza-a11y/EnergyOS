@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
+import { markCalendarDirty } from "@/lib/calendar-sync";
 import { listWeeklyPlans, createWeeklyPlan } from "@/lib/db/weekly-plans";
 import { ensureWeeklyPlanSeriesSchema, listWeeklyPlanOccurrences, listWeeklyPlanOccurrencesRange, listUnscheduledPlanItems } from "@/lib/db/weekly-plans-series";
 
@@ -38,6 +39,7 @@ export async function POST(request: NextRequest) {
   return handleRoute(async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
+    void markCalendarDirty(profileId);
     await ensureWeeklyPlanSeriesSchema();
 
     const body = await readJsonBody(request);

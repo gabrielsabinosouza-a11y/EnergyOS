@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, Suspense } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { deleteUser, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "firebase/auth";
 import { useAuthRedirect } from "@/lib/auth-context";
@@ -9,7 +9,7 @@ import { auth } from "@/lib/firebase";
 import {
   AlertCircle, Bell, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Gem, HelpCircle, KeyRound,
   Loader2, LogOut, Monitor, Moon, Palette, RefreshCw, ShieldCheck, Smartphone,
-  Sparkles, Sun, Trash2, Users, Zap,
+  Sparkles, Sun, Trash2, Users, Zap, CalendarSync,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,6 +20,7 @@ import { Header } from "@/components/navigation";
 import { notificationPermission, requestNotificationPermission } from "@/lib/reminders";
 import { getActiveSeason, SEASONS } from "@/config/seasons";
 import { normalizeSettingsTime, sleepDurationMinutes } from "@/lib/settings-time";
+import { GoogleCalendarCard } from "@/components/settings/google-calendar-card";
 
 type SettingsForm = Omit<UserSettings, "profileId">;
 type SettingKey = keyof SettingsForm;
@@ -131,7 +132,7 @@ export default function ConfiguracoesPage() {
   }, [loadSettings]);
 
   useEffect(() => {
-    const ids = ["appearance", "social", "schedule", "reminders", "premium", "app"];
+    const ids = ["appearance", "social", "schedule", "reminders", "premium", "integrations", "app"];
     const elements = ids.map((id) => document.getElementById(id)).filter((element): element is HTMLElement => !!element);
     const observer = new IntersectionObserver((entries) => {
       const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
@@ -598,6 +599,10 @@ export default function ConfiguracoesPage() {
                     </span>
                     <ChevronRight size={16} className="shrink-0 text-[var(--text-muted)]" />
                   </Link>
+                </SettingsSection>
+
+                <SettingsSection id="integrations" title="Integrações" kicker="SINCRONIZE SEU FLUXO" icon={<CalendarSync size={18} />} delay={0.19} reducedMotion={reduceMotion}>
+                  <Suspense fallback={null}><GoogleCalendarCard /></Suspense>
                 </SettingsSection>
 
                 <SettingsSection id="app" title="App" kicker="ENERGYOS EM TODO LUGAR" icon={<Smartphone size={18} />} delay={0.16} reducedMotion={reduceMotion}>

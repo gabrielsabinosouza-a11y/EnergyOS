@@ -323,6 +323,19 @@ export const api = {
       method: "POST",
     }),
 
+  // Google Calendar sync (Premium)
+  getCalendarEvents: (from: string, to: string) =>
+    request<{
+      events: { id: string; title: string; description: string | null; startAt: string | null; endAt: string | null; isAllDay: boolean; htmlLink: string | null }[];
+      sync: { configured: boolean; connected: boolean; email: string | null; enabled: boolean; premium: boolean; lastSyncAt: string | null; lastSyncError: string | null };
+    }>(`/api/calendar/events?from=${from}&to=${to}`),
+  getCalendarSyncStatus: () =>
+    request<{ configured: boolean; connected: boolean; email: string | null; enabled: boolean; premium: boolean; lastSyncAt: string | null; lastSyncError: string | null }>("/api/calendar/google/status"),
+  calendarSyncAction: (action: "sync" | "pause" | "resume" | "disconnect") =>
+    request<{ ok: boolean; error?: string }>("/api/calendar/google/status", { method: "POST", body: JSON.stringify({ action }) }),
+  getCalendarConnectUrl: () =>
+    request<{ url: string }>("/api/calendar/google/connect", { method: "POST" }),
+
   // Notifications
   getNotifications: (limit = 20, offset = 0) =>
     request<{ notifications: AppNotification[]; unreadCount: number; total: number; hasMore: boolean }>(

@@ -13,6 +13,8 @@ export interface TimeGridDay {
   selected: boolean;
   /** Eventos timed (com horário) do dia, ordenados por início. */
   events: WeeklyPlanItem[];
+  /** Eventos Google (read-only) — minutos desde meia-noite no fuso do app. */
+  googleEvents?: { id: string; title: string; start: number; end: number }[];
 }
 
 function currentPlannerMinutes(): number {
@@ -141,6 +143,21 @@ function DayColumn({ day, onSlotClick, onEventClick, nowMinutes }: DayColumnProp
       {events.map(({ plan, layout }) => (
         <EventBlock key={planItemKey(plan)} plan={plan} layout={layout} onClick={() => onEventClick?.(plan)} />
       ))}
+
+      {(day.googleEvents ?? []).map((ev) => {
+        const top = (ev.start / 60) * HOUR_HEIGHT;
+        const height = Math.max(18, ((ev.end - ev.start) / 60) * HOUR_HEIGHT);
+        return (
+          <div
+            key={`g-${ev.id}`}
+            className="absolute left-0.5 right-0.5 overflow-hidden rounded-md border border-cyan-300/40 bg-cyan-400/15 px-1.5 py-0.5 text-[9px] font-medium text-cyan-100"
+            style={{ top, height }}
+            title={`${ev.title} — Google Calendar (somente leitura)`}
+          >
+            <span className="block truncate">{ev.title}</span>
+          </div>
+        );
+      })}
 
       {day.today && nowMinutes !== null ? (
         <div className="planner-now-line" style={{ top: nowTop }}>

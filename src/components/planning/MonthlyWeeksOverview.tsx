@@ -4,6 +4,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Plus, CalendarDays, Sparkles } from "lucide-react";
+import { CalendarSync } from "lucide-react";
+import { groupGoogleEventsByDate, type GoogleCalendarEvent } from "./google-events";
 import type { WeeklyPlanItem } from "@/types";
 import {
   addDays,
@@ -16,6 +18,7 @@ type Props = {
   monthStart: string;
   monthEnd: string;
   plans: WeeklyPlanItem[];
+  googleEvents?: GoogleCalendarEvent[];
   selectedDate: string;
   onDateSelect: (date: string) => void;
   onPlanCreate: (date: string) => void;
@@ -24,6 +27,7 @@ type Props = {
 type CalendarDay = {
   date: string;
   plans: WeeklyPlanItem[];
+  googleEvents: GoogleCalendarEvent[];
 };
 
 type CalendarWeek = {
@@ -37,6 +41,7 @@ export function MonthlyWeeksOverview({
   monthStart,
   monthEnd,
   plans,
+  googleEvents,
   selectedDate,
   onDateSelect,
   onPlanCreate,
@@ -61,6 +66,8 @@ export function MonthlyWeeksOverview({
     return grouped;
   }, [plans]);
 
+  const googleByDate = useMemo(() => groupGoogleEventsByDate(googleEvents ?? []), [googleEvents]);
+
 
 
   const weeks = useMemo(() => {
@@ -82,6 +89,7 @@ export function MonthlyWeeksOverview({
         days.push({
           date,
           plans: plansByDate.get(date) ?? [],
+          googleEvents: googleByDate.get(date) ?? [],
         });
       }
 
@@ -90,9 +98,9 @@ export function MonthlyWeeksOverview({
     }
 
     return result;
-  }, [monthStart, monthEnd, plansByDate]);
+  }, [monthStart, monthEnd, plansByDate, googleByDate]);
 
-  const totalPlans = plans.length;
+  const totalPlans = plans.length + (googleEvents?.length ?? 0);
   const completedPlans = plans.filter((plan) => Boolean(plan.completedAt)).length;
   const completionRate =
     totalPlans > 0 ? Math.round((completedPlans / totalPlans) * 100) : 0;
@@ -327,6 +335,16 @@ export function MonthlyWeeksOverview({
                   {day.plans.length > 4 && (
                     <span className="text-[9px] leading-none text-slate-500">
                       +{day.plans.length - 4}
+                    </span>
+                  )}
+
+                  {day.googleEvents.length > 0 && (
+                    <span
+                      className="ml-auto flex items-center gap-0.5 rounded-full border border-cyan-300/30 bg-cyan-400/10 px-1 py-px text-[8px] font-bold text-cyan-200"
+                      title={`${day.googleEvents.length} evento(s) do Google Calendar`}
+                    >
+                      <CalendarSync size={8} aria-hidden />
+                      {day.googleEvents.length}
                     </span>
                   )}
 
