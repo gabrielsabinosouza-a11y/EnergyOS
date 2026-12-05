@@ -330,14 +330,29 @@ export function groupPinnedToChatMessage(p: GroupPinnedMessage): ChatMessage {
   };
 }
 
+export interface GroupMemberPreview {
+  id: string;
+  displayName: string;
+  photoUrl?: string;
+  role: GroupRole;
+}
+
 export interface GroupSummary {
   id: number;
   name: string;
   avatarEmoji: string;
   avatarUrl?: string;
+  description?: string;
   memberCount: number;
+  /** Members currently in an open focus session (live presence). */
   focusNowCount?: number;
   weeklyFocusMinutes: number;
+  /** Group focus minutes contributed today (America/Sao_Paulo product day). */
+  todayFocusMinutes?: number;
+  /** Current user's position in today's group focus ranking (1-based, contributors only). */
+  myRank?: number;
+  /** Up to 4 member previews for avatar stacks. */
+  membersPreview?: GroupMemberPreview[];
   unreadCount: number;
   /** Unread group messages where the current user was @-mentioned (or @everyone). */
   mentionCount: number;
@@ -524,6 +539,7 @@ export interface UserSettings {
   notificationsEnabled: boolean;
   plannerRemindersEnabled?: boolean;
   preferredTheme: "system" | "light" | "dark";
+  timezone?: string;
   sleepTime?: string;
   focusTime?: string;
   coins: number;

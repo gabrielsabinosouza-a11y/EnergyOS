@@ -3,7 +3,7 @@ import { NotFoundError } from "../errors";
 import { ValidationError, parseProfileId, parseNumber } from "./validation";
 import { weekStartIso, todayIso, addDaysIso } from "./dates";
 
-export type Period = "WEEK" | "MONTH" | "YEAR" | "ALL_TIME";
+export type Period = "TODAY" | "WEEK" | "MONTH" | "YEAR" | "ALL_TIME";
 
 export interface GroupFocusContribution {
   id: number;
@@ -69,6 +69,8 @@ export function getPeriodRange(period: Period): { start: string | null; end: str
   const today = todayIso();
 
   switch (period) {
+    case "TODAY":
+      return { start: today, end: addDaysIso(today, 1) };
     case "WEEK":
       const weekStart = weekStartIso(today);
       return { start: weekStart, end: addDaysIso(weekStart, 7) };

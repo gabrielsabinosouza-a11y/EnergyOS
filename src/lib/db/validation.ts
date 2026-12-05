@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { normalizeSettingsTime } from "@/lib/settings-time";
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -35,8 +36,10 @@ export function parseOptionalDate(value: unknown, field: string): string | undef
 
 export function parseOptionalTime(value: unknown, field: string): string | null {
   if (value === undefined || value === null || value === "") return null;
-  if (typeof value !== "string" || !TIME_PATTERN.test(value)) throw new ValidationError(`${field} deve estar no formato HH:mm.`);
-  return value.slice(0, 5);
+  if (typeof value !== "string") throw new ValidationError(`${field} deve estar no formato HH:mm.`);
+  const normalized = normalizeSettingsTime(value);
+  if (!normalized || !TIME_PATTERN.test(normalized)) throw new ValidationError(`${field} deve estar no formato HH:mm.`);
+  return normalized;
 }
 
 export function parseProfileId(value: unknown): string {

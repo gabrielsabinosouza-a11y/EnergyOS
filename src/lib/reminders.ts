@@ -1,5 +1,7 @@
 "use client";
 
+import { TZDate } from "@date-fns/tz";
+
 /**
  * Local (OS-level) reminders for energyOS.
  *
@@ -20,6 +22,7 @@ export interface ReminderConfig {
   checkinTime?: string; // "HH:MM"
   focusTime?: string; // "HH:MM"
   sleepTime?: string; // "HH:MM"
+  timezone?: string;
 }
 
 let timers: ReturnType<typeof setTimeout>[] = [];
@@ -27,11 +30,11 @@ let installedListener = false;
 let currentCfg: ReminderConfig | null = null;
 
 /** Milliseconds until the next occurrence of an "HH:MM" local wall-clock time. */
-function msUntil(hhmm: string): number {
+function msUntil(hhmm: string, timezone = "America/Sao_Paulo"): number {
   const [h, m] = hhmm.split(":").map(Number);
   const now = new Date();
-  const next = new Date(now);
-  next.setHours(h, m, 0, 0);
+  const zonedNow = new TZDate(now, timezone);
+  const next = new TZDate(zonedNow.getFullYear(), zonedNow.getMonth(), zonedNow.getDate(), h, m, timezone);
   if (next.getTime() < now.getTime()) next.setDate(next.getDate() + 1);
   // Guard: in rare DST edge cases the computed delay is past 2^31-1 ms.
   return Math.max(0, Math.min(next.getTime() - now.getTime(), 2 ** 31 - 1000));
@@ -98,7 +101,7 @@ function scheduleOne(key: "checkinEnabled" | "focusEnabled" | "sleepEnabled", cf
     osNotify(title, body, tag);
     timers = timers.filter((t) => t !== timer);
     scheduleOne(key, cfg);
-  }, msUntil(hhmm));
+  }, msUntil(hhmm, cfg.timezone));
   timers.push(timer);
 }
 

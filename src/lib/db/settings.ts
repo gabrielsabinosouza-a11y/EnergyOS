@@ -15,6 +15,7 @@ const THEMES = ["system", "light", "dark"] as const;
 interface SettingsRow {
   notifications_enabled: boolean;
   preferred_theme: UserSettings["preferredTheme"];
+  timezone?: string;
   sleep_time: string | null;
   focus_time: string | null;
   coins: number;
@@ -35,6 +36,7 @@ function toSettings(profileId: string, row: SettingsRow): UserSettings {
     profileId,
     notificationsEnabled: row.notifications_enabled,
     preferredTheme: row.preferred_theme,
+    timezone: row.timezone ?? "America/Sao_Paulo",
     sleepTime: row.sleep_time ? row.sleep_time.slice(0, 5) : undefined,
     focusTime: row.focus_time ? row.focus_time.slice(0, 5) : undefined,
     coins: row.coins ?? 0,
@@ -56,7 +58,7 @@ export async function getSettings(profileId: string): Promise<UserSettings> {
   const result = await pool.query<SettingsRow>(
     `select notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
             onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-            seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible
+            seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, timezone
      from user_settings where profile_id = $1`,
     [profileId],
   );
@@ -65,6 +67,7 @@ export async function getSettings(profileId: string): Promise<UserSettings> {
       profileId,
       notificationsEnabled: true,
       preferredTheme: "dark",
+      timezone: "America/Sao_Paulo",
       coins: 0,
       soundNotificationsEnabled: true,
       onboardingCompleted: false,
@@ -107,65 +110,66 @@ export async function setStoreNotificationSeen(profileId: string, seen: boolean)
      on conflict (profile_id) do update set store_notification_seen = excluded.store_notification_seen
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, timezone`,
     [profileId, seen],
   );
   return toSettings(profileId, result.rows[0]);
 }
 
-export async function saveSettings(profileId: string, input: SaveSettingsInput): Promise<UserSettings> {
-  parseProfileId(profileId);
-  await ensureProfile(profileId);
+export function buildSettingsUpsert(profileId: string, input: SaveSettingsInput): { query: string; values: unknown[] } | null {
+  const columns = ["profile_id"];
+  const values: unknown[] = [profileId];
+  const updates: string[] = [];
+  const add = (column: string, value: unknown) => {
+    columns.push(column);
+    values.push(value);
+    updates.push(`${column} = excluded.${column}`);
+  };
 
-  const notificationsEnabled = parseBoolean(input.notificationsEnabled ?? true, "Notificações", true);
-  const preferredTheme = parseEnum(input.preferredTheme ?? "dark", THEMES, "Tema");
-  const sleepTime = input.sleepTime === undefined ? null : parseOptionalTime(input.sleepTime, "Horário de sono");
-  const focusTime = input.focusTime === undefined ? null : parseOptionalTime(input.focusTime, "Horário de foco");
-  const soundNotificationsEnabled = parseBoolean(input.soundNotificationsEnabled ?? true, "Sons de notificação", true);
-  const onboardingCompleted = parseBoolean(input.onboardingCompleted ?? false, "Onboarding", true);
-  const reminderCheckinEnabled = parseBoolean(input.reminderCheckinEnabled ?? false, "Lembrete de check-in", true);
-  const reminderFocusEnabled = parseBoolean(input.reminderFocusEnabled ?? false, "Lembrete de foco", true);
-  const reminderSleepEnabled = parseBoolean(input.reminderSleepEnabled ?? false, "Lembrete de sono", true);
-  const seasonalThemesEnabled = parseBoolean(input.seasonalThemesEnabled ?? true, "Temas sazonais", true);
-  // 'auto'/null = follow the calendar; a SeasonId forces that theme as a
-  // per-user preview. undefined leaves the stored value untouched (partial
-  // saves like onboardingCompleted must not reset the user's choice).
-  let seasonalTheme: string | null = null;
+  if (input.notificationsEnabled !== undefined) add("notifications_enabled", parseBoolean(input.notificationsEnabled, "Notificações"));
+  if (input.preferredTheme !== undefined) add("preferred_theme", parseEnum(input.preferredTheme, THEMES, "Tema"));
+  if (input.sleepTime !== undefined) add("sleep_time", parseOptionalTime(input.sleepTime, "Horário de sono"));
+  if (input.focusTime !== undefined) add("focus_time", parseOptionalTime(input.focusTime, "Horário de foco"));
+  if (input.soundNotificationsEnabled !== undefined) add("sound_notifications_enabled", parseBoolean(input.soundNotificationsEnabled, "Sons de notificação"));
+  if (input.onboardingCompleted !== undefined) add("onboarding_completed", parseBoolean(input.onboardingCompleted, "Onboarding"));
+  if (input.reminderCheckinEnabled !== undefined) add("reminder_checkin_enabled", parseBoolean(input.reminderCheckinEnabled, "Lembrete de check-in"));
+  if (input.reminderFocusEnabled !== undefined) add("reminder_focus_enabled", parseBoolean(input.reminderFocusEnabled, "Lembrete de foco"));
+  if (input.reminderSleepEnabled !== undefined) add("reminder_sleep_enabled", parseBoolean(input.reminderSleepEnabled, "Lembrete de sono"));
+  if (input.seasonalThemesEnabled !== undefined) add("seasonal_themes_enabled", parseBoolean(input.seasonalThemesEnabled, "Temas sazonais"));
+
+  // 'auto'/null follows the calendar; omitted means leave the stored choice alone.
   if (input.seasonalTheme !== undefined) {
     const raw = input.seasonalTheme;
     if (raw === null || raw === "auto") {
-      seasonalTheme = null;
+      add("seasonal_theme", null);
     } else if (SEASON_IDS.has(raw)) {
-      seasonalTheme = raw;
+      add("seasonal_theme", raw);
     } else {
       throw new ValidationError("Tema sazonal inválido.");
     }
   }
-  const seasonalThemeProvided = input.seasonalTheme !== undefined;
 
-  const result = await pool.query<SettingsRow>(
-    `insert into user_settings (profile_id, notifications_enabled, preferred_theme, sleep_time, focus_time, sound_notifications_enabled,
-                                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-                                seasonal_themes_enabled, seasonal_theme)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-     on conflict (profile_id) do update set
-       notifications_enabled = excluded.notifications_enabled,
-       preferred_theme = excluded.preferred_theme,
-       sleep_time = excluded.sleep_time,
-       focus_time = excluded.focus_time,
-       sound_notifications_enabled = excluded.sound_notifications_enabled,
-       onboarding_completed = excluded.onboarding_completed,
-       reminder_checkin_enabled = excluded.reminder_checkin_enabled,
-       reminder_focus_enabled = excluded.reminder_focus_enabled,
-       reminder_sleep_enabled = excluded.reminder_sleep_enabled,
-       seasonal_themes_enabled = excluded.seasonal_themes_enabled,
-       seasonal_theme = case when $13::boolean then excluded.seasonal_theme else user_settings.seasonal_theme end
+  if (updates.length === 0) return null;
+  return {
+    query: `insert into user_settings (${columns.join(", ")})
+     values (${values.map((_, index) => `$${index + 1}`).join(", ")})
+     on conflict (profile_id) do update set ${updates.join(", ")}
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
-    [profileId, notificationsEnabled, preferredTheme, sleepTime, focusTime, soundNotificationsEnabled,
-     onboardingCompleted, reminderCheckinEnabled, reminderFocusEnabled, reminderSleepEnabled,
-     seasonalThemesEnabled, seasonalTheme, seasonalThemeProvided],
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, timezone`,
+    values,
+  };
+}
+
+export async function saveSettings(profileId: string, input: SaveSettingsInput): Promise<UserSettings> {
+  parseProfileId(profileId);
+  await ensureProfile(profileId);
+  const upsert = buildSettingsUpsert(profileId, input);
+  if (!upsert) return getSettings(profileId);
+
+  const result = await pool.query<SettingsRow>(
+    upsert.query,
+    upsert.values,
   );
   return toSettings(profileId, result.rows[0]);
 }

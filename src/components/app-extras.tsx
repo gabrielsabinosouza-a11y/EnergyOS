@@ -21,6 +21,7 @@ function toReminderConfig(s: UserSettings): ReminderConfig {
     sleepEnabled: s.reminderSleepEnabled,
     focusTime: s.focusTime,
     sleepTime: s.sleepTime,
+    timezone: s.timezone ?? "America/Sao_Paulo",
   };
 }
 

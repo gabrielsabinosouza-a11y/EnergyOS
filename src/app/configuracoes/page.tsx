@@ -1,21 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { motion, LayoutGroup } from "framer-motion";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { deleteUser, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "firebase/auth";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { useTheme } from "@/lib/theme-provider";
 import { auth } from "@/lib/firebase";
-import { Loader2, LogOut, Trash2, Check, ChevronLeft, Bell, Smartphone, HelpCircle, KeyRound } from "lucide-react";
+import {
+  AlertCircle, Bell, Check, CheckCircle2, ChevronLeft, Clock3, HelpCircle, KeyRound,
+  Loader2, LogOut, Monitor, Moon, Palette, RefreshCw, ShieldCheck, Smartphone,
+  Sparkles, Sun, Trash2, Users, Zap,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { UserSettings } from "@/types";
 import { api } from "@/lib/api-client";
 import { AppShell } from "@/components/app-shell";
 import { Header } from "@/components/navigation";
-import { requestNotificationPermission, notificationPermission } from "@/lib/reminders";
+import { notificationPermission, requestNotificationPermission } from "@/lib/reminders";
+import { getActiveSeason, SEASONS } from "@/config/seasons";
+import { normalizeSettingsTime, sleepDurationMinutes } from "@/lib/settings-time";
 
-type SettingsForm = Omit<UserSettings, "profileId" | "dailyFocusRankingVisible">;
+type SettingsForm = Omit<UserSettings, "profileId">;
+type SettingKey = keyof SettingsForm;
+type SaveState = "saving" | "saved" | "error";
 
 const defaultSettings: SettingsForm = {
   notificationsEnabled: true,
@@ -30,6 +38,7 @@ const defaultSettings: SettingsForm = {
   reminderSleepEnabled: false,
   seasonalThemesEnabled: true,
   seasonalTheme: "auto",
+  dailyFocusRankingVisible: true,
 };
 
 export default function ConfiguracoesPage() {
@@ -37,18 +46,22 @@ export default function ConfiguracoesPage() {
   const userId = user?.uid;
   const { setTheme: setUITheme } = useTheme();
   const router = useRouter();
-
   const [form, setForm] = useState<SettingsForm>(defaultSettings);
-  const [savedForm, setSavedForm] = useState<SettingsForm>(defaultSettings);
+  const formRef = useRef(form);
+  const saveQueue = useRef(Promise.resolve());
+  const failedSaves = useRef(new Map<SettingKey, SettingsForm[SettingKey]>());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [saveStates, setSaveStates] = useState<Partial<Record<SettingKey, SaveState>>>({});
   const [saveError, setSaveError] = useState("");
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [retryAvailable, setRetryAvailable] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [permTick, setPermTick] = useState(0);
-  const [dailyFocusRankingVisible, setDailyFocusRankingVisible] = useState(true);
-  const [savingDailyFocusVisibility, setSavingDailyFocusVisibility] = useState(false);
+  const [testNotificationMessage, setTestNotificationMessage] = useState("");
+  const [permissionVersion, setPermissionVersion] = useState(0);
+  const [activeSection, setActiveSection] = useState("appearance");
+  const notificationPermissionState = notificationPermission();
+  const reduceMotion = useReducedMotion() ?? false;
 
   // Password change state
   const [pwdCurrent, setPwdCurrent] = useState("");
@@ -61,59 +74,125 @@ export default function ConfiguracoesPage() {
   // Check if user has a password provider (email/password auth)
   const hasPassword = user?.providerData?.some((p) => p.providerId === "password") ?? false;
 
-  const isDirty = JSON.stringify(form) !== JSON.stringify(savedForm);
+  const readCache = useCallback((uid: string): SettingsForm | null => {
+    try {
+      const raw = localStorage.getItem(`energyos:settings:${uid}`);
+      if (!raw) return null;
+      const cached = JSON.parse(raw) as Partial<SettingsForm>;
+      if (!cached || typeof cached !== "object") return null;
+      return {
+        ...defaultSettings,
+        ...cached,
+        sleepTime: normalizeSettingsTime(cached.sleepTime) ?? defaultSettings.sleepTime,
+        focusTime: normalizeSettingsTime(cached.focusTime) ?? defaultSettings.focusTime,
+      };
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const loadSettings = useCallback(async () => {
+    if (!userId) return;
+    setLoadError("");
+    const cached = readCache(userId);
+    if (cached) {
+      formRef.current = cached;
+      setForm(cached);
+      setUITheme(cached.preferredTheme);
+      setSettingsLoading(false);
+    } else {
+      setSettingsLoading(true);
+    }
+    try {
+      const s = await api.getSettings();
+      const loaded: SettingsForm = {
+        ...defaultSettings,
+        ...s,
+        sleepTime: normalizeSettingsTime(s.sleepTime) ?? defaultSettings.sleepTime,
+        focusTime: normalizeSettingsTime(s.focusTime) ?? defaultSettings.focusTime,
+        seasonalTheme: s.seasonalTheme ?? "auto",
+        dailyFocusRankingVisible: s.dailyFocusRankingVisible ?? true,
+      };
+      formRef.current = loaded;
+      setForm(loaded);
+      setUITheme(loaded.preferredTheme);
+    } catch {
+      setLoadError("Não foi possível carregar suas preferências. Verifique sua conexão e tente novamente.");
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, [readCache, setUITheme, userId]);
 
   useEffect(() => {
-    if (!userId) return;
-    let active = true;
-    void api.getSettings().then((s) => {
-      if (!active) return;
-      const loaded: SettingsForm = {
-        notificationsEnabled: s.notificationsEnabled,
-        soundNotificationsEnabled: s.soundNotificationsEnabled ?? true,
-        preferredTheme: s.preferredTheme,
-        sleepTime: s.sleepTime ?? defaultSettings.sleepTime,
-        focusTime: s.focusTime ?? defaultSettings.focusTime,
-        coins: s.coins ?? 0,
-        onboardingCompleted: s.onboardingCompleted ?? true,
-        reminderCheckinEnabled: s.reminderCheckinEnabled ?? false,
-        reminderFocusEnabled: s.reminderFocusEnabled ?? false,
-        reminderSleepEnabled: s.reminderSleepEnabled ?? false,
-        seasonalThemesEnabled: s.seasonalThemesEnabled ?? true,
-        seasonalTheme: s.seasonalTheme ?? "auto",
-      };
-      setSavedForm(loaded);
-      setForm(loaded);
-      setDailyFocusRankingVisible(s.dailyFocusRankingVisible ?? true);
-      setUITheme(s.preferredTheme);
-    }).catch(() => {
-      if (active) setLoadError("Não foi possível carregar suas preferências.");
-    });
-    return () => { active = false; };
-  }, [userId, setUITheme]);
+    const timer = window.setTimeout(() => void loadSettings(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadSettings]);
+
+  useEffect(() => {
+    const ids = ["appearance", "social", "schedule", "reminders", "app"];
+    const elements = ids.map((id) => document.getElementById(id)).filter((element): element is HTMLElement => !!element);
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (visible[0]) setActiveSection(visible[0].target.id);
+    }, { rootMargin: "-15% 0px -70% 0px", threshold: 0 });
+    elements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [settingsLoading]);
 
   if (loading || !user) return <LoadingScreen />;
 
-  function setField<K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) {
-    setForm((prev) => ({ ...prev, [key]: value }));
-    // Apply theme to UI immediately for live preview — but don't persist yet
+  function persistField<K extends SettingKey>(key: K, value: SettingsForm[K]) {
+    const previous = formRef.current[key];
+    const optimistic = { ...formRef.current, [key]: value };
+    formRef.current = optimistic;
+    setForm(optimistic);
+    setSaveStates((states) => ({ ...states, [key]: "saving" }));
     if (key === "preferredTheme") setUITheme(value as SettingsForm["preferredTheme"]);
-  }
-
-  async function handleDailyFocusVisibilityChange(visible: boolean) {
-    if (savingDailyFocusVisibility) return;
-    const previous = dailyFocusRankingVisible;
-    setDailyFocusRankingVisible(visible);
-    setSavingDailyFocusVisibility(true);
-    setSaveError("");
     try {
-      await api.updateDailyFocusRankingVisible(visible);
-    } catch (error) {
-      setDailyFocusRankingVisible(previous);
-      setSaveError(`Não foi possível salvar a privacidade do ranking: ${error instanceof Error ? error.message : "Erro desconhecido."}`);
-    } finally {
-      setSavingDailyFocusVisibility(false);
+      localStorage.setItem(`energyos:settings:${userId}`, JSON.stringify(optimistic));
+    } catch {
+      formRef.current = { ...optimistic, [key]: previous };
+      setForm(formRef.current);
+      setSaveStates((states) => ({ ...states, [key]: "error" }));
+      setSaveError("Não foi possível salvar esta preferência neste dispositivo. Libere espaço e tente novamente.");
+      failedSaves.current.set(key, value);
+      setRetryAvailable(true);
+      return;
     }
+
+    const save = saveQueue.current.then(async () => {
+      try {
+        if (key === "dailyFocusRankingVisible") {
+          await api.updateDailyFocusRankingVisible(value as boolean);
+        } else {
+          await api.saveSettings({ [key]: value });
+        }
+        failedSaves.current.delete(key);
+        setRetryAvailable(failedSaves.current.size > 0);
+        setSaveStates((states) => ({ ...states, [key]: "saved" }));
+        if (failedSaves.current.size === 0) setSaveError("");
+        window.dispatchEvent(new Event("energyos:settings-changed"));
+        window.setTimeout(() => {
+          setSaveStates((states) => states[key] === "saved" ? { ...states, [key]: undefined } : states);
+        }, 2400);
+      } catch (error) {
+        if (Object.is(formRef.current[key], value)) {
+          formRef.current = { ...formRef.current, [key]: previous };
+          setForm(formRef.current);
+          if (key === "preferredTheme") setUITheme(formRef.current.preferredTheme);
+          try {
+            localStorage.setItem(`energyos:settings:${userId}`, JSON.stringify(formRef.current));
+          } catch {
+            // The primary save error below still explains the failed preference.
+          }
+        }
+        failedSaves.current.set(key, value);
+        setRetryAvailable(true);
+        setSaveStates((states) => ({ ...states, [key]: "error" }));
+        setSaveError(`Não foi possível salvar a preferência: ${error instanceof Error ? error.message : "Erro desconhecido."}`);
+      }
+    });
+    saveQueue.current = save;
   }
 
   // Enabling a reminder requests notification permission on the gesture when
@@ -123,58 +202,60 @@ export default function ConfiguracoesPage() {
     value: boolean,
   ) {
     if (value) {
-      const perm = notificationPermission();
-      if (perm === "granted") {
-        setField(key, value);
-      } else if (perm === "default") {
-        const granted = (await requestNotificationPermission()) === "granted";
-        if (granted) setField(key, value);
-        else setField(key, false);
+      let permission = notificationPermission();
+      if (permission === "default") {
+        permission = await requestNotificationPermission();
       }
-    } else {
-      setField(key, false);
+      if (permission !== "granted") {
+        setSaveError(permission === "denied"
+          ? "As notificações estão bloqueadas. Libere a permissão nas configurações do site para ativar os lembretes."
+          : "Este navegador não disponibilizou notificações. Você pode tentar novamente nas configurações do site.");
+        return;
+      }
     }
-    setPermTick((t) => t + 1);
+    persistField(key, value);
   }
 
   async function handleReplayTour() {
-    await api.saveSettings({ onboardingCompleted: false }).catch(() => {});
+    await api.saveSettings({ onboardingCompleted: false });
     try {
       localStorage.removeItem("energyos:onboarded");
-    } catch { /* ignore */ }
+    } catch {
+      setSaveError("Não foi possível limpar o estado do tour neste dispositivo.");
+    }
     router.push("/dashboard");
   }
 
-  async function handleSave() {
-    setSaving(true);
-    setSaveError("");
-    setSaveSuccess(false);
+  function retryFailedSave() {
+    const failed = failedSaves.current.entries().next().value as [SettingKey, SettingsForm[SettingKey]] | undefined;
+    if (failed) persistField(failed[0], failed[1]);
+  }
+
+  async function enableReminder<K extends "reminderCheckinEnabled" | "reminderFocusEnabled" | "reminderSleepEnabled">(
+    key: K,
+    value: boolean,
+  ) {
+    await setReminderField(key, value);
+  }
+
+  function verifyNotificationPermission() {
+    setPermissionVersion((version) => version + 1);
+  }
+
+  function sendTestNotification() {
     try {
-      await api.saveSettings({
-        notificationsEnabled: form.notificationsEnabled,
-        soundNotificationsEnabled: form.soundNotificationsEnabled,
-        preferredTheme: form.preferredTheme,
-        sleepTime: form.sleepTime,
-        focusTime: form.focusTime,
-        reminderCheckinEnabled: form.reminderCheckinEnabled,
-        reminderFocusEnabled: form.reminderFocusEnabled,
-        reminderSleepEnabled: form.reminderSleepEnabled,
-        seasonalThemesEnabled: form.seasonalThemesEnabled,
-        seasonalTheme: form.seasonalTheme ?? "auto",
+      const notification = new Notification("Notificação de teste", {
+        body: "Os lembretes do energyOS estão funcionando.",
+        tag: "energyos-test",
+        icon: "/icons_pwa/icon-192.png",
       });
-      setSavedForm({ ...form });
-      setSaveSuccess(true);
-      // Re-apply reminders app-wide without waiting for the next focus/visibility.
-      window.dispatchEvent(new Event("energyos:settings-changed"));
-      setTimeout(() => setSaveSuccess(false), 3000);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Erro desconhecido.";
-      setSaveError(`Não foi possível salvar as preferências: ${msg}`);
-      // Revert theme preview to last saved value on failure
-      setUITheme(savedForm.preferredTheme);
-      setForm({ ...savedForm });
-    } finally {
-      setSaving(false);
+      notification.onclick = () => {
+        window.focus();
+        notification.close();
+      };
+      setTestNotificationMessage("Notificação de teste enviada.");
+    } catch (error) {
+      setTestNotificationMessage(`Não foi possível enviar: ${error instanceof Error ? error.message : "erro do navegador"}.`);
     }
   }
 
@@ -250,174 +331,266 @@ export default function ConfiguracoesPage() {
 
   return (
     <AppShell>
-      <main className="min-h-screen px-5 py-10 sm:px-8 lg:px-12">
-        <div className="mx-auto max-w-2xl">
+      <main className="settings-page min-h-screen px-4 py-8 sm:px-6 lg:px-10">
+        <div className="mx-auto max-w-6xl">
           <div className="mb-10">
             <Link href="/dashboard" className="flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--text)] transition-colors">
               <ChevronLeft size={18} /> Voltar
             </Link>
           </div>
           <Header eyebrow="CONFIGURAÇÕES" title="Configurações" />
+          <p className="mb-7 mt-2 text-sm text-[var(--text-muted)]">Seu ritmo, suas regras. Personalize a experiência do energyOS.</p>
 
-        {loadError && <p className="mb-5 rounded-lg border border-red-500/20 bg-red-500/8 px-4 py-3 text-sm text-red-400">{loadError}</p>}
-
-        <div className="space-y-4">
-          {/* Preferências */}
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.05 } }} className="panel p-6">
-            <span className="eyebrow muted mb-4 block">PREFERÊNCIAS</span>
-            <div className="space-y-5">
-              <ToggleRow
-                label="Notificações"
-                description="Receber lembretes de check-in e metas"
-                checked={form.notificationsEnabled}
-                onChange={(v) => setField("notificationsEnabled", v)}
-              />
-              <ToggleRow
-                label="Sons de notificação"
-                description="Tocar um som suave quando sua sessão de foco terminar"
-                checked={form.soundNotificationsEnabled}
-                onChange={(v) => setField("soundNotificationsEnabled", v)}
-              />
-              <ToggleRow
-                label="Temas sazonais"
-                description="Cores, decorações e clima especiais durante datas comemorativas (a loja sempre mostra os itens sazonais)"
-                checked={form.seasonalThemesEnabled ?? true}
-                onChange={(v) => setField("seasonalThemesEnabled", v)}
-              />
-              <div>
-                <div className="text-sm font-medium mb-1">Tema sazonal</div>
-                <p className="mb-2 text-xs text-[var(--text-muted)]">
-                  Automático segue o calendário. Escolher uma data força o tema, as decorações e a prévia da loja — a compra de itens sazonais continua liberada só na temporada real.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {([["auto", "Automático"], ["halloween", "Halloween"], ["christmas", "Natal"], ["newyear", "Ano Novo"], ["easter", "Páscoa"]] as const).map(([v, label]) => (
-                    <button
-                      key={v}
-                      onClick={() => setField("seasonalTheme", v)}
-                      className={`answer-option px-3 py-2 text-xs ${form.seasonalTheme === v ? "selected" : ""}`}
-                      style={{ width: "auto" }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <div className="text-sm font-medium mb-2">Tema da interface</div>
-                <div className="flex gap-2">
-                  {(["system", "light", "dark"] as const).map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => setField("preferredTheme", t)}
-                      className={`answer-option px-4 py-2 text-xs ${form.preferredTheme === t ? "selected" : ""}`}
-                      style={{ width: "auto" }}
-                    >
-                      {{ system: "Sistema", light: "Claro", dark: "Escuro" }[t]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </motion.div>
-
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.07 } }} className="panel p-6">
-            <span className="eyebrow muted mb-4 block">SOCIAL</span>
-            <ToggleRow
-              label="Aparecer no ranking de foco do dia"
-              description="Quando desativado, seu perfil não aparece para outras pessoas. Sua posição continua visível somente para você."
-              checked={dailyFocusRankingVisible}
-              onChange={handleDailyFocusVisibilityChange}
-            />
-            {savingDailyFocusVisibility && <p className="mt-3 text-xs text-[var(--text-muted)]">Salvando preferência…</p>}
-          </motion.div>
-
-          {/* Horários */}
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.1 } }} className="panel p-6">
-            <span className="eyebrow muted mb-4 block">HORÁRIOS PADRÃO</span>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TimeField label="Horário de sono" value={form.sleepTime ?? ""} onChange={(v) => setField("sleepTime", v)} />
-              <TimeField label="Horário de foco" value={form.focusTime ?? ""} onChange={(v) => setField("focusTime", v)} />
-            </div>
-          </motion.div>
-
-          {/* Lembretes */}
-          <motion.div id="lembretes" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.11 } }} className="panel p-6">
-            <span className="eyebrow muted mb-4 flex items-center gap-2"><Bell size={14} /> LEMBRETES</span>
-            <p className="mb-5 text-xs leading-relaxed text-[var(--text-muted)]">
-              Notificações locais no seu navegador (ou app instalado) quando você estiver com o energyOS aberto. O check-in usa o horário de foco como referência.
-            </p>
-            <div className="space-y-5">
-              <ToggleRow
-                label="Lembrete de foco"
-                description={`Avisar às ${form.focusTime ?? "08:00"} para iniciar uma sessão`}
-                checked={form.reminderFocusEnabled}
-                onChange={(v) => setReminderField("reminderFocusEnabled", v)}
-              />
-              <ToggleRow
-                label="Lembrete de check-in"
-                description="Lembrar de registrar sono, estudo e energia"
-                checked={form.reminderCheckinEnabled}
-                onChange={(v) => setReminderField("reminderCheckinEnabled", v)}
-              />
-              <ToggleRow
-                label="Hora de dormir"
-                description={`Avisar às ${form.sleepTime ?? "23:00"} para encerrar o dia`}
-                checked={form.reminderSleepEnabled}
-                onChange={(v) => setReminderField("reminderSleepEnabled", v)}
-              />
-              {permTick >= 0 && notificationPermission() === "denied" && (
-                <p className="rounded-lg border border-red-400/20 bg-red-400/8 px-3 py-2 text-xs text-red-300">
-                  Notificações bloqueadas no navegador. Libere nas configurações do site para reativar os lembretes.
-                </p>
-              )}
-              {permTick >= 0 && notificationPermission() === "granted" && (
-                <p className="rounded-lg border border-emerald-400/20 bg-emerald-400/8 px-3 py-2 text-xs text-emerald-300">
-                  Notificações ativas no navegador.
-                </p>
-              )}
-            </div>
-          </motion.div>
-
-          {/* App (móvel / desktop) */}
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.12 } }} className="panel p-6">
-            <span className="eyebrow muted mb-4 block">APP</span>
-            <button
-              type="button"
-              disabled
-              aria-disabled="true"
-              className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-4 py-3 text-sm font-semibold text-[var(--text-faint)] opacity-60"
-            >
-              <Smartphone size={16} /> Aplicativos para celular e desktop — em breve
+        {loadError && (
+          <div role="alert" className="settings-alert settings-alert-error mb-5">
+            <AlertCircle size={18} aria-hidden="true" />
+            <span>{loadError}</span>
+            <button type="button" onClick={() => void loadSettings()} className="settings-alert-action">
+              <RefreshCw size={14} /> Tentar novamente
             </button>
-            <p className="mt-2 text-xs text-[var(--text-muted)]">
-              Os apps nativos estão a caminho. Você pode continuar usando pelo navegador com lembretes e modo offline básico.
-            </p>
-          </motion.div>
+          </div>
+        )}
+        {saveError && (
+          <div role="alert" aria-live="assertive" className="settings-alert settings-alert-error mb-5">
+            <AlertCircle size={18} aria-hidden="true" />
+            <span className="min-w-0 flex-1">{saveError}</span>
+            {retryAvailable && (
+              <button type="button" onClick={retryFailedSave} className="settings-alert-action">
+                <RefreshCw size={14} /> Tentar de novo
+              </button>
+            )}
+          </div>
+        )}
 
-          {/* Save button */}
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.13 } }}>
-            {saveError && (
-              <p className="mb-3 rounded-lg border border-red-500/20 bg-red-500/8 px-4 py-3 text-sm text-red-400">
-                {saveError}
-              </p>
+        <div className="settings-layout">
+          <nav aria-label="Navegação das configurações" className="settings-nav">
+            {[
+              ["appearance", "Aparência", Palette],
+              ["social", "Social", Users],
+              ["schedule", "Horários", Clock3],
+              ["reminders", "Lembretes", Bell],
+              ["app", "App", Smartphone],
+            ].map(([id, label, Icon]) => {
+              const SectionIcon = Icon as typeof Palette;
+              return (
+                <a
+                  key={id as string}
+                  href={`#${id as string}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setActiveSection(id as string);
+                    document.getElementById(id as string)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+                  }}
+                  className={activeSection === id ? "settings-nav-link active" : "settings-nav-link"}
+                  aria-current={activeSection === id ? "location" : undefined}
+                >
+                  <SectionIcon size={16} aria-hidden="true" /> {label as string}
+                </a>
+              );
+            })}
+          </nav>
+
+          <div className="settings-content">
+            {settingsLoading ? (
+              <div className="space-y-5" aria-label="Carregando configurações" aria-busy="true">
+                {[0, 1, 2, 3].map((item) => <div key={item} className="settings-skeleton" />)}
+              </div>
+            ) : (
+              <>
+                <SettingsSection id="appearance" title="Aparência" kicker="PERSONALIZE SEU ESPAÇO" icon={<Palette size={18} />} delay={0} reducedMotion={reduceMotion}>
+                  <ToggleRow
+                    label="Temas sazonais"
+                    description="Cores e decorações acompanham as datas comemorativas; a loja continua ligada à temporada real."
+                    checked={form.seasonalThemesEnabled ?? true}
+                    status={saveStates.seasonalThemesEnabled}
+                    onChange={(value) => persistField("seasonalThemesEnabled", value)}
+                  />
+                  <div className="settings-control-group">
+                    <div className="settings-control-heading">
+                      <div>
+                        <h3>Tema sazonal</h3>
+                        <p>Automático segue o calendário. Uma escolha manual muda a decoração e a prévia — sem liberar compras fora da temporada.</p>
+                      </div>
+                    </div>
+                    <div className="season-cards">
+                      {[
+                        { id: "auto", label: "Automático", colors: ["#40c9ff", "#9d7bff"], icon: <Sparkles size={19} />, description: `Calendário real${getActiveSeason() ? ` · ${getActiveSeason()?.name} agora` : " · sem temporada ativa"}` },
+                        ...SEASONS.map((season) => ({
+                          id: season.id,
+                          label: season.name,
+                          colors: [season.accent, season.id === "christmas" ? "#4ade80" : season.id === "halloween" ? "#8b5cf6" : "#ffd76b"],
+                          icon: <span aria-hidden="true">{season.id === "christmas" ? "🎄" : season.id === "halloween" ? "🎃" : season.id === "newyear" ? "✨" : "🐣"}</span>,
+                          description: `Prévia ${season.name}`,
+                        })),
+                      ].map((season) => (
+                        <SeasonCard
+                          key={season.id}
+                          label={season.label}
+                          description={season.description}
+                          colors={season.colors}
+                          icon={season.icon}
+                          selected={(form.seasonalTheme ?? "auto") === season.id}
+                          disabled={form.seasonalThemesEnabled === false}
+                          onClick={() => persistField("seasonalTheme", season.id)}
+                        />
+                      ))}
+                    </div>
+                    <SaveStatus state={saveStates.seasonalTheme} />
+                  </div>
+                  <div className="settings-control-group">
+                    <div className="settings-control-heading">
+                      <div><h3>Tema da interface</h3><p>Aplicado imediatamente em todas as telas.</p></div>
+                      <SaveStatus state={saveStates.preferredTheme} />
+                    </div>
+                    <div className="theme-segment" role="group" aria-label="Tema da interface">
+                      {([
+                        ["system", "Sistema", <Sparkles key="system" size={15} />],
+                        ["light", "Claro", <Sun key="light" size={15} />],
+                        ["dark", "Escuro", <Moon key="dark" size={15} />],
+                      ] as const).map(([theme, label, icon]) => (
+                        <button
+                          key={theme}
+                          type="button"
+                          aria-pressed={form.preferredTheme === theme}
+                          onClick={() => persistField("preferredTheme", theme)}
+                          className="theme-segment-option"
+                        >
+                          {form.preferredTheme === theme && <motion.span layoutId="theme-segment" className="theme-segment-indicator" transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 32 }} />}
+                          <span className="relative z-10 inline-flex items-center gap-2">{icon}{label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </SettingsSection>
+
+                <SettingsSection id="social" title="Social" kicker="SUA PRESENÇA" icon={<Users size={18} />} delay={0.04} reducedMotion={reduceMotion}>
+                  <ToggleRow
+                    label="Aparecer no ranking de foco do dia"
+                    description="Quando desativado, seu perfil não aparece para outras pessoas. Sua posição continua visível somente para você."
+                    checked={form.dailyFocusRankingVisible ?? true}
+                    status={saveStates.dailyFocusRankingVisible}
+                    onChange={(value) => persistField("dailyFocusRankingVisible", value)}
+                  />
+                </SettingsSection>
+
+                <SettingsSection id="schedule" title="Horários padrão" kicker="SEU RITMO" icon={<Clock3 size={18} />} delay={0.08} reducedMotion={reduceMotion}>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <TimeField
+                      label="Horário de sono"
+                      value={form.sleepTime ?? "23:00"}
+                      icon={<Moon size={16} />}
+                      status={saveStates.sleepTime}
+                      onChange={(value) => persistField("sleepTime", value)}
+                    />
+                    <TimeField
+                      label="Horário de foco"
+                      value={form.focusTime ?? "08:00"}
+                      icon={<Zap size={16} />}
+                      status={saveStates.focusTime}
+                      onChange={(value) => persistField("focusTime", value)}
+                    />
+                  </div>
+                  {form.sleepTime === form.focusTime ? (
+                    <div className="settings-inline-warning" role="status">
+                      <AlertCircle size={16} /> Os horários de sono e foco estão iguais. Ajuste um deles para calcular sua duração de descanso.
+                    </div>
+                  ) : (
+                    <div className="sleep-summary">
+                      <span className="sleep-summary-icon"><Moon size={17} /></span>
+                      <div>
+                        <strong>
+                          {(() => {
+                            const minutes = sleepDurationMinutes(form.sleepTime ?? "23:00", form.focusTime ?? "08:00");
+                            return minutes === null ? "Defina seus horários" : `Você dorme ${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}min` : ""} por noite`;
+                          })()}
+                        </strong>
+                        <span>Considerando o intervalo até seu horário de foco, inclusive atravessando a meia-noite.</span>
+                      </div>
+                    </div>
+                  )}
+                </SettingsSection>
+
+                <SettingsSection id="reminders" title="Lembretes" kicker="NO SEU TEMPO" icon={<Bell size={18} />} delay={0.12} reducedMotion={reduceMotion}>
+                  <p className="settings-helper">
+                    <ShieldCheck size={15} />
+                    Lembretes locais enquanto o energyOS estiver aberto. O check-in usa o horário de foco como referência ({form.focusTime ?? "08:00"}).
+                  </p>
+                  <div className="settings-toggle-list">
+                    <ToggleRow
+                      label="Notificações"
+                      description="Ativar ou pausar todos os lembretes locais."
+                      checked={form.notificationsEnabled}
+                      status={saveStates.notificationsEnabled}
+                      onChange={(value) => persistField("notificationsEnabled", value)}
+                    />
+                    <ToggleRow
+                      label="Sons de notificação"
+                      description="Tocar um som suave quando sua sessão de foco terminar."
+                      checked={form.soundNotificationsEnabled}
+                      status={saveStates.soundNotificationsEnabled}
+                      onChange={(value) => persistField("soundNotificationsEnabled", value)}
+                    />
+                    <ToggleRow
+                      label="Lembrete de foco"
+                      description={`Avisar às ${form.focusTime ?? "08:00"} para iniciar uma sessão.`}
+                      checked={form.reminderFocusEnabled}
+                      status={saveStates.reminderFocusEnabled}
+                      onChange={(value) => void enableReminder("reminderFocusEnabled", value)}
+                    />
+                    <ToggleRow
+                      label="Lembrete de check-in"
+                      description={`Lembrar de registrar sono, estudo e energia às ${form.focusTime ?? "08:00"}.`}
+                      checked={form.reminderCheckinEnabled}
+                      status={saveStates.reminderCheckinEnabled}
+                      onChange={(value) => void enableReminder("reminderCheckinEnabled", value)}
+                    />
+                    <ToggleRow
+                      label="Hora de dormir"
+                      description={`Avisar às ${form.sleepTime ?? "23:00"} para encerrar o dia.`}
+                      checked={form.reminderSleepEnabled}
+                      status={saveStates.reminderSleepEnabled}
+                      onChange={(value) => void enableReminder("reminderSleepEnabled", value)}
+                    />
+                  </div>
+                  {notificationPermissionState === "denied" ? (
+                    <div key={permissionVersion} role="status" className="settings-alert settings-alert-error">
+                      <AlertCircle size={18} />
+                      <div className="min-w-0 flex-1">
+                        <strong>Notificações bloqueadas</strong>
+                        <p>Clique no ícone de controles/cadeado ao lado do endereço do site e permita notificações.</p>
+                      </div>
+                      <button type="button" onClick={verifyNotificationPermission} className="settings-alert-action">Verificar de novo</button>
+                    </div>
+                  ) : notificationPermissionState === "granted" ? (
+                    <div key={permissionVersion} className="settings-notification-granted">
+                      <span><CheckCircle2 size={16} /> Permissão de notificações ativa</span>
+                      <button type="button" onClick={sendTestNotification} className="settings-secondary-button">Enviar notificação de teste</button>
+                    </div>
+                  ) : (
+                    <p className="settings-permission-hint">Ao ativar um lembrete, o navegador solicitará permissão para notificações.</p>
+                  )}
+                  {testNotificationMessage && <p role="status" aria-live="polite" className="settings-permission-hint">{testNotificationMessage}</p>}
+                </SettingsSection>
+
+                <SettingsSection id="app" title="App" kicker="ENERGYOS EM TODO LUGAR" icon={<Smartphone size={18} />} delay={0.16} reducedMotion={reduceMotion}>
+                  <div className="app-teaser">
+                    <motion.div className="app-teaser-devices" animate={reduceMotion ? undefined : { y: [0, -5, 0] }} transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}>
+                      <span><Smartphone size={25} /></span><span><Monitor size={34} /></span>
+                    </motion.div>
+                    <div>
+                      <span className="app-coming-soon">EM BREVE</span>
+                      <h3>Aplicativos para celular e desktop</h3>
+                      <p>Estamos preparando experiências nativas para acompanhar seu ritmo em qualquer lugar.</p>
+                    </div>
+                  </div>
+                </SettingsSection>
+              </>
             )}
-            {saveSuccess && (
-              <p className="mb-3 rounded-lg border border-green-500/20 bg-green-500/8 px-4 py-3 text-sm text-green-400 flex items-center gap-2">
-                <Check size={14} /> Preferências salvas com sucesso
-              </p>
-            )}
-            <button
-              onClick={handleSave}
-              disabled={!isDirty || saving}
-              className="primary-button w-full justify-center"
-            >
-              {saving ? <Loader2 size={15} className="animate-spin" /> : null}
-              {saving ? "Salvando…" : "Salvar alterações"}
-            </button>
-          </motion.div>
+          </div>
+        </div>
 
           {/* Conta */}
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.15 } }} className="panel p-6">
+          <motion.div initial={reduceMotion ? false : { opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="settings-card mt-8 p-6">
             <span className="eyebrow muted mb-4 block">CONTA</span>
             <div className="space-y-3">
               <button onClick={handleReplayTour} className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text)] transition-colors">
@@ -521,45 +694,232 @@ export default function ConfiguracoesPage() {
             </div>
           </motion.div>
         </div>
-        </div>
       </main>
     </AppShell>
   );
 }
 
-function ToggleRow({ label, description, checked, onChange }: { label: string; description: string; checked: boolean; onChange: (v: boolean) => void }) {
+function SettingsSection({
+  id,
+  title,
+  kicker,
+  icon,
+  delay,
+  reducedMotion,
+  children,
+}: {
+  id: string;
+  title: string;
+  kicker: string;
+  icon: React.ReactNode;
+  delay: number;
+  reducedMotion: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="flex-1">
-        <div className="text-sm font-medium text-[var(--text)]">{label}</div>
-        <div className="text-xs text-[var(--text-muted)]">{description}</div>
+    <motion.section
+      id={id}
+      className="settings-card"
+      initial={reducedMotion ? false : { opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={reducedMotion ? { duration: 0 } : { duration: 0.42, delay, ease: [0.16, 1, 0.3, 1] }}
+      whileHover={reducedMotion ? undefined : { y: -2, rotateX: 0.35, rotateY: -0.35 }}
+    >
+      <span className="settings-lights" aria-hidden="true" />
+      <header className="settings-section-heading">
+        <span className="settings-section-icon">{icon}</span>
+        <div>
+          <span className="settings-kicker">{kicker}</span>
+          <h2>{title}</h2>
+        </div>
+      </header>
+      <div className="settings-section-body">{children}</div>
+    </motion.section>
+  );
+}
+
+function ToggleRow({
+  label,
+  description,
+  checked,
+  status,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  status?: SaveState;
+  onChange: (value: boolean) => void;
+}) {
+  const reduceMotion = useReducedMotion() ?? false;
+  return (
+    <div className="settings-toggle-row">
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-semibold text-[var(--text)]">{label}</div>
+        <div className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">{description}</div>
       </div>
-      <LayoutGroup>
+      <div className="flex shrink-0 items-center gap-3">
+        <SaveStatus state={status} />
         <button
+          type="button"
           role="switch"
           aria-checked={checked}
           aria-label={label}
           onClick={() => onChange(!checked)}
-          className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-          style={{ backgroundColor: checked ? "var(--accent)" : "var(--bg-surface-active)" }}
+          className={`settings-switch ${checked ? "is-on" : ""}`}
         >
           <motion.span
-            layout
-            transition={{ type: "spring", stiffness: 500, damping: 30 }}
-            className="block h-5 w-5 rounded-full bg-white shadow-sm"
-            style={{ marginLeft: checked ? 20 : 0 }}
+            className="settings-switch-thumb"
+            animate={{ x: checked ? 20 : 0 }}
+            transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 32 }}
           />
         </button>
-      </LayoutGroup>
+      </div>
     </div>
   );
 }
 
-function TimeField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function SaveStatus({ state }: { state?: SaveState }) {
+  const label = state === "saving" ? "Salvando…" : state === "error" ? "Falha ao salvar" : state === "saved" ? "Salvo ✓" : "";
   return (
-    <div>
-      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">{label}</label>
-      <input type="time" value={value} onChange={(e) => onChange(e.target.value)} className="auth-input" />
+    <span className={`settings-save-status ${state ?? ""}`} aria-live="polite">
+      {state === "saving" && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+      {state === "saved" && <Check size={12} aria-hidden="true" />}
+      {label}
+    </span>
+  );
+}
+
+function SeasonCard({
+  label,
+  description,
+  colors,
+  icon,
+  selected,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  description: string;
+  colors: string[];
+  icon: React.ReactNode;
+  selected: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`season-card ${selected ? "selected" : ""}`}
+      style={{ "--season-primary": colors[0], "--season-secondary": colors[1] } as React.CSSProperties}
+    >
+      <span className="season-card-preview">{icon}</span>
+      <span className="season-card-name">{label}</span>
+      <span className="season-card-description">{description}</span>
+      {selected && <span className="season-card-check"><Check size={12} /></span>}
+    </button>
+  );
+}
+
+function TimeField({
+  label,
+  value,
+  icon,
+  status,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  icon: React.ReactNode;
+  status?: SaveState;
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [hours, minutes] = (draft || value).split(":");
+  const reduceMotion = useReducedMotion() ?? false;
+
+  return (
+    <div className="time-field">
+      <div className="time-field-label">
+        <label>{label}</label>
+        <SaveStatus state={status} />
+      </div>
+      <button
+        type="button"
+        className="time-field-trigger"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`${label}: ${value}. Alterar horário`}
+        onClick={() => {
+          setDraft(value);
+          setOpen((current) => !current);
+        }}
+      >
+        <span className="time-field-icon">{icon}</span>
+        <span className="time-field-value">{value}</span>
+        <Clock3 size={16} className="text-[var(--text-muted)]" aria-hidden="true" />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="dialog"
+            aria-label={`Escolher ${label.toLowerCase()}`}
+            className="time-picker-popover"
+            initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 32 }}
+          >
+            <div className="time-picker-value">{draft}</div>
+            <div className="time-picker-selects">
+              <label>
+                <span>Hora</span>
+                <select
+                  autoFocus
+                  value={hours}
+                  aria-label="Hora"
+                  onChange={(event) => setDraft(`${event.target.value}:${minutes}`)}
+                >
+                  {Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")).map((hour) => (
+                    <option key={hour} value={hour}>{hour}</option>
+                  ))}
+                </select>
+              </label>
+              <span className="time-picker-separator">:</span>
+              <label>
+                <span>Minuto</span>
+                <select
+                  value={minutes}
+                  aria-label="Minuto"
+                  onChange={(event) => setDraft(`${hours}:${event.target.value}`)}
+                >
+                  {Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0")).map((minute) => (
+                    <option key={minute} value={minute}>{minute}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="time-picker-actions">
+              <button type="button" className="time-picker-cancel" onClick={() => setOpen(false)}>Cancelar</button>
+              <button
+                type="button"
+                className="time-picker-save"
+                onClick={() => {
+                  onChange(draft);
+                  setOpen(false);
+                }}
+              >
+                Salvar horário
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

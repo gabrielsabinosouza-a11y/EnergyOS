@@ -568,7 +568,7 @@ export const api = {
 
   // Groups
   getGroups: () => request<{ groups: GroupSummary[] }>("/api/groups"),
-  createGroup: (input: { name: string; avatarUrl?: string; inviteIds?: string[] }) =>
+  createGroup: (input: { name: string; avatarUrl?: string; avatarEmoji?: string; description?: string; isPublic?: boolean; inviteIds?: string[] }) =>
     request<{ group: GroupDetail }>("/api/groups", { method: "POST", body: JSON.stringify(input) }),
   createGroupWithUsernames: (input: { name: string; avatarUrl?: string; avatarEmoji?: string; description?: string; isPublic?: boolean; memberUsernames?: string[] }) =>
     request<{ group: GroupDetail }>("/api/groups/create-with-usernames", { method: "POST", body: JSON.stringify(input) }),
@@ -626,7 +626,7 @@ export const api = {
     }),
   getGroupLeaderboard: (id: number) =>
     request<{ leaderboard: import("@/types").LeagueEntry[] }>(`/api/groups/${id}/leaderboard`),
-  getGlobalGroupsLeaderboard: (period: "WEEK" | "MONTH" | "YEAR" | "ALL_TIME", limit = 50, offset = 0) =>
+  getGlobalGroupsLeaderboard: (period: "TODAY" | "WEEK" | "MONTH" | "YEAR" | "ALL_TIME", limit = 50, offset = 0) =>
     request<{ entries: import("@/lib/db/group-leaderboard").GroupLeaderboardEntry[]; userGroupIds: number[] }>(
       `/api/groups/leaderboard?period=${period}&limit=${limit}&offset=${offset}`
     ),

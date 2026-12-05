@@ -11,16 +11,16 @@ import {
   Trash2, UserMinus,
   Ban, MoreVertical, UserCheck,
   Sparkles, Mail,
+  Search, Lock, Globe, Hash, ArrowRight,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { Header } from "@/components/navigation";
 import { ChatThread, ChatComposer, ConversationContextMenu, convActions } from "@/components/chat";
 import { AvatarWithFrame } from "@/components/avatar";
 import { groupPinnedToChatMessage, groupToChatMessage } from "@/types";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { streakIconSource } from "@/lib/energy-assets";
 import { api } from "@/lib/api-client";
-import type { FriendSummary, GroupDetail, GroupInvite, GroupMessage, GroupPinnedMessage, GroupSummary, GroupMember } from "@/types";
+import type { FriendSummary, GroupDetail, GroupInvite, GroupMember, GroupMemberPreview, GroupSummary, GroupMessage, GroupPinnedMessage } from "@/types";
 import type { GroupLeaderboardEntry, MemberContribution } from "@/lib/db/group-leaderboard";
 import type { GroupMilestoneStatus, GroupWeeklyQuestStatus } from "@/lib/db/group-milestones";
 import type { GroupAchievementStatus } from "@/lib/db/group-achievements";
@@ -32,11 +32,15 @@ import type { GroupAchievementStatus } from "@/lib/db/group-achievements";
 type Period = "WEEK" | "MONTH" | "YEAR" | "ALL_TIME";
 
 const PERIOD_LABELS: Record<Period, string> = {
+  TODAY: "Hoje",
   WEEK: "Semana",
   MONTH: "Mês",
   YEAR: "Ano",
   ALL_TIME: "Total",
 };
+
+/** Periods offered by the in-group stats widgets (excludes TODAY). */
+const STATS_PERIODS = ["WEEK", "MONTH", "YEAR", "ALL_TIME"] as const;
 
 const MEDAL_IMAGES = ["/places/first_place.png", "/places/second_place.png", "/places/third_place.png"] as const;
 
@@ -189,7 +193,7 @@ const slideLeft = {
 function PeriodFilter({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
   return (
     <div className="flex overflow-hidden rounded-xl border border-[var(--border-subtle)]">
-      {(Object.keys(PERIOD_LABELS) as Period[]).map((p) => (
+      {STATS_PERIODS.map((p) => (
         <button
           key={p}
           onClick={() => onChange(p)}
@@ -202,177 +206,6 @@ function PeriodFilter({ value, onChange }: { value: Period; onChange: (p: Period
           {PERIOD_LABELS[p]}
         </button>
       ))}
-    </div>
-  );
-}
-
-function RankCell({ rank, size = 22 }: { rank: number; size?: number }) {
-  if (rank <= 3) {
-    return (
-      <div className="relative flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
-        <Image
-          src={MEDAL_IMAGES[rank - 1]}
-          alt={`${rank}º lugar`}
-          width={size}
-          height={size}
-          style={{ width: size, height: size, objectFit: "contain" }}
-          unoptimized
-          draggable={false}
-        />
-      </div>
-    );
-  }
-  return <span className="font-mono text-[10px] text-[var(--text-faint)]">{rank}</span>;
-}
-
-function LeaderboardRow({
-  entry, index, isMe, onClick,
-}: {
-  entry: GroupLeaderboardEntry; index: number; isMe: boolean; onClick: () => void;
-}) {
-  return (
-    <motion.button
-      initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}
-      transition={{ delay: index * 0.025 }}
-      onClick={onClick}
-      className={`grid w-full grid-cols-[32px_1fr_80px_28px] items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-surface-hover)] ${
-        isMe ? "bg-[var(--accent-bg)]/40" : ""
-      }`}
-    >
-      <div className="flex items-center justify-center"><RankCell rank={entry.rank} /></div>
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--accent-bg)] text-lg leading-none">
-          {typeof entry.groupAvatarUrl === "string" && entry.groupAvatarUrl.trim() ? (
-            <img
-              src={entry.groupAvatarUrl}
-              alt={entry.groupName}
-              width={32}
-              height={32}
-              className="h-8 w-8 object-cover"
-            />
-          ) : (
-            entry.groupAvatarEmoji
-          )}
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-[11px] font-medium text-[var(--text)]">
-            {entry.groupName}
-            {entry.rank <= 3 && <span className="ml-1 text-[9px]">👑</span>}
-          </p>
-          <p className="text-[9px] text-[var(--text-faint)] flex items-center gap-1">
-            <Users size={9} />{entry.memberCount}
-          </p>
-        </div>
-      </div>
-      <div className="text-right">
-        <span className="font-mono text-[11px] text-[var(--accent)]">{fmtMinutes(entry.totalMinutes)}</span>
-      </div>
-      <div className="flex items-center justify-center">
-        {isMe && <span className="text-[8px] font-bold text-amber-400">você</span>}
-      </div>
-    </motion.button>
-  );
-}
-
-function GlobalLeaderboard({
-  userGroupIds, onOpenGroup,
-}: {
-  userGroupIds: number[];
-  onOpenGroup: (id: number) => void;
-}) {
-  const [period, setPeriod] = useState<Period>("ALL_TIME");
-  const [entries, setEntries] = useState<GroupLeaderboardEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async (p: Period) => {
-    setLoading(true);
-    try {
-      const data = await api.getGlobalGroupsLeaderboard(p);
-      setEntries(data.entries);
-    } catch { /* silent */ } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { Promise.resolve().then(() => void load(period)); }, [period, load]);
-
-  const userEntry = entries.find((e) => userGroupIds.includes(e.groupId));
-
-  return (
-    <div className="glass-card overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Trophy size={15} className="text-[var(--accent)]" />
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
-            Ranking Global
-          </span>
-        </div>
-        <PeriodFilter value={period} onChange={setPeriod} />
-      </div>
-
-      {/* Your position card */}
-      {userEntry && (
-        <div className="border-b border-[var(--border-subtle)] bg-[var(--accent-bg)]/20 px-4 py-3">
-          <p className="mb-1 text-[9px] uppercase tracking-widest text-[var(--text-faint)]">Sua posição</p>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--accent-bg)] text-base leading-none">
-                {typeof userEntry.groupAvatarUrl === "string" && userEntry.groupAvatarUrl.trim() ? (
-                  <img
-                    src={userEntry.groupAvatarUrl}
-                    alt={userEntry.groupName}
-                    width={28}
-                    height={28}
-                    className="h-7 w-7 object-cover"
-                  />
-                ) : (
-                  userEntry.groupAvatarEmoji
-                )}
-              </span>
-              <span className="text-sm font-medium text-[var(--text)]">{userEntry.groupName}</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="font-mono text-sm font-bold text-[var(--accent)]">
-                #{userEntry.rank}
-              </span>
-              <span className="font-mono text-xs text-[var(--text-muted)]">
-                {fmtMinutes(userEntry.totalMinutes)}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Column headers */}
-      <div className="grid grid-cols-[32px_1fr_80px_28px] gap-2 border-b border-[var(--border-subtle)] px-4 py-2 text-[9px] font-semibold uppercase tracking-widest text-[var(--text-faint)]">
-        <span className="text-center">Pos</span>
-        <span>Grupo</span>
-        <span className="text-right">Foco</span>
-        <span />
-      </div>
-
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 size={22} className="animate-spin text-[var(--accent)]" />
-        </div>
-      ) : entries.length === 0 ? (
-        <p className="py-10 text-center text-xs text-[var(--text-muted)]">
-          Nenhum grupo com foco registrado ainda.
-        </p>
-      ) : (
-        <div className="divide-y divide-[var(--border-subtle)]">
-          {entries.map((entry, i) => (
-            <LeaderboardRow
-              key={entry.groupId}
-              entry={entry}
-              index={i}
-              isMe={userGroupIds.includes(entry.groupId)}
-              onClick={() => onOpenGroup(entry.groupId)}
-            />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -610,6 +443,1124 @@ function MemberContributions({ groupId, period }: { groupId: number; period: Per
 }
 
 /* ------------------------------------------------------------------ */
+/*  Premium list-view building blocks                                  */
+/* ------------------------------------------------------------------ */
+
+/** Relative time in PT-BR ("agora", "5min", "2h", "3d"). */
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return "agora";
+  if (min < 60) return `${min}min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h}h`;
+  const d = Math.floor(h / 24);
+  if (d < 7) return `${d}d`;
+  return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+}
+
+/** Deterministic accent hue per group so each card has its own LED color. */
+function groupAccent(id: number): number {
+  return (id * 47) % 360;
+}
+
+function accentColor(id: number, alpha = 1): string {
+  return `hsl(${groupAccent(id)} 85% 62% / ${alpha})`;
+}
+
+function AvatarStack({ members, total, size = 26 }: { members: GroupMemberPreview[]; total: number; size?: number }) {
+  const shown = members.slice(0, 4);
+  const extra = Math.max(0, total - shown.length);
+  return (
+    <div className="flex items-center" aria-label={`${total} membros`}>
+      {shown.map((m, i) => (
+        <span
+          key={m.id}
+          title={m.displayName}
+          className="relative rounded-full ring-2 ring-[#0b1220] transition-transform hover:z-10 hover:scale-110"
+          style={{ marginLeft: i === 0 ? 0 : -size / 3.2, zIndex: shown.length - i }}
+        >
+          {m.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={m.photoUrl} alt={m.displayName} width={size} height={size}
+              className="rounded-full object-cover" style={{ width: size, height: size }} />
+          ) : (
+            <span className="flex items-center justify-center rounded-full bg-[var(--accent-bg)] font-semibold text-[var(--accent)]"
+              style={{ width: size, height: size, fontSize: size * 0.42 }}>
+              {m.displayName.slice(0, 1).toUpperCase()}
+            </span>
+          )}
+        </span>
+      ))}
+      {extra > 0 && (
+        <span className="flex items-center justify-center rounded-full bg-[var(--bg-surface-hover)] font-mono font-semibold text-[var(--text-muted)] ring-2 ring-[#0b1220]"
+          style={{ width: size, height: size, fontSize: size * 0.36, marginLeft: -size / 3.2 }}>
+          +{extra}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Primary CTA with animated shine sweep + soft glow. */
+function CreateGroupButton({ onClick, className = "" }: { onClick: () => void; className?: string }) {
+  const reduced = useReducedMotion() ?? false;
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      whileHover={reduced ? undefined : { y: -2 }}
+      whileTap={reduced ? undefined : { scale: 0.97 }}
+      className={`group/create relative inline-flex items-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-[#2563eb] via-[#38bdf8] to-[#2563eb] bg-[length:200%_100%] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_0_24px_rgba(56,189,248,.35),inset_0_1px_0_rgba(255,255,255,.25)] transition-[background-position] duration-500 hover:bg-[position:100%_0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${className}`}
+    >
+      <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover/create:translate-x-full" />
+      <Plus size={16} strokeWidth={2.5} />
+      Criar grupo
+    </motion.button>
+  );
+}
+
+/** Page header: eyebrow, title, subtitle, live stat chips and the primary CTA. */
+function GroupsPageHeader({
+  groupCount, focusingNow, inviteCount, onCreate,
+}: {
+  groupCount: number; focusingNow: number; inviteCount: number; onCreate: () => void;
+}) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#71d4ff]">Comunidade</p>
+        <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--text)] sm:text-4xl">
+          Grupos<span className="text-[#ffb86b]">.</span>
+        </h1>
+        <p className="mt-1.5 text-sm text-[var(--text-muted)]">Foque junto, evolua junto.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="glass-card flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs text-[var(--text-muted)]">
+          <Users size={13} className="text-[var(--accent)]" />
+          <span className="font-mono font-semibold text-[var(--text)]">{groupCount}</span> {groupCount === 1 ? "grupo" : "grupos"}
+        </div>
+        <div className="glass-card flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs text-[var(--text-muted)]">
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+          </span>
+          <span className="font-mono font-semibold text-[var(--text)]">{focusingNow}</span> focando agora
+        </div>
+        {inviteCount > 0 && (
+          <div className="glass-card flex items-center gap-2 rounded-full border-[var(--accent)]/30 px-3.5 py-1.5 text-xs text-[var(--text-muted)]">
+            <Mail size={13} className="text-[var(--accent)]" />
+            <span className="font-mono font-semibold text-[var(--text)]">{inviteCount}</span> {inviteCount === 1 ? "convite" : "convites"}
+          </div>
+        )}
+        <CreateGroupButton onClick={onCreate} />
+      </div>
+    </div>
+  );
+}
+
+type GroupsTab = "meus" | "inbox" | "ranking";
+
+const GROUPS_TABS: { id: GroupsTab; label: string; icon?: React.ReactNode }[] = [
+  { id: "meus", label: "Meus grupos" },
+  { id: "inbox", label: "Caixa de Entrada" },
+  { id: "ranking", label: "Ranking", icon: <Trophy size={13} /> },
+];
+
+/** Premium segmented control: glass track, sliding layoutId indicator, LED glow, keyboard nav. */
+function PremiumTabs({
+  tab, onChange, inviteCount,
+}: {
+  tab: GroupsTab; onChange: (t: GroupsTab) => void; inviteCount: number;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion() ?? false;
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    const idx = GROUPS_TABS.findIndex((t) => t.id === tab);
+    let next = -1;
+    if (e.key === "ArrowRight") next = (idx + 1) % GROUPS_TABS.length;
+    else if (e.key === "ArrowLeft") next = (idx - 1 + GROUPS_TABS.length) % GROUPS_TABS.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = GROUPS_TABS.length - 1;
+    if (next >= 0) {
+      e.preventDefault();
+      onChange(GROUPS_TABS[next].id);
+      listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+    }
+  }
+
+  return (
+    <div
+      ref={listRef}
+      role="tablist"
+      aria-label="Seções de grupos"
+      onKeyDown={onKeyDown}
+      className="glass-card relative mb-6 inline-flex items-center gap-1 rounded-2xl p-1.5"
+    >
+      {GROUPS_TABS.map((t) => {
+        const active = tab === t.id;
+        return (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={active}
+            aria-controls={`groups-panel-${t.id}`}
+            id={`groups-tab-${t.id}`}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onChange(t.id)}
+            className={`relative flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${
+              active ? "text-white" : "text-[var(--text-muted)] hover:text-[var(--text)]"
+            }`}
+          >
+            {active && (
+              <motion.span
+                layoutId="groups-tab-pill"
+                transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 400, damping: 32 }}
+                className="absolute inset-0 rounded-xl bg-gradient-to-r from-[rgba(37,99,235,.55)] to-[rgba(56,189,248,.45)] shadow-[0_0_18px_rgba(56,189,248,.35),inset_0_1px_0_rgba(255,255,255,.15)]"
+              />
+            )}
+            {active && (
+              <motion.span
+                layoutId="groups-tab-led"
+                transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 400, damping: 32 }}
+                className="absolute inset-x-4 -bottom-px h-[2px] rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,.9)]"
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-1.5">
+              {t.icon}
+              {t.label}
+              {t.id === "inbox" && inviteCount > 0 && (
+                <motion.span
+                  key={inviteCount}
+                  initial={reduced ? false : { scale: 0.6 }}
+                  animate={{ scale: 1 }}
+                  className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-bold text-black shadow-[0_0_10px_rgba(113,212,255,.6)]"
+                >
+                  {inviteCount > 99 ? "99+" : inviteCount}
+                </motion.span>
+              )}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Animated orbital illustration for the empty state: glowing core + orbiting orbs. */
+function OrbitalHero({ reduced }: { reduced: boolean }) {
+  const orbs = [
+    { size: 54, orbit: 96, duration: 9, color: "#38bdf8", delay: 0 },
+    { size: 38, orbit: 122, duration: 12, color: "#34d399", delay: -4 },
+    { size: 30, orbit: 148, duration: 15, color: "#fbbf24", delay: -8 },
+    { size: 22, orbit: 170, duration: 18, color: "#c084fc", delay: -2 },
+  ];
+  return (
+    <div className="relative mx-auto h-44 w-44 sm:h-52 sm:w-52" aria-hidden="true">
+      {/* ambient glow */}
+      <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,.22),transparent_65%)] blur-2xl" />
+      {/* orbit rings */}
+      {[96, 122, 148, 170].map((d, i) => (
+        <div key={d} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/[.06]"
+          style={{ width: d * 2, height: d * 2 }} />
+      ))}
+      {/* core */}
+      <motion.div
+        animate={reduced ? undefined : { scale: [1, 1.06, 1] }}
+        transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
+        className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full"
+        style={{
+          background: "radial-gradient(circle at 35% 30%, rgba(125,211,252,.5), rgba(37,99,235,.35) 55%, rgba(8,13,24,.9))",
+          boxShadow: "0 0 40px rgba(56,189,248,.45), inset 0 0 24px rgba(103,232,249,.25)",
+          border: "1px solid rgba(103,232,249,.35)",
+        }}
+      >
+        <Zap size={30} className="text-cyan-200" fill="currentColor" />
+      </motion.div>
+      {/* orbiting orbs */}
+      {orbs.map((o, i) => (
+        <motion.div
+          key={i}
+          className="absolute left-1/2 top-1/2"
+          animate={reduced ? undefined : { rotate: 360 }}
+          transition={{ duration: o.duration, repeat: Infinity, ease: "linear", delay: o.delay }}
+          style={{ width: 0, height: 0 }}
+        >
+          <motion.div
+            className="absolute rounded-full"
+            style={{
+              width: o.size, height: o.size,
+              left: -o.size / 2, top: -o.orbit,
+              background: `radial-gradient(circle at 35% 30%, ${o.color}, ${o.color}55 60%, transparent)`,
+              boxShadow: `0 0 ${o.size}px ${o.color}66`,
+            }}
+            animate={reduced ? undefined : { y: [0, 6, 0] }}
+            transition={{ duration: 2.4 + i * 0.4, repeat: Infinity, ease: "easeInOut" }}
+          />
+        </motion.div>
+      ))}
+      {/* particles */}
+      {!reduced && [0, 1, 2, 3, 4, 5].map((i) => (
+        <motion.span
+          key={`p${i}`}
+          className="absolute h-1 w-1 rounded-full bg-cyan-200/70"
+          style={{ left: `${12 + i * 15}%`, top: `${8 + (i % 3) * 42}%` }}
+          animate={{ opacity: [0.15, 0.8, 0.15], y: [0, -8, 0] }}
+          transition={{ duration: 2.8 + i * 0.5, repeat: Infinity, ease: "easeInOut", delay: i * 0.4 }}
+        />
+      ))}
+    </div>
+  );
+}
+
+const GROUP_BENEFITS = [
+  { icon: <Users size={16} />, title: "Foco em conjunto", desc: "Veja quem está focando agora" },
+  { icon: <Trophy size={16} />, title: "Ranking do grupo", desc: "Disputa saudável toda semana" },
+  { icon: <MessageCircle size={16} />, title: "Chat privado", desc: "Converse sem sair do app" },
+];
+
+/** Rich empty state: orbital hero, headline, dual CTAs and benefit tiles. */
+function EmptyGroupsHero({ reduced, inviteCount, onCreate, onShowInbox }: {
+  reduced: boolean; inviteCount: number; onCreate: () => void; onShowInbox: () => void;
+}) {
+  return (
+    <motion.section
+      initial={reduced ? false : { opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: "easeOut" }}
+      className="glass-card relative overflow-hidden px-6 py-10 text-center sm:px-12 sm:py-14"
+    >
+      {/* subtle top accent line */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/50 to-transparent" />
+      <OrbitalHero reduced={reduced} />
+      <h2 className="mt-2 font-display text-2xl font-bold text-[var(--text)] sm:text-3xl">
+        Seu primeiro grupo começa aqui
+      </h2>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[var(--text-muted)]">
+        Crie um grupo para focar junto com seus amigos, acompanhar o ranking do grupo
+        e conversar em um chat privado.
+      </p>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <CreateGroupButton onClick={onCreate} className="px-6 py-3 text-[15px]" />
+        <button
+          type="button"
+          onClick={onShowInbox}
+          className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-white/[.03] px-5 py-3 text-sm font-medium text-[var(--text)] transition hover:border-[var(--accent)]/40 hover:bg-white/[.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+        >
+          <Mail size={15} className="text-[var(--accent)]" />
+          Ver convites{inviteCount > 0 ? ` (${inviteCount})` : ""}
+        </button>
+      </div>
+      <div className="mx-auto mt-9 grid max-w-2xl gap-3 sm:grid-cols-3">
+        {GROUP_BENEFITS.map((b, i) => (
+          <motion.div
+            key={b.title}
+            initial={reduced ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15 + i * 0.08, duration: 0.35 }}
+            className="glass-card flex flex-col items-center gap-1.5 rounded-2xl px-4 py-4 transition-transform duration-200 hover:-translate-y-1"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-bg)] text-[var(--accent)]">
+              {b.icon}
+            </span>
+            <p className="text-xs font-semibold text-[var(--text)]">{b.title}</p>
+            <p className="text-[10px] text-[var(--text-faint)]">{b.desc}</p>
+          </motion.div>
+        ))}
+      </div>
+    </motion.section>
+  );
+}
+
+/** Premium group card for the "Meus grupos" grid. */
+function GroupCard({ group, reduced, onOpen, onContextMenu }: {
+  group: GroupSummary; reduced: boolean;
+  onOpen: () => void; onContextMenu: (e: React.MouseEvent) => void;
+}) {
+  const hue = groupAccent(group.id);
+  const preview = group.membersPreview ?? [];
+  return (
+    <motion.button
+      type="button"
+      onClick={onOpen}
+      onContextMenu={onContextMenu}
+      initial={reduced ? false : { opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
+      whileHover={reduced ? undefined : { y: -4 }}
+      whileTap={reduced ? undefined : { scale: 0.985 }}
+      className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/[.07] bg-gradient-to-b from-white/[.05] to-white/[.02] text-left shadow-[0_10px_30px_rgba(0,0,0,.35)] backdrop-blur-md transition-colors duration-300 hover:border-[var(--accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+      style={{ ["--glow" as string]: accentColor(group.id, 0.5) } as React.CSSProperties}
+      onMouseEnter={(e) => { e.currentTarget.style.boxShadow = `0 14px 40px rgba(0,0,0,.45), 0 0 28px ${accentColor(group.id, 0.22)}`; }}
+      onMouseLeave={(e) => { e.currentTarget.style.boxShadow = ""; }}
+    >
+      {/* Cover band tinted by the group's accent */}
+      <div className="relative h-16 w-full shrink-0 overflow-hidden"
+        style={{ background: `linear-gradient(120deg, hsl(${hue} 70% 30% / .55), hsl(${(hue + 40) % 360} 75% 22% / .35))` }}>
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_20%,rgba(255,255,255,.14),transparent_55%)]" />
+        {/* unread / mention badges */}
+        <div className="absolute right-3 top-3 flex items-center gap-1.5">
+          {group.mentionCount > 0 && (
+            <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[var(--purple)] px-1.5 text-[10px] font-bold text-white" title="Você foi mencionado">@</span>
+          )}
+          {group.unreadCount > 0 && (
+            <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[var(--accent)] px-1.5 text-[10px] font-bold text-black shadow-[0_0_10px_rgba(113,212,255,.6)]">
+              {group.unreadCount > 99 ? "99+" : group.unreadCount}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Icon medallion overlapping the cover, with LED ring */}
+      <div className="relative -mt-7 flex justify-center px-4">
+        <span
+          className="relative flex h-14 w-14 items-center justify-center rounded-2xl text-2xl"
+          style={{
+            background: `linear-gradient(145deg, hsl(${hue} 60% 22%), hsl(${hue} 65% 14%))`,
+            boxShadow: `0 0 0 2px hsl(${hue} 85% 60% / .8), 0 0 18px hsl(${hue} 85% 60% / .45), 0 6px 16px rgba(0,0,0,.5)`,
+          }}
+        >
+          {group.avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={group.avatarUrl} alt={group.name} className="h-full w-full rounded-2xl object-cover" />
+          ) : (
+            group.avatarEmoji
+          )}
+        </span>
+      </div>
+
+      {/* Body */}
+      <div className="flex flex-1 flex-col gap-2 px-4 pb-4 pt-3">
+        <div className="min-w-0 text-center">
+          <p className="truncate font-display text-[15px] font-semibold text-[var(--text)] transition-colors group-hover:text-[var(--accent)]">
+            {group.name}
+          </p>
+          {group.description ? (
+            <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--text-faint)]">{group.description}</p>
+          ) : (
+            <p className="mt-0.5 text-[11px] text-[var(--text-faint)]/60">Sem descrição</p>
+          )}
+        </div>
+
+        <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+          <AvatarStack members={preview} total={group.memberCount} size={24} />
+          <span className="flex items-center gap-1 text-[10px] text-[var(--text-faint)]">
+            <Users size={11} />{group.memberCount}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 border-t border-white/[.06] pt-2.5">
+          <span className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
+            {(group.focusNowCount ?? 0) > 0 ? (
+              <>
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+                  <span className="relative h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                </span>
+                <span className="font-semibold text-emerald-300">{group.focusNowCount} focando</span>
+              </>
+            ) : (
+              <span className="text-[var(--text-faint)]">ninguém focando</span>
+            )}
+          </span>
+          <span className="flex items-center gap-1 font-mono text-[10px] text-[var(--text-muted)]" title="Foco hoje">
+            <Timer size={11} className="text-[var(--accent)]" />
+            {fmtMinutes(group.todayFocusMinutes ?? 0)}
+          </span>
+        </div>
+
+        {group.myRank != null && (
+          <div className="flex justify-center">
+            <span className="rounded-full border border-amber-300/25 bg-amber-300/10 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+              #{group.myRank} hoje
+            </span>
+          </div>
+        )}
+      </div>
+    </motion.button>
+  );
+}
+
+function GroupCardSkeleton() {
+  return (
+    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-white/[.06] bg-white/[.03]">
+      <div className="h-16 w-full animate-pulse bg-white/[.05]" />
+      <div className="relative mx-auto -mt-7 h-14 w-14 animate-pulse rounded-2xl bg-white/[.07]" />
+      <div className="flex flex-1 flex-col gap-2 px-4 pb-4 pt-3">
+        <div className="mx-auto h-3.5 w-2/3 animate-pulse rounded bg-white/[.07]" />
+        <div className="mx-auto h-2.5 w-4/5 animate-pulse rounded bg-white/[.05]" />
+        <div className="mt-auto flex items-center justify-between pt-2">
+          <div className="h-6 w-16 animate-pulse rounded-full bg-white/[.06]" />
+          <div className="h-3 w-10 animate-pulse rounded bg-white/[.06]" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Inbox (pending invites)                                            */
+/* ------------------------------------------------------------------ */
+
+function InviteInbox({ invites, respondingId, onRespond, reduced }: {
+  invites: GroupInvite[]; respondingId: number | null;
+  onRespond: (invite: GroupInvite, response: "accepted" | "rejected") => void;
+  reduced: boolean;
+}) {
+  if (invites.length === 0) {
+    return (
+      <motion.div
+        initial={reduced ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+        className="glass-card flex flex-col items-center gap-3 px-6 py-16 text-center"
+      >
+        <div className="relative">
+          <div className="absolute inset-0 -m-4 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,.15),transparent_70%)] blur-xl" />
+          <Mail size={40} className="relative text-[var(--text-faint)]" strokeWidth={1.4} />
+        </div>
+        <p className="font-display text-lg font-semibold text-[var(--text)]">Nenhum convite por enquanto</p>
+        <p className="max-w-sm text-xs leading-relaxed text-[var(--text-muted)]">
+          Quando um amigo te convidar para um grupo, o convite aparece aqui.
+        </p>
+      </motion.div>
+    );
+  }
+
+  return (
+    <motion.div variants={stagger} initial="hidden" animate="visible" className="grid gap-3 sm:grid-cols-2">
+      {invites.map((invite) => (
+        <motion.div
+          key={invite.id} variants={fadeUp}
+          className="glass-card group flex items-center gap-4 p-4 transition hover:border-[var(--accent)]/30"
+        >
+          <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[var(--accent-bg)] text-2xl"
+            style={{ boxShadow: "0 0 0 1px rgba(113,212,255,.2), 0 0 16px rgba(113,212,255,.12)" }}>
+            {invite.groupAvatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={invite.groupAvatarUrl} alt={invite.groupName} className="h-full w-full object-cover" />
+            ) : invite.groupAvatarEmoji}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-sm font-semibold text-[var(--text)]">{invite.groupName}</p>
+            <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+              Convite de <span className="text-[var(--text)]">{invite.invitedBy.displayName}</span>
+              <span className="mx-1.5 text-[var(--text-faint)]">·</span>
+              <span className="text-[var(--text-faint)]">{timeAgo(invite.createdAt)}</span>
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={() => onRespond(invite, "rejected")}
+              disabled={respondingId === invite.id}
+              aria-label={`Recusar convite para ${invite.groupName}`}
+              className="rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs font-medium text-[var(--text-muted)] transition hover:border-red-400/40 hover:text-red-300 disabled:opacity-40"
+            >
+              Recusar
+            </button>
+            <button
+              type="button"
+              onClick={() => onRespond(invite, "accepted")}
+              disabled={respondingId === invite.id}
+              className="btn-primary flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs disabled:opacity-40"
+            >
+              {respondingId === invite.id ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+              Aceitar
+            </button>
+          </div>
+        </motion.div>
+      ))}
+    </motion.div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Global ranking (top 10, podium, today/week toggle)                 */
+/* ------------------------------------------------------------------ */
+
+function useCountUp(target: number, duration = 900, reduced = false): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    const dur = reduced ? 0 : duration;
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = dur === 0 ? 1 : Math.min((now - start) / dur, 1);
+      setValue(Math.round(target * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration, reduced]);
+  return value;
+}
+
+function RankingRow({ entry, index, isMine, onOpen, reduced }: {
+  entry: GroupLeaderboardEntry; index: number; isMine: boolean;
+  onOpen: () => void; reduced: boolean;
+}) {
+  const minutes = useCountUp(entry.totalMinutes, 800, reduced);
+  const podium = index < 3;
+  const medalGlow = ["#fbbf24", "#cbd5e1", "#d97706"][index];
+  return (
+    <motion.button
+      type="button"
+      initial={reduced ? false : { opacity: 0, x: -10 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: index * 0.04, duration: 0.3 }}
+      onClick={onOpen}
+      className={`group grid w-full grid-cols-[44px_1fr_auto] items-center gap-3 rounded-2xl border px-4 py-3 text-left transition sm:grid-cols-[56px_1fr_auto_auto] ${
+        isMine
+          ? "border-[var(--accent)]/40 bg-[var(--accent-bg)]/30 shadow-[0_0_20px_rgba(113,212,255,.12)]"
+          : "border-transparent hover:border-white/[.08] hover:bg-white/[.04]"
+      }`}
+    >
+      {/* Rank / podium */}
+      <div className="flex items-center justify-center">
+        {podium ? (
+          <div className="relative flex h-11 w-11 items-center justify-center">
+            <div className="absolute inset-0 rounded-full blur-md" style={{ background: `${medalGlow}55` }} />
+            <Image src={MEDAL_IMAGES[index]} alt={`${index + 1}º lugar`} width={40} height={40}
+              className="relative h-10 w-10 object-contain drop-shadow-[0_0_8px_rgba(251,191,36,.5)]" unoptimized draggable={false} />
+          </div>
+        ) : (
+          <span className="font-mono text-sm font-semibold text-[var(--text-faint)]">#{index + 1}</span>
+        )}
+      </div>
+
+      {/* Group identity */}
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--accent-bg)] text-xl"
+          style={{ boxShadow: `0 0 0 1px hsl(${groupAccent(entry.groupId)} 80% 60% / .35), 0 0 14px hsl(${groupAccent(entry.groupId)} 80% 60% / .2)` }}>
+          {typeof entry.groupAvatarUrl === "string" && entry.groupAvatarUrl.trim() ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={entry.groupAvatarUrl} alt={entry.groupName} className="h-full w-full object-cover" />
+          ) : (
+            entry.groupAvatarEmoji
+          )}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-[var(--text)]">
+            {entry.groupName}
+            {isMine && <span className="ml-2 rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--accent)]">você</span>}
+          </p>
+          <p className="mt-0.5 flex items-center gap-1 text-[10px] text-[var(--text-faint)]">
+            <Users size={10} />{entry.memberCount} membros
+          </p>
+        </div>
+      </div>
+
+      {/* Focus time */}
+      <div className="hidden text-right sm:block">
+        <span className="font-mono text-sm font-bold text-[var(--accent)]">{fmtMinutes(minutes)}</span>
+        <p className="text-[9px] uppercase tracking-wider text-[var(--text-faint)]">de foco</p>
+      </div>
+      <div className="text-right sm:hidden">
+        <span className="font-mono text-xs font-bold text-[var(--accent)]">{fmtMinutes(minutes)}</span>
+      </div>
+    </motion.button>
+  );
+}
+
+function GroupsRanking({ userGroupIds, onOpenGroup, reduced }: {
+  userGroupIds: number[]; onOpenGroup: (id: number) => void; reduced: boolean;
+}) {
+  const [period, setPeriod] = useState<"TODAY" | "WEEK">("WEEK");
+  const [entries, setEntries] = useState<GroupLeaderboardEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async (p: "TODAY" | "WEEK") => {
+    setLoading(true);
+    try {
+      const data = await api.getGlobalGroupsLeaderboard(p, 10);
+      setEntries(data.entries.slice(0, 10));
+    } catch { /* silent */ } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { Promise.resolve().then(() => void load(period)); }, [period, load]);
+
+  return (
+    <motion.div
+      key={`ranking-${period}`}
+      initial={reduced ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      className="glass-card overflow-hidden"
+    >
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-300/10 text-amber-300"
+            style={{ boxShadow: "0 0 16px rgba(251,191,36,.2)" }}>
+            <Trophy size={17} />
+          </span>
+          <div>
+            <h3 className="font-display text-sm font-bold text-[var(--text)]">Ranking de grupos</h3>
+            <p className="text-[10px] text-[var(--text-faint)]">Top 10 · foco total</p>
+          </div>
+        </div>
+        {/* Today / week segmented toggle */}
+        <div className="flex rounded-xl border border-[var(--border-subtle)] bg-white/[.03] p-1" role="tablist" aria-label="Período do ranking">
+          {(["TODAY", "WEEK"] as const).map((p) => (
+            <button
+              key={p} role="tab" aria-selected={period === p}
+              onClick={() => setPeriod(p)}
+              className={`relative rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                period === p ? "text-white" : "text-[var(--text-muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              {period === p && (
+                <motion.span layoutId="ranking-period-pill"
+                  className="absolute inset-0 rounded-lg bg-[var(--accent-bg)] shadow-[inset_0_0_0_1px_rgba(113,212,255,.3)]" />
+              )}
+              <span className="relative z-10">{p === "TODAY" ? "Hoje" : "Semana"}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="space-y-2 p-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex items-center gap-3 rounded-2xl border border-white/[.05] px-4 py-3.5">
+              <div className="h-10 w-10 animate-pulse rounded-full bg-white/[.06]" />
+              <div className="flex-1 space-y-2">
+                <div className="h-3 w-1/3 animate-pulse rounded bg-white/[.06]" />
+                <div className="h-2.5 w-1/5 animate-pulse rounded bg-white/[.05]" />
+              </div>
+              <div className="h-4 w-14 animate-pulse rounded bg-white/[.06]" />
+            </div>
+          ))}
+        </div>
+      ) : entries.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
+          <Trophy size={34} className="text-[var(--text-faint)]" strokeWidth={1.4} />
+          <p className="text-sm font-medium text-[var(--text-muted)]">Nenhum grupo no ranking ainda</p>
+          <p className="text-xs text-[var(--text-faint)]">Complete sessões de foco em grupo para aparecer aqui.</p>
+        </div>
+      ) : (
+        <div className="space-y-1.5 p-3">
+          {entries.map((entry, i) => (
+            <RankingRow
+              key={entry.groupId}
+              entry={entry} index={i}
+              isMine={userGroupIds.includes(entry.groupId)}
+              onOpen={() => onOpenGroup(entry.groupId)}
+              reduced={reduced}
+            />
+          ))}
+        </div>
+      )}
+
+      {entries.length > 0 && (
+        <p className="border-t border-[var(--border-subtle)] px-5 py-3 text-center text-[10px] text-[var(--text-faint)]">
+          Exibindo os {entries.length} primeiros grupos
+        </p>
+      )}
+    </motion.div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Create group modal (multi-step)                                    */
+/* ------------------------------------------------------------------ */
+
+const GROUP_EMOJIS = ["⚡", "🔥", "✨", "💎", "🌙", "☀️", "🌊", "🌿", "🎯", "💜", "🌀", "⭐", "🚀", "🧠"];
+const NAME_MAX = 40;
+const DESC_MAX = 140;
+
+type CreateStep = "details" | "invite" | "success";
+
+function CreateGroupModal({ open, onClose, onCreated }: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (group: GroupDetail) => void;
+}) {
+  const reduced = useReducedMotion() ?? false;
+  const [step, setStep] = useState<CreateStep>("details");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [emoji, setEmoji] = useState("⚡");
+  const [iconUrl, setIconUrl] = useState<string | null>(null);
+  const [isPublic, setIsPublic] = useState(false);
+  const [friends, setFriends] = useState<FriendSummary[]>([]);
+  const [friendsLoaded, setFriendsLoaded] = useState(false);
+  const [friendQuery, setFriendQuery] = useState("");
+  const [inviteIds, setInviteIds] = useState<string[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState("");
+  const [createdGroup, setCreatedGroup] = useState<GroupDetail | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Reset when closed
+  useEffect(() => {
+    if (!open) {
+      const t = setTimeout(() => {
+        setStep("details"); setName(""); setDescription(""); setEmoji("⚡");
+        setIconUrl(null); setIsPublic(false); setInviteIds([]);
+        setFriendQuery(""); setError(""); setCreatedGroup(null);
+      }, 250);
+      return () => clearTimeout(t);
+    }
+  }, [open]);
+
+  // Load friends lazily on first open of step 2
+  useEffect(() => {
+    if (!open || friendsLoaded) return;
+    api.getFriends()
+      .then(({ friends: f }) => { setFriends(f); setFriendsLoaded(true); })
+      .catch(() => setFriendsLoaded(true));
+  }, [open, friendsLoaded]);
+
+  // Esc to close + focus the dialog on open
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !creating) onClose(); };
+    document.addEventListener("keydown", onKey);
+    dialogRef.current?.querySelector<HTMLElement>("input, button")?.focus();
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, creating, onClose]);
+
+  const nameValid = name.trim().length > 0 && name.trim().length <= NAME_MAX;
+  const canContinue = nameValid && !creating;
+
+  const filteredFriends = friends.filter((f) =>
+    f.displayName.toLowerCase().includes(friendQuery.trim().toLowerCase()),
+  );
+
+  async function handleIconFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 7 * 1024 * 1024) {
+      setError("Escolha uma imagem de até 7 MB.");
+      return;
+    }
+    try {
+      setIconUrl(await imageToDataUrl(file));
+      setError("");
+    } catch {
+      setError("Não foi possível ler a imagem.");
+    }
+  }
+
+  async function handleCreate() {
+    if (!nameValid || creating) return;
+    setCreating(true);
+    setError("");
+    try {
+      const { group } = await api.createGroup({
+        name: name.trim(),
+        avatarEmoji: emoji,
+        avatarUrl: iconUrl ?? undefined,
+        description: description.trim() || undefined,
+        isPublic,
+        inviteIds,
+      });
+      setCreatedGroup(group);
+      setStep("success");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível criar o grupo.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  function finish() {
+    if (createdGroup) onCreated(createdGroup);
+    onClose();
+  }
+
+  if (!open) return null;
+
+  const stepIndex = step === "details" ? 0 : step === "invite" ? 1 : 2;
+
+  return (
+    <motion.div
+      className="fixed inset-0 z-[90] flex items-end justify-center p-0 sm:items-center sm:p-6"
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      role="dialog" aria-modal="true" aria-labelledby="create-group-title"
+    >
+      {/* Backdrop */}
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !creating && onClose()} />
+
+      <motion.div
+        ref={dialogRef}
+        initial={reduced ? false : { opacity: 0, y: 32, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: "spring", stiffness: 320, damping: 30 }}
+        className="glass-card relative flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-white/[.1] sm:rounded-3xl"
+        style={{ boxShadow: "0 30px 80px rgba(0,0,0,.6), 0 0 60px rgba(56,189,248,.08)" }}
+      >
+        {/* Stepper */}
+        <div className="flex items-center justify-between border-b border-white/[.06] px-6 py-4">
+          <div>
+            <h2 id="create-group-title" className="font-display text-base font-bold text-[var(--text)]">
+              {step === "details" ? "Novo grupo" : step === "invite" ? "Convidar amigos" : "Grupo criado!"}
+            </h2>
+            <div className="mt-2 flex items-center gap-1.5">
+              {[0, 1, 2].map((i) => (
+                <span key={i} className={`h-1 rounded-full transition-all duration-300 ${
+                  i === stepIndex ? "w-6 bg-[var(--accent)] shadow-[0_0_8px_rgba(113,212,255,.7)]" : i < stepIndex ? "w-3 bg-[var(--accent)]/50" : "w-3 bg-white/10"
+                }`} />
+              ))}
+            </div>
+          </div>
+          <button type="button" onClick={onClose} disabled={creating}
+            aria-label="Fechar"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-muted)] transition hover:bg-white/[.06] hover:text-[var(--text)] disabled:opacity-40">
+            <XIcon size={17} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          <AnimatePresence mode="wait">
+            {step === "details" && (
+              <motion.div key="details" initial={reduced ? false : { opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={reduced ? undefined : { opacity: 0, x: -16 }} transition={{ duration: 0.2 }} className="space-y-5">
+                {/* Live preview card */}
+                <div className="relative overflow-hidden rounded-2xl border border-white/[.08] p-4"
+                  style={{ background: "linear-gradient(135deg, rgba(37,99,235,.14), rgba(56,189,248,.07))" }}>
+                  <div className="flex items-center gap-3.5">
+                    <span className="flex h-14 w-14 items-center justify-center rounded-2xl text-2xl"
+                      style={{
+                        background: iconUrl ? "#0d1b2d" : "linear-gradient(145deg,#1e3a8a,#0f1f3d)",
+                        boxShadow: "0 0 0 2px rgba(56,189,248,.45), 0 0 20px rgba(56,189,248,.25)",
+                      }}>
+                      {iconUrl ? <img src={iconUrl} alt="" className="h-full w-full rounded-2xl object-cover" /> : emoji}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-sm font-bold text-[var(--text)]">
+                        {name.trim() || "Nome do grupo"}
+                      </p>
+                      <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-faint)]">
+                        {description.trim() || "Sua descrição aparece aqui"}
+                      </p>
+                      <p className="mt-1 flex items-center gap-1 text-[10px] text-[var(--text-faint)]">
+                        {isPublic ? <Globe size={10} className="text-emerald-300" /> : <Lock size={10} className="text-[var(--text-faint)]" />}
+                        {isPublic ? "Grupo público" : "Somente por convite"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Name */}
+                <div>
+                  <label htmlFor="cg-name" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">
+                    Nome do grupo <span className="text-red-400">*</span>
+                  </label>
+                  <div className="relative">
+                    <Hash size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-faint)]" />
+                    <input
+                      id="cg-name" type="text" value={name} maxLength={NAME_MAX}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Ex: Time Foco Total"
+                      className="glass-card w-full rounded-xl py-2.5 pl-9 pr-16 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] outline-none focus:border-[var(--accent)]/50"
+                    />
+                    <span className={`absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10px] ${name.length > NAME_MAX * 0.9 ? "text-amber-300" : "text-[var(--text-faint)]"}`}>
+                      {name.length}/{NAME_MAX}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Description */}
+                <div>
+                  <label htmlFor="cg-desc" className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">Descrição</label>
+                  <textarea
+                    id="cg-desc" value={description} maxLength={DESC_MAX} rows={2}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="O que une esse grupo?"
+                    className="glass-card w-full resize-none rounded-xl px-4 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] outline-none focus:border-[var(--accent)]/50"
+                  />
+                  <p className="mt-1 text-right font-mono text-[10px] text-[var(--text-faint)]">{description.length}/{DESC_MAX}</p>
+                </div>
+
+                {/* Icon: emoji picker + image upload */}
+                <div>
+                  <span className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">Ícone do grupo</span>
+                  <div className="mb-2.5 flex flex-wrap gap-1.5">
+                    {GROUP_EMOJIS.map((em) => (
+                      <button
+                        key={em} type="button" onClick={() => { setEmoji(em); setIconUrl(null); }}
+                        aria-label={`Ícone ${em}`}
+                        className={`flex h-9 w-9 items-center justify-center rounded-lg text-lg transition ${
+                          !iconUrl && emoji === em
+                            ? "bg-[var(--accent-bg)] shadow-[inset_0_0_0_1px_rgba(113,212,255,.5),0_0_12px_rgba(113,212,255,.25)]"
+                            : "bg-white/[.04] hover:bg-white/[.08]"
+                        }`}
+                      >
+                        {em}
+                      </button>
+                    ))}
+                  </div>
+                  <input ref={fileRef} id="cg-icon" type="file" accept="image/*" className="sr-only" onChange={handleIconFile} />
+                  <button type="button" onClick={() => fileRef.current?.click()}
+                    className="flex w-full items-center gap-3 rounded-xl border border-dashed border-[var(--border-subtle)] p-3 text-left transition hover:border-[var(--accent)]/50">
+                    <ImageIcon size={16} className="shrink-0 text-[var(--accent)]" />
+                    <span className="text-xs text-[var(--text-muted)]">
+                      {iconUrl ? "Imagem personalizada selecionada — clique para trocar" : "Ou envie uma imagem (PNG/JPG até 7 MB)"}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Privacy */}
+                <div className="flex items-center justify-between rounded-xl border border-white/[.06] bg-white/[.03] px-4 py-3">
+                  <div className="flex items-center gap-2.5">
+                    {isPublic ? <Globe size={15} className="text-emerald-300" /> : <Lock size={15} className="text-[var(--text-muted)]" />}
+                    <div>
+                      <p className="text-xs font-medium text-[var(--text)]">{isPublic ? "Grupo público" : "Somente por convite"}</p>
+                      <p className="text-[10px] text-[var(--text-faint)]">{isPublic ? "Qualquer um pode encontrar e entrar" : "Só membros convidados participam"}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button" role="switch" aria-checked={isPublic}
+                    onClick={() => setIsPublic((v) => !v)}
+                    className={`relative h-6 w-11 rounded-full transition-colors ${isPublic ? "bg-[var(--accent)]" : "bg-white/10"}`}
+                  >
+                    <motion.span layout transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                      className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow ${isPublic ? "right-0.5" : "left-0.5"}`} />
+                  </button>
+                </div>
+
+                {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-300">{error}</p>}
+              </motion.div>
+            )}
+
+            {step === "invite" && (
+              <motion.div key="invite" initial={reduced ? false : { opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={reduced ? undefined : { opacity: 0, x: 16 }} transition={{ duration: 0.2 }} className="space-y-4">
+                <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                  Convide amigos agora ou adicione depois. Você também pode pular esta etapa.
+                </p>
+                <div className="relative">
+                  <Search size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-faint)]" />
+                  <input
+                    type="text" value={friendQuery} onChange={(e) => setFriendQuery(e.target.value)}
+                    placeholder="Buscar amigos…"
+                    className="glass-card w-full rounded-xl py-2.5 pl-9 pr-4 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] outline-none focus:border-[var(--accent)]/50"
+                  />
+                </div>
+                {inviteIds.length > 0 && (
+                  <p className="text-[11px] text-[var(--accent)]">{inviteIds.length} {inviteIds.length === 1 ? "amigo selecionado" : "amigos selecionados"}</p>
+                )}
+                <div className="max-h-64 space-y-1 overflow-y-auto">
+                  {filteredFriends.length === 0 ? (
+                    <p className="py-8 text-center text-xs text-[var(--text-faint)]">
+                      {friendsLoaded ? "Nenhum amigo encontrado." : "Carregando amigos…"}
+                    </p>
+                  ) : filteredFriends.map((f) => {
+                    const selected = inviteIds.includes(f.id);
+                    return (
+                      <button key={f.id} type="button"
+                        onClick={() => setInviteIds((prev) => selected ? prev.filter((id) => id !== f.id) : [...prev, f.id])}
+                        aria-pressed={selected}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                          selected ? "bg-[var(--accent-bg)] shadow-[inset_0_0_0_1px_rgba(113,212,255,.3)]" : "hover:bg-white/[.04]"
+                        }`}>
+                        <UserAvatar user={f} size={34} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm text-[var(--text)]">{f.displayName}</p>
+                          {f.username && <p className="truncate text-[10px] text-[var(--text-faint)]">@{f.username}</p>}
+                        </div>
+                        <span className={`flex h-5 w-5 items-center justify-center rounded-md border transition ${
+                          selected ? "border-[var(--accent)] bg-[var(--accent)] text-black" : "border-[var(--border-subtle)]"
+                        }`}>
+                          {selected && <Check size={12} strokeWidth={3} />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-300">{error}</p>}
+              </motion.div>
+            )}
+
+            {step === "success" && createdGroup && (
+              <motion.div key="success" initial={reduced ? false : { opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }} className="flex flex-col items-center gap-4 py-8 text-center">
+                {/* Energy burst */}
+                <div className="relative">
+                  <motion.div
+                    initial={reduced ? false : { scale: 0, opacity: 0.8 }}
+                    animate={{ scale: 2.2, opacity: 0 }}
+                    transition={{ duration: 0.9, ease: "easeOut" }}
+                    className="absolute inset-0 rounded-full bg-cyan-300/30 blur-xl"
+                  />
+                  <motion.div
+                    initial={reduced ? false : { scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: "spring", stiffness: 300, damping: 18, delay: 0.1 }}
+                    className="relative flex h-20 w-20 items-center justify-center rounded-full"
+                    style={{ background: "radial-gradient(circle at 35% 30%, rgba(125,211,252,.6), rgba(37,99,235,.5))", boxShadow: "0 0 50px rgba(56,189,248,.6)" }}
+                  >
+                    <Check size={36} className="text-white" strokeWidth={3} />
+                  </motion.div>
+                  {/* burst particles */}
+                  {!reduced && [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+                    const angle = (i / 8) * Math.PI * 2;
+                    return (
+                      <motion.span
+                        key={i}
+                        className="absolute left-1/2 top-1/2 h-1.5 w-1.5 rounded-full"
+                        style={{ background: i % 2 ? "#fbbf24" : "#38bdf8" }}
+                        initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
+                        animate={{ x: Math.cos(angle) * 70, y: Math.sin(angle) * 70, opacity: 0, scale: 0.3 }}
+                        transition={{ duration: 0.8, delay: 0.15, ease: "easeOut" }}
+                      />
+                    );
+                  })}
+                </div>
+                <div>
+                  <p className="font-display text-xl font-bold text-[var(--text)]">{createdGroup.name} criado!</p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    {inviteIds.length > 0
+                      ? `${inviteIds.length} ${inviteIds.length === 1 ? "convite enviado" : "convites enviados"}. O grupo já está pronto para focar.`
+                      : "O grupo já está pronto para focar junto."}
+                  </p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Footer actions */}
+        <div className="flex items-center justify-between gap-3 border-t border-white/[.06] px-6 py-4">
+          {step === "details" && (
+            <>
+              <button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm text-[var(--text-muted)] transition hover:text-[var(--text)]">
+                Cancelar
+              </button>
+              <button type="button" onClick={() => setStep("invite")} disabled={!canContinue}
+                className="btn-primary flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm disabled:opacity-40">
+                Continuar <ArrowRight size={15} />
+              </button>
+            </>
+          )}
+          {step === "invite" && (
+            <>
+              <button type="button" onClick={() => setStep("details")} className="flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm text-[var(--text-muted)] transition hover:text-[var(--text)]">
+                <ArrowLeft size={15} /> Voltar
+              </button>
+              <button type="button" onClick={handleCreate} disabled={creating}
+                className="btn-primary flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm disabled:opacity-40">
+                {creating ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
+                {creating ? "Criando…" : "Criar grupo"}
+              </button>
+            </>
+          )}
+          {step === "success" && (
+            <button type="button" onClick={finish}
+              className="btn-primary mx-auto flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm">
+              <MessageCircle size={15} /> Entrar no grupo
+            </button>
+          )}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /*  Main Page                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -621,20 +1572,12 @@ export default function GruposPage({ initialGroupId }: { initialGroupId?: number
   const [userGroupIds, setUserGroupIds] = useState<number[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"meus" | "ranking" | "inbox">("meus");
+  const [tab, setTab] = useState<GroupsTab>("meus");
   const [invites, setInvites] = useState<GroupInvite[]>([]);
   const [respondingInvite, setRespondingInvite] = useState<number | null>(null);
 
-  /* Create form */
+  /* Create modal */
   const [showCreate, setShowCreate] = useState(false);
-  const [createName, setCreateName] = useState("");
-  const [createIcon, setCreateIcon] = useState<string | null>(null);
-  const [createIconName, setCreateIconName] = useState("");
-  const [inviteIds, setInviteIds] = useState<string[]>([]);
-  const [friends, setFriends] = useState<FriendSummary[]>([]);
-  const [createMemberUsernames, setCreateMemberUsernames] = useState<string[]>([]);
-  const [usernameInput, setUsernameInput] = useState("");
-  const [creating, setCreating] = useState(false);
 
   /* Detail view */
   const [activeGroup, setActiveGroup] = useState<GroupDetail | null>(null);
@@ -737,58 +1680,21 @@ export default function GruposPage({ initialGroupId }: { initialGroupId?: number
     }
   }
 
-  useEffect(() => {
-    if (!showCreate || friends.length > 0) return;
-    api.getFriends().then(({ friends: f }) => setFriends(f)).catch(() => {});
-  }, [showCreate, friends.length]);
-
-  const handleCreate = useCallback(async () => {
-    const name = createName.trim();
-    if (!name || creating) return;
-    setCreating(true);
-    try {
-      const { group } = createMemberUsernames.length > 0
-        ? await api.createGroupWithUsernames({ name, avatarUrl: createIcon ?? undefined, memberUsernames: createMemberUsernames })
-        : await api.createGroup({ name, avatarUrl: createIcon ?? undefined, inviteIds });
-      setGroups((prev) => [
-        { id: group.id, name: group.name, avatarEmoji: group.avatarEmoji, avatarUrl: group.avatarUrl,
-          memberCount: group.members.length, weeklyFocusMinutes: group.weeklyFocusMinutes, unreadCount: 0, mentionCount: 0 },
-        ...prev,
-      ]);
-      setUserGroupIds((prev) => [...prev, group.id]);
-      setActiveGroup(group);
-      setShowCreate(false);
-      setCreateName("");
-      setCreateIcon(null);
-      setCreateIconName("");
-      setInviteIds([]);
-      setCreateMemberUsernames([]);
-      setUsernameInput("");
-    } catch {
-      setError("Não foi possível criar o grupo.");
-    } finally {
-      setCreating(false);
-    }
-  }, [createName, createIcon, inviteIds, createMemberUsernames, creating]);
-
-  async function handleCreateIcon(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > 7 * 1024 * 1024) {
-      setError("Escolha uma imagem de até 7 MB.");
-      event.target.value = "";
-      return;
-    }
-    try {
-      setCreateIcon(await imageToDataUrl(file));
-      setCreateIconName(file.name);
-      setError(null);
-    } catch {
-      setError("Não foi possível ler o ícone.");
-    } finally {
-      event.target.value = "";
-    }
-  }
+  const handleGroupCreated = useCallback((group: GroupDetail) => {
+    setGroups((prev) => [
+      {
+        id: group.id, name: group.name, avatarEmoji: group.avatarEmoji,
+        avatarUrl: group.avatarUrl, description: group.description,
+        memberCount: group.members.length, weeklyFocusMinutes: group.weeklyFocusMinutes,
+        todayFocusMinutes: 0, membersPreview: [],
+        unreadCount: 0, mentionCount: 0,
+      },
+      ...prev.filter((g) => g.id !== group.id),
+    ]);
+    setUserGroupIds((prev) => (prev.includes(group.id) ? prev : [...prev, group.id]));
+    setActiveGroup(group);
+    setTab("meus");
+  }, []);
 
   const openGroup = useCallback((id: number) => {
     api.getGroup(id).then(({ group }) => setActiveGroup(group)).catch(() => {});
@@ -802,20 +1708,19 @@ export default function GruposPage({ initialGroupId }: { initialGroupId?: number
     );
   }
 
-  if (loadingData) {
-    return (
-      <AppShell>
-        <div className="flex min-h-screen items-center justify-center">
-          <Loader2 size={28} className="animate-spin text-[var(--accent)]" />
-        </div>
-      </AppShell>
-    );
-  }
+  const focusingNow = groups.reduce((sum, g) => sum + (g.focusNowCount ?? 0), 0);
 
   return (
     <AppShell>
       <main className={`relative ${activeGroup ? "flex h-[calc(100dvh-126px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden px-5 sm:px-8 lg:h-dvh lg:px-12" : "min-h-screen px-5 py-7 sm:px-8 lg:px-12 lg:py-10"}`}>
-        {!activeGroup && <Header eyebrow="Comunidade" title="Grupos" />}
+        {!activeGroup && (
+          <GroupsPageHeader
+            groupCount={groups.length}
+            focusingNow={focusingNow}
+            inviteCount={invites.length}
+            onCreate={() => setShowCreate(true)}
+          />
+        )}
 
         {error && (
           <div className="glass-card mb-8 border-[var(--red)]/20 bg-[var(--red-bg)] p-4 text-sm text-[var(--red)]">
@@ -838,220 +1743,91 @@ export default function GruposPage({ initialGroupId }: { initialGroupId?: number
             <motion.div key="list" initial={reduced ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
 
-              {/* Top bar with tabs */}
-              <div className="mb-6 flex items-center justify-between">
-                <div className="flex overflow-hidden rounded-xl border border-[var(--border-subtle)]">
-                  {(["meus", "inbox", "ranking"] as const).map((t) => (
-                    <button key={t} onClick={() => setTab(t)}
-                      className={`px-4 py-2 text-sm transition ${t === tab ? "bg-[var(--accent-bg)] text-[var(--accent)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}>
-                      {t === "meus" ? "Meus grupos" : t === "inbox" ? (
-                        <span className="inline-flex items-center gap-1.5">Caixa de Entrada
-                          {invites.length > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10px] font-bold text-black">{invites.length > 99 ? "99+" : invites.length}</span>}
-                        </span>
-                      ) : "🏆 Ranking"}
-                    </button>
-                  ))}
-                </div>
-                {tab === "meus" && (
-                  <button onClick={() => { setShowCreate((v) => !v); if (showCreate) { setCreateMemberUsernames([]); setUsernameInput(""); } }}
-                    className="btn-primary flex items-center gap-2 px-4 py-2 text-sm">
-                    {showCreate ? <XIcon size={16} /> : <Plus size={16} />}
-                    {showCreate ? "Cancelar" : "Criar grupo"}
-                  </button>
+              <PremiumTabs tab={tab} onChange={setTab} inviteCount={invites.length} />
+
+              <AnimatePresence mode="wait" initial={false}>
+                {tab === "ranking" && (
+                  <motion.div
+                    key="panel-ranking"
+                    id="groups-panel-ranking"
+                    role="tabpanel"
+                    aria-labelledby="groups-tab-ranking"
+                    initial={reduced ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduced ? undefined : { opacity: 0, y: -8 }}
+                    transition={{ duration: 0.25, ease: "easeOut" }}
+                  >
+                    <GroupsRanking userGroupIds={userGroupIds} onOpenGroup={openGroup} reduced={reduced} />
+                  </motion.div>
                 )}
-              </div>
 
-              {/* Ranking tab */}
-              {tab === "ranking" && (
-                <GlobalLeaderboard userGroupIds={userGroupIds} onOpenGroup={openGroup} />
-              )}
+                {tab === "inbox" && (
+                  <motion.div
+                    key="panel-inbox"
+                    id="groups-panel-inbox"
+                    role="tabpanel"
+                    aria-labelledby="groups-tab-inbox"
+                    initial={reduced ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduced ? undefined : { opacity: 0, y: -8 }}
+                    transition={{ duration: 0.25, ease: "easeOut" }}
+                  >
+                    <InviteInbox
+                      invites={invites}
+                      respondingId={respondingInvite}
+                      onRespond={respondToInvite}
+                      reduced={reduced}
+                    />
+                  </motion.div>
+                )}
 
-              {tab === "inbox" && (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Mail size={18} className="text-[var(--accent)]" />
-                    <h2 className="font-display text-lg font-semibold text-[var(--text)]">Caixa de Entrada</h2>
-                  </div>
-                  {invites.length === 0 ? (
-                    <div className="glass-card p-10 text-center text-sm text-[var(--text-muted)]">Nenhum convite pendente.</div>
-                  ) : invites.map((invite) => (
-                    <div key={invite.id} className="glass-card flex items-center gap-3 p-4">
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--accent-bg)] text-2xl">
-                        {invite.groupAvatarUrl ? <img src={invite.groupAvatarUrl} alt={invite.groupName} className="h-full w-full object-cover" /> : invite.groupAvatarEmoji}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium text-[var(--text)]">{invite.groupName}</p>
-                        <p className="text-xs text-[var(--text-muted)]">Convite de {invite.invitedBy.displayName}</p>
+                {tab === "meus" && (
+                  <motion.div
+                    key="panel-meus"
+                    id="groups-panel-meus"
+                    role="tabpanel"
+                    aria-labelledby="groups-tab-meus"
+                    initial={reduced ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduced ? undefined : { opacity: 0, y: -8 }}
+                    transition={{ duration: 0.25, ease: "easeOut" }}
+                  >
+                    {loadingData ? (
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {Array.from({ length: 6 }).map((_, i) => <GroupCardSkeleton key={i} />)}
                       </div>
-                      <div className="flex shrink-0 gap-2">
-                        <button onClick={() => respondToInvite(invite, "rejected")} disabled={respondingInvite === invite.id} className="rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--text-muted)] disabled:opacity-40">Recusar</button>
-                        <button onClick={() => respondToInvite(invite, "accepted")} disabled={respondingInvite === invite.id} className="btn-primary px-3 py-2 text-xs disabled:opacity-40">{respondingInvite === invite.id ? <Loader2 size={14} className="animate-spin" /> : "Aceitar"}</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Meus grupos tab */}
-              {tab === "meus" && (
-                <>
-                  {/* Create form */}
-                  <AnimatePresence>
-                    {showCreate && (
-                      <motion.div variants={fadeUp} initial="hidden" animate="visible" exit="hidden"
-                        className="glass-card mb-8 space-y-5 p-5">
-                        <div>
-                          <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">Nome do grupo</label>
-                          <input type="text" placeholder="Ex: Time Foco Total" value={createName}
-                            onChange={(e) => setCreateName(e.target.value)}
-                            className="glass-card w-full px-4 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] outline-none focus:border-[var(--accent)]/40" />
-                        </div>
-                        <div>
-                          <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">Ícone do grupo</label>
-                          <input id="create-group-icon" type="file" accept="image/*" className="sr-only" onChange={handleCreateIcon} />
-                          <label htmlFor="create-group-icon" className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[var(--border-subtle)] p-3 transition hover:border-[var(--accent)]/50">
-                            <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--accent-bg)]">
-                              {createIcon ? <img src={createIcon} alt="Prévia do ícone" className="h-full w-full object-cover" /> : <ImageIcon size={22} className="text-[var(--accent)]" />}
-                            </span>
-                            <span className="min-w-0 text-xs text-[var(--text-muted)]">
-                              <strong className="block text-[var(--text)]">{createIconName || "Escolher imagem"}</strong>
-                              PNG, JPG ou WEBP até 7 MB
-                            </span>
-                          </label>
-                        </div>
-                        {friends.length > 0 && (
-                          <div>
-                            <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">Convidar amigos</label>
-                            <div className="max-h-48 space-y-1 overflow-y-auto">
-                              {friends.map((f) => {
-                                const selected = inviteIds.includes(f.id);
-                                return (
-                                  <button key={f.id}
-                                    onClick={() => setInviteIds((prev) => selected ? prev.filter((id) => id !== f.id) : [...prev, f.id])}
-                                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition ${selected ? "bg-[var(--accent-bg)] border border-[var(--accent)]/30" : "glass-card hover:brightness-110"}`}>
-                                    <UserAvatar user={f} size={32} />
-                                    <p className="truncate text-sm text-[var(--text)]">{f.displayName}</p>
-                                    <div className={`ml-auto flex h-5 w-5 items-center justify-center rounded-md border transition ${selected ? "border-[var(--accent)] bg-[var(--accent)] text-black" : "border-[var(--border-subtle)]"}`}>
-                                      {selected && <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="2 6 5 9 10 3" /></svg>}
-                                    </div>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                        <div>
-                          <label className="mb-1.5 block text-xs font-medium text-[var(--text-muted)]">Ou adicionar por @</label>
-                          {createMemberUsernames.length > 0 && (
-                            <div className="mb-2 flex flex-wrap gap-1.5">
-                              {createMemberUsernames.map((u) => (
-                                <span key={u}
-                                  className="inline-flex items-center gap-1 rounded-full bg-black/10 px-2 py-0.5 text-sm text-[var(--text)]">
-                                  @{u}
-                                  <button type="button" onClick={() => setCreateMemberUsernames((prev) => prev.filter((v) => v !== u))}
-                                    className="ml-0.5 rounded-full p-0.5 transition hover:bg-black/10">
-                                    <XIcon size={11} />
-                                  </button>
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                          <input type="text" placeholder="@usuario" value={usernameInput}
-                            onChange={(e) => setUsernameInput(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                const val = usernameInput.trim().replace(/^@/, "");
-                                if (val && !createMemberUsernames.includes(val)) {
-                                  setCreateMemberUsernames((prev) => [...prev, val]);
-                                }
-                                setUsernameInput("");
-                              }
+                    ) : groups.length === 0 ? (
+                      <EmptyGroupsHero
+                        reduced={reduced}
+                        inviteCount={invites.length}
+                        onCreate={() => setShowCreate(true)}
+                        onShowInbox={() => setTab("inbox")}
+                      />
+                    ) : (
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {groups.map((g) => (
+                          <GroupCard
+                            key={g.id}
+                            group={g}
+                            reduced={reduced}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              setListMenu({ x: e.clientX, y: e.clientY, group: g });
                             }}
-                            className="glass-card w-full px-4 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] outline-none focus:border-[var(--accent)]/40" />
-                          <p className="mt-1 text-[11px] text-[var(--text-faint)]">Separe com espaço ou Enter. O servidor valida no momento da criação.</p>
-                        </div>
-                        <div className="flex items-center gap-3 pt-2">
-                          <button onClick={handleCreate} disabled={!createName.trim() || creating}
-                            className="btn-primary flex items-center gap-2 px-5 py-2.5 text-sm disabled:opacity-30">
-                            {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                            Criar
-                          </button>
-                          <button onClick={() => { setShowCreate(false); setCreateMemberUsernames([]); setUsernameInput(""); }}
-                            className="rounded-xl px-5 py-2.5 text-sm text-[var(--text-muted)] transition hover:text-[var(--text)]">
-                            Cancelar
-                          </button>
-                        </div>
-                      </motion.div>
+                            onOpen={() => {
+                              api.getGroup(g.id)
+                                .then(({ group }) => { setError(null); setActiveGroup(group); })
+                                .catch(() => setError("Não foi possível abrir o grupo."));
+                              if (g.unreadCount > 0) setGroups((prev) => prev.map((x) => x.id === g.id ? { ...x, unreadCount: 0 } : x));
+                              if (g.mentionCount > 0) setGroups((prev) => prev.map((x) => x.id === g.id ? { ...x, mentionCount: 0 } : x));
+                            }}
+                          />
+                        ))}
+                      </div>
                     )}
-                  </AnimatePresence>
-
-                  {/* Groups grid */}
-                  {groups.length === 0 ? (
-                    <div className="glass-card p-12 text-center">
-                      <p className="mb-1 text-3xl">🎯</p>
-                      <p className="text-sm text-[var(--text-muted)]">Nenhum grupo ainda</p>
-                      <p className="mt-1 text-xs text-[var(--text-faint)]">Comece criando um grupo!</p>
-                    </div>
-                  ) : (
-                    <motion.div variants={stagger} initial="hidden" animate="visible"
-                      className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {groups.map((g) => (
-                        <motion.button key={g.id} variants={fadeUp}
-                          whileHover={reduced ? undefined : { y: -2, transition: { duration: 0.15 } }}
-                          whileTap={reduced ? undefined : { scale: 0.98 }}
-                          onContextMenu={(e) => {
-                            e.preventDefault();
-                            setListMenu({ x: e.clientX, y: e.clientY, group: g });
-                          }}
-                          onClick={() => {
-                            api.getGroup(g.id)
-                              .then(({ group }) => { setError(null); setActiveGroup(group); })
-                              .catch(() => setError("Não foi possível abrir o grupo."));
-                            if (g.unreadCount > 0) setGroups((prev) => prev.map((x) => x.id === g.id ? { ...x, unreadCount: 0 } : x));
-                            if (g.mentionCount > 0) setGroups((prev) => prev.map((x) => x.id === g.id ? { ...x, mentionCount: 0 } : x));
-                          }}
-                          className="glass-card group relative flex flex-col items-center gap-3 px-4 py-6 text-center transition hover:border-[var(--accent)]/30">
-                          <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--accent-bg)] text-4xl leading-none">
-                            {typeof g.avatarUrl === "string" && g.avatarUrl.trim() ? (
-                              <img
-                                src={g.avatarUrl}
-                                alt={g.name}
-                                width={48}
-                                height={48}
-                                className="h-12 w-12 object-cover"
-                              />
-                            ) : (
-                              g.avatarEmoji
-                            )}
-                          </span>
-                          <p className="font-display text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent)]">{g.name}</p>
-                          <div className="flex items-center gap-4 text-[11px] text-[var(--text-muted)]">
-                            <span className="flex items-center gap-1"><Users size={12} />{g.memberCount}</span>
-                            <span className="flex items-center gap-1 text-[var(--green)]"><Timer size={12} />{fmtMinutes(g.weeklyFocusMinutes)}</span>
-                          </div>
-                          <div className="absolute right-3 top-3 flex items-center gap-1">
-                            {g.mentionCount > 0 && (
-                              <span
-                                className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[var(--purple)] px-1.5 text-[10px] font-bold text-white"
-                                title="Você foi mencionado"
-                              >
-                                @
-                              </span>
-                            )}
-                            {g.unreadCount > 0 && (
-                              <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[var(--accent)] px-1.5 text-[10px] font-bold text-black">
-                                {g.unreadCount > 99 ? "99+" : g.unreadCount}
-                              </span>
-                            )}
-                          </div>
-                          <MessageCircle size={16} className="absolute bottom-3 right-3 text-[var(--text-faint)] transition group-hover:text-[var(--accent)]" />
-                        </motion.button>
-                      ))}
-                    </motion.div>
-                  )}
-                </>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </motion.div>
           )}
         </AnimatePresence>
@@ -1084,6 +1860,14 @@ export default function GruposPage({ initialGroupId }: { initialGroupId?: number
             ]}
           />
         )}
+
+        <AnimatePresence>
+          <CreateGroupModal
+            open={showCreate}
+            onClose={() => setShowCreate(false)}
+            onCreated={handleGroupCreated}
+          />
+        </AnimatePresence>
       </main>
     </AppShell>
   );

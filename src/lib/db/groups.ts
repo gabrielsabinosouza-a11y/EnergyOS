@@ -4,7 +4,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from ".
 import { parseEnum, parseNumber, parseProfileId, parseTitle, ValidationError } from "./validation";
 import { areFriends } from "./social";
 import { getWeeklyFocusMinutesForProfiles } from "./focus";
-import { sundayWeekStartIso, todayIso } from "./dates";
+import { addDaysIso, sundayWeekStartIso, todayIso } from "./dates";
 import { xpFromMinutes } from "./league";
 import { getGroupTotalMinutes, getGroupMemberContributions, getGroupGlobalRank, getPeriodRange, type Period } from "./group-leaderboard";
 import { tryCreateNotification } from "./notifications";
@@ -197,9 +197,15 @@ export async function listGroups(profileId: string): Promise<GroupSummary[]> {
             ) as ment`
     : ", 0 as ment";
   const result = await pool.query<
-    GroupRow & { member_count: string | number; unread: string | number; ment: string | number; focus_now_count: string | number }
+    GroupRow & {
+      member_count: string | number;
+      unread: string | number;
+      ment: string | number;
+      focus_now_count: string | number;
+      members_preview: { id: string; display_name: string; photo_url: string | null; role: GroupRole }[] | null;
+    }
   >(
-    `select g.id, g.name, g.avatar_emoji, g.avatar_url, g.created_by, g.created_at,
+    `select g.id, g.name, g.avatar_emoji, g.avatar_url, g.created_by, g.created_at, g.description,
             (select count(*) from group_members m where m.group_id = g.id) as member_count,
             (select count(*)::int from group_members active_member
               where active_member.group_id = g.id
@@ -209,6 +215,20 @@ export async function listGroups(profileId: string): Promise<GroupSummary[]> {
                      and active_session.ended_at is null
                 )
             ) as focus_now_count,
+            (
+              select jsonb_agg(jsonb_build_object(
+                'id', pv.id, 'display_name', pv.display_name,
+                'photo_url', pv.photo_url, 'role', pv.role
+              ))
+              from (
+                select p.id, p.display_name, p.photo_url, m2.role
+                from group_members m2
+                join profiles p on p.id = m2.profile_id
+                where m2.group_id = g.id
+                order by case m2.role when 'OWNER' then 0 when 'ADMIN' then 1 else 2 end, p.display_name asc
+                limit 4
+              ) pv
+            ) as members_preview,
             (
               select count(*)::int from group_messages gm
               where gm.group_id = g.id and gm.sender_id <> $1
@@ -244,17 +264,62 @@ export async function listGroups(profileId: string): Promise<GroupSummary[]> {
     );
   }
 
-  return groups.map((row) => ({
-    id: Number(row.id),
-    name: row.name,
-    avatarEmoji: row.avatar_emoji,
-    avatarUrl: row.avatar_url ?? undefined,
-    memberCount: Number(row.member_count),
-    focusNowCount: Number(row.focus_now_count),
-    weeklyFocusMinutes: minutesByGroup.get(Number(row.id)) ?? 0,
-    unreadCount: Number(row.unread),
-    mentionCount: Number(row.ment),
-  }));
+  // Today's contributions per group member: powers the "focus today" total and
+  // the current user's rank chip on group cards. Single batched query.
+  const today = todayIso();
+  const tomorrow = addDaysIso(today, 1);
+  const groupIds = groups.map((g) => Number(g.id));
+  const todayByGroup = new Map<number, Map<string, number>>();
+  if (groupIds.length > 0) {
+    const contribs = await pool.query<{ group_id: string | number; profile_id: string; minutes: string | number }>(
+      `select group_id, profile_id, sum(minutes)::int as minutes
+       from group_focus_contributions
+       where group_id = any($3::int[])
+         and contributed_at >= ($1::date)::timestamp at time zone 'America/Sao_Paulo'
+         and contributed_at < ($2::date)::timestamp at time zone 'America/Sao_Paulo'
+       group by group_id, profile_id`,
+      [today, tomorrow, groupIds],
+    );
+    for (const row of contribs.rows) {
+      const gid = Number(row.group_id);
+      if (!todayByGroup.has(gid)) todayByGroup.set(gid, new Map());
+      todayByGroup.get(gid)!.set(row.profile_id, Number(row.minutes));
+    }
+  }
+
+  return groups.map((row) => {
+    const gid = Number(row.id);
+    const todayMap = todayByGroup.get(gid);
+    const myToday = todayMap?.get(profileId) ?? 0;
+    const groupToday = todayMap ? [...todayMap.values()].reduce((a, b) => a + b, 0) : 0;
+    // Rank among contributors only (members with >0 minutes today), ties by minutes desc.
+    let myRank: number | undefined;
+    if (todayMap && todayMap.size > 0) {
+      const ranked = [...todayMap.entries()].sort((a, b) => b[1] - a[1]);
+      const idx = ranked.findIndex(([pid]) => pid === profileId);
+      if (idx >= 0) myRank = idx + 1;
+    }
+    return {
+      id: gid,
+      name: row.name,
+      avatarEmoji: row.avatar_emoji,
+      avatarUrl: row.avatar_url ?? undefined,
+      description: row.description ?? undefined,
+      memberCount: Number(row.member_count),
+      focusNowCount: Number(row.focus_now_count),
+      weeklyFocusMinutes: minutesByGroup.get(gid) ?? 0,
+      todayFocusMinutes: groupToday,
+      myRank: myToday > 0 ? myRank : undefined,
+      membersPreview: (row.members_preview ?? []).map((m) => ({
+        id: m.id,
+        displayName: m.display_name,
+        photoUrl: m.photo_url ?? undefined,
+        role: m.role,
+      })),
+      unreadCount: Number(row.unread),
+      mentionCount: Number(row.ment),
+    };
+  });
 }
 
 export async function createGroup(
