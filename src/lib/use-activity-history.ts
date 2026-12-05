@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { StreakDayStatus } from "@/types";
+import type { StreakCalendarDayState } from "@/lib/streak-day-states";
 import { api } from "./api-client";
 import {
   activityStats,
@@ -73,7 +74,18 @@ export function useActivityHistory(year: number, enabled = true): ActivityHistor
           if (result.status !== "fulfilled") continue;
           checkinsOk += 1;
           for (const [date, status] of Object.entries(result.value.days)) {
-            checkins[date] = status;
+            // O calendário retorna estados mais ricos (alive/pending/future/none);
+            // o histórico de atividade só precisa saber se a sequência sobreviveu.
+            const mapped: Record<StreakCalendarDayState, StreakDayStatus | null> = {
+              alive: "success",
+              protected: "protected",
+              lost: "lost",
+              pending: null,
+              future: null,
+              none: null,
+            };
+            const streakStatus = mapped[status];
+            if (streakStatus) checkins[date] = streakStatus;
           }
         }
 
