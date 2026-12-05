@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { verifyOAuthState } from "../connect/route";
+import { verifyOAuthState } from "@/lib/calendar-oauth-state";
 import { exchangeCode, upsertConnection } from "@/lib/calendar-sync";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { parseProfileId } from "@/lib/db/validation";
