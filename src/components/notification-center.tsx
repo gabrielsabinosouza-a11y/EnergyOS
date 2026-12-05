@@ -383,21 +383,20 @@ export function NotificationCenter() {
             className="notification-panel fixed inset-x-2 bottom-[calc(82px+env(safe-area-inset-bottom,0px))] z-[120] flex max-h-[min(76vh,680px)] flex-col overflow-hidden rounded-2xl border border-cyan-100/25 bg-[#081421]/95 p-3 shadow-[0_24px_70px_rgba(0,0,0,.62),0_0_30px_rgba(83,190,255,.12),inset_0_1px_0_rgba(255,255,255,.12)] backdrop-blur-2xl sm:inset-x-auto sm:right-4 sm:w-[min(24rem,calc(100vw-2rem))] md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-[calc(100%+10px)] md:z-50 md:max-h-[min(72vh,680px)]"
           >
             <div className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-white/20 md:hidden" aria-hidden="true" />
-            <header className="flex items-start justify-between gap-3 px-1 pb-3">
-              <div>
+            <header className="flex items-center justify-between gap-3 px-1 pb-3">
+              <div className="min-w-0">
                 <h2 className="font-display text-base font-semibold text-slate-100">Notificações</h2>
                 <p className="mt-0.5 text-[11px] text-slate-400">{unreadCount} não lidas</p>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void markAllRead()}
                   disabled={unreadCount === 0}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-medium text-cyan-100/85 transition hover:bg-cyan-100/10 hover:text-white disabled:cursor-default disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-transparent px-2.5 py-1 text-[12px]! leading-none! font-medium! text-white/70 transition hover:bg-white/[.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-white/70"
                 >
-                  <CheckCheck size={13} aria-hidden="true" />
-                  <span className="hidden min-[380px]:inline">Marcar todas como lidas</span>
-                  <span className="min-[380px]:hidden">Ler tudo</span>
+                  <CheckCheck size={14} aria-hidden="true" />
+                  Marcar como lidas
                 </button>
                 <button
                   type="button"
