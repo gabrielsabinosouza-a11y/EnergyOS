@@ -228,3 +228,124 @@ export function parsePlan(value: unknown): PremiumPlan {
   if (value === "monthly" || value === "annual") return value;
   throw new ValidationError("Plano inválido.");
 }
+
+/* ------------------------------------------------------------------ */
+/*  Compras pendentes (webhook sem usuário correspondente)             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Estaciona uma compra do Kiwify que não pôde ser vinculada a um profile
+ * (nem por tracking param nem por e-mail). Idempotente por order_id.
+ */
+export async function parkPendingSubscription(event: KiwifySubscriptionEvent & { buyerEmail: string }): Promise<void> {
+  await pool.query(
+    `insert into pending_subscriptions
+       (provider, provider_subscription_id, provider_order_id, buyer_email,
+        plan, status, access_until, raw)
+     values ('kiwify', $1, $2, $3, $4, $5, $6, $7)
+     on conflict (provider, provider_order_id)
+     do update set
+       provider_subscription_id = excluded.provider_subscription_id,
+       status = excluded.status,
+       access_until = excluded.access_until,
+       raw = excluded.raw`,
+    [
+      event.subscriptionId ?? null,
+      event.orderId ?? "",
+      event.buyerEmail.toLowerCase(),
+      event.plan,
+      event.status,
+      event.accessUntil,
+      event.raw ? JSON.stringify(event.raw) : null,
+    ],
+  );
+}
+
+/**
+ * Vincula compras pendentes ao profile cuja linha em `profiles` tem o mesmo
+ * e-mail. Retorna quantas foram reivindicadas. Chamada no signup/claim.
+ */
+export async function claimPendingSubscriptions(profileId: string): Promise<number> {
+  parseProfileId(profileId);
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const profile = await client.query<{ email: string | null }>(
+      `select email from profiles where id = $1`,
+      [profileId],
+    );
+    const email = profile.rows[0]?.email?.toLowerCase();
+    if (!email) {
+      await client.query("rollback");
+      return 0;
+    }
+    const pending = await client.query<{
+      provider_subscription_id: string | null;
+      provider_order_id: string | null;
+      buyer_email: string;
+      plan: PremiumPlan;
+      status: SubscriptionStatus;
+      access_until: Date | string;
+      raw: unknown;
+    }>(
+      `select * from pending_subscriptions
+       where claimed_by is null and lower(buyer_email) = $1
+       order by created_at`,
+      [email],
+    );
+    for (const row of pending.rows) {
+      // Só materializa como assinatura se o status ainda concede acesso
+      // (canceled/ended históricos ficam apenas no log de eventos).
+      await client.query(
+        `insert into subscription_events
+           (provider, event_type, provider_subscription_id, provider_order_id, profile_id, payload)
+         values ('kiwify', 'pending_claimed', $1, $2, $3, $4)
+         on conflict (provider, provider_order_id, event_type) do nothing`,
+        [
+          row.provider_subscription_id,
+          row.provider_order_id ?? "",
+          profileId,
+          row.raw ? JSON.stringify(row.raw) : null,
+        ],
+      );
+      if (row.provider_subscription_id && ACCESS_GRANTING_STATUSES.includes(row.status)) {
+        await client.query(
+          `insert into subscriptions
+             (profile_id, provider, provider_subscription_id, provider_order_id, buyer_email,
+              plan, status, access_until, raw)
+           values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8)
+           on conflict (provider, provider_subscription_id)
+           do update set
+             provider_order_id = excluded.provider_order_id,
+             buyer_email = coalesce(excluded.buyer_email, subscriptions.buyer_email),
+             plan = excluded.plan,
+             status = excluded.status,
+             access_until = excluded.access_until,
+             raw = excluded.raw,
+             updated_at = now()`,
+          [
+            profileId,
+            row.provider_subscription_id,
+            row.provider_order_id,
+            row.buyer_email,
+            row.plan,
+            row.status,
+            row.access_until,
+            row.raw ? JSON.stringify(row.raw) : null,
+          ],
+        );
+      }
+      await client.query(
+        `update pending_subscriptions set claimed_by = $1 where provider_order_id = $2 and claimed_by is null`,
+        [profileId, row.provider_order_id],
+      );
+    }
+    await client.query("commit");
+    return pending.rows.length;
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}

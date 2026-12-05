@@ -317,6 +317,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ grant, plan }),
     }),
+  /** "Já assinou?" — reivindica compras Kiwify pendentes por e-mail. */
+  claimPremium: () =>
+    request<import("@/lib/premium").PremiumStatus & { claimed: number }>("/api/premium/claim", {
+      method: "POST",
+    }),
 
   // Notifications
   getNotifications: (limit = 20, offset = 0) =>
