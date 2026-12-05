@@ -334,6 +334,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, [tabindex]
 }
 @media (prefers-reduced-motion:reduce) {
   .settings-page,.settings-page * { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
+  body { transition:none!important; }
 }
 .glass-card:hover { border-color:rgba(255,255,255,.13); }
 

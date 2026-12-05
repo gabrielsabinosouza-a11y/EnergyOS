@@ -32,7 +32,6 @@ import type { GroupAchievementStatus } from "@/lib/db/group-achievements";
 type Period = "WEEK" | "MONTH" | "YEAR" | "ALL_TIME";
 
 const PERIOD_LABELS: Record<Period, string> = {
-  TODAY: "Hoje",
   WEEK: "Semana",
   MONTH: "Mês",
   YEAR: "Ano",
@@ -41,6 +40,7 @@ const PERIOD_LABELS: Record<Period, string> = {
 
 /** Periods offered by the in-group stats widgets (excludes TODAY). */
 const STATS_PERIODS = ["WEEK", "MONTH", "YEAR", "ALL_TIME"] as const;
+type StatsPeriod = (typeof STATS_PERIODS)[number];
 
 const MEDAL_IMAGES = ["/places/first_place.png", "/places/second_place.png", "/places/third_place.png"] as const;
 
@@ -190,7 +190,7 @@ const slideLeft = {
 /*  Leaderboard sub-components                                         */
 /* ------------------------------------------------------------------ */
 
-function PeriodFilter({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
+function PeriodFilter({ value, onChange }: { value: StatsPeriod; onChange: (p: StatsPeriod) => void }) {
   return (
     <div className="flex overflow-hidden rounded-xl border border-[var(--border-subtle)]">
       {STATS_PERIODS.map((p) => (
@@ -413,7 +413,7 @@ function GroupAchievementCard({ status }: { status: GroupAchievementStatus }) {
 /*  Member contributions list                                          */
 /* ------------------------------------------------------------------ */
 
-function MemberContributions({ groupId, period }: { groupId: number; period: Period }) {
+function MemberContributions({ groupId, period }: { groupId: number; period: StatsPeriod }) {
   const [data, setData] = useState<{ members: MemberContribution[]; groupTotal: number } | null>(null);
 
   useEffect(() => {
@@ -661,7 +661,7 @@ function OrbitalHero({ reduced }: { reduced: boolean }) {
       {/* ambient glow */}
       <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(56,189,248,.22),transparent_65%)] blur-2xl" />
       {/* orbit rings */}
-      {[96, 122, 148, 170].map((d, i) => (
+      {[96, 122, 148, 170].map((d) => (
         <div key={d} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/[.06]"
           style={{ width: d * 2, height: d * 2 }} />
       ))}
@@ -1686,7 +1686,10 @@ export default function GruposPage({ initialGroupId }: { initialGroupId?: number
         id: group.id, name: group.name, avatarEmoji: group.avatarEmoji,
         avatarUrl: group.avatarUrl, description: group.description,
         memberCount: group.members.length, weeklyFocusMinutes: group.weeklyFocusMinutes,
-        todayFocusMinutes: 0, membersPreview: [],
+        todayFocusMinutes: 0,
+        membersPreview: group.members.slice(0, 4).map((m) => ({
+          id: m.id, displayName: m.displayName, photoUrl: m.photoUrl, role: m.role,
+        })),
         unreadCount: 0, mentionCount: 0,
       },
       ...prev.filter((g) => g.id !== group.id),
@@ -1885,7 +1888,7 @@ function GroupDetailPanel({
 }) {
   const [group, setGroup] = useState<GroupDetail>(initialGroup);
   const [tab, setTab] = useState<"chat" | "members" | "stats" | "settings">("chat");
-  const [statsPeriod, setStatsPeriod] = useState<Period>("ALL_TIME");
+  const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>("ALL_TIME");
   const [milestones, setMilestones] = useState<GroupMilestoneStatus[]>([]);
   const [totalMinutes, setTotalMinutes] = useState(0);
 

@@ -36,7 +36,6 @@ function toSettings(profileId: string, row: SettingsRow): UserSettings {
     profileId,
     notificationsEnabled: row.notifications_enabled,
     preferredTheme: row.preferred_theme,
-    timezone: row.timezone ?? "America/Sao_Paulo",
     sleepTime: row.sleep_time ? row.sleep_time.slice(0, 5) : undefined,
     focusTime: row.focus_time ? row.focus_time.slice(0, 5) : undefined,
     coins: row.coins ?? 0,
@@ -58,7 +57,7 @@ export async function getSettings(profileId: string): Promise<UserSettings> {
   const result = await pool.query<SettingsRow>(
     `select notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
             onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-            seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, timezone
+            seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible
      from user_settings where profile_id = $1`,
     [profileId],
   );
@@ -67,7 +66,6 @@ export async function getSettings(profileId: string): Promise<UserSettings> {
       profileId,
       notificationsEnabled: true,
       preferredTheme: "dark",
-      timezone: "America/Sao_Paulo",
       coins: 0,
       soundNotificationsEnabled: true,
       onboardingCompleted: false,
@@ -110,7 +108,7 @@ export async function setStoreNotificationSeen(profileId: string, seen: boolean)
      on conflict (profile_id) do update set store_notification_seen = excluded.store_notification_seen
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, timezone`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
     [profileId, seen],
   );
   return toSettings(profileId, result.rows[0]);

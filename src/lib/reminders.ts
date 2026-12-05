@@ -29,10 +29,9 @@ let timers: ReturnType<typeof setTimeout>[] = [];
 let installedListener = false;
 let currentCfg: ReminderConfig | null = null;
 
-/** Milliseconds until the next occurrence of an "HH:MM" local wall-clock time. */
-function msUntil(hhmm: string, timezone = "America/Sao_Paulo"): number {
+/** Milliseconds until the next occurrence of an "HH:MM" wall-clock time in `timezone`. */
+export function getReminderDelay(hhmm: string, timezone = "America/Sao_Paulo", now = new Date()): number {
   const [h, m] = hhmm.split(":").map(Number);
-  const now = new Date();
   const zonedNow = new TZDate(now, timezone);
   const next = new TZDate(zonedNow.getFullYear(), zonedNow.getMonth(), zonedNow.getDate(), h, m, timezone);
   if (next.getTime() < now.getTime()) next.setDate(next.getDate() + 1);
@@ -101,7 +100,7 @@ function scheduleOne(key: "checkinEnabled" | "focusEnabled" | "sleepEnabled", cf
     osNotify(title, body, tag);
     timers = timers.filter((t) => t !== timer);
     scheduleOne(key, cfg);
-  }, msUntil(hhmm, cfg.timezone));
+  }, getReminderDelay(hhmm, cfg.timezone));
   timers.push(timer);
 }
 

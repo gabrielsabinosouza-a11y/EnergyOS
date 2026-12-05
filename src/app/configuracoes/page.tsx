@@ -217,7 +217,12 @@ export default function ConfiguracoesPage() {
   }
 
   async function handleReplayTour() {
-    await api.saveSettings({ onboardingCompleted: false });
+    try {
+      await api.saveSettings({ onboardingCompleted: false });
+    } catch (error) {
+      setSaveError(`Não foi possível preparar o tour: ${error instanceof Error ? error.message : "Erro desconhecido."}`);
+      return;
+    }
     try {
       localStorage.removeItem("energyos:onboarded");
     } catch {

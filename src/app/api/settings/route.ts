@@ -3,12 +3,14 @@ import { requireAuth } from "@/lib/server-auth";
 import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { getSettings, saveSettings, setDailyFocusRankingVisible, setLastSelectedAura, setStoreNotificationSeen, type SaveSettingsInput } from "@/lib/db/settings";
+import { getUserTimeZone } from "@/lib/db/sono";
 
 export async function GET(request: NextRequest) {
   return handleRoute(async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    return jsonOk(await getSettings(profileId));
+    const settings = await getSettings(profileId);
+    return jsonOk({ ...settings, timezone: await getUserTimeZone(profileId) });
   });
 }
 
