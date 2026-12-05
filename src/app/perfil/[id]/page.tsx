@@ -10,6 +10,7 @@ import { AvatarWithFrame } from "@/components/avatar";
 import { ProfileBanner } from "@/components/profile-banner";
 import { RankBadgeFromData } from "@/components/rank-badge";
 import { ProfileRoleBadge } from "@/components/profile/role-badge";
+import { PremiumBadge } from "@/components/premium-badge";
 import { DestaquesCard } from "@/components/profile/destaques-card";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { streakIconSource } from "@/lib/energy-assets";
@@ -357,6 +358,7 @@ export default function FriendProfilePage() {
                       <Top1GlobalBadge count={profile.timesTop1Global ?? 0} compact />
                     )}
                     <ProfileRoleBadge role={profile.role} username={profile.username} />
+                    {profile.isPremium && <PremiumBadge />}
                   </div>
                   {profile.username && <p className="mt-0.5 text-xs text-[var(--text-muted)]">@{profile.username}</p>}
                   <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {createdAt}</p>

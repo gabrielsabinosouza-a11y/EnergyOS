@@ -1,4 +1,5 @@
 import pool from "../db";
+import { getPremiumProfileIds } from "./subscriptions";
 import type { NewLeagueTier, LeagueGroup, LeagueGroupMember, CohortMember } from "@/types";
 import { addCoins } from "./settings";
 import { addDaysIso, todayIso, weekStartIso } from "./dates";
@@ -111,18 +112,20 @@ function mapLeagueGroup(row: LeagueGroupRow): LeagueGroup {
   };
 }
 
-function mapLeagueGroupMember(row: LeagueGroupMemberRow & { display_name?: string; photo_url?: string; username?: string; equipped_decoration_id?: string | null }): LeagueGroupMember {
+function mapLeagueGroupMember(row: LeagueGroupMemberRow & { display_name?: string; photo_url?: string; username?: string; equipped_decoration_id?: string | null }, isPremium = false): LeagueGroupMember {
   return {
     id: Number(row.id),
     leagueGroupId: Number(row.league_group_id),
     profileId: row.profile_id,
     displayName: row.display_name,
+    isPremium,
     profile: row.display_name ? {
       id: row.profile_id,
       displayName: row.display_name,
       photoUrl: row.photo_url ?? undefined,
       username: row.username ?? undefined,
       equippedDecorationId: row.equipped_decoration_id ?? undefined,
+      isPremium,
     } : undefined,
     weeklyXP: row.weekly_xp,
     rank: row.rank ?? 0,
@@ -635,7 +638,8 @@ export async function getLeagueGroupMembers(groupId: number): Promise<LeagueGrou
      where lgm.league_group_id = $1 order by lgm.rank asc nulls last, lgm.weekly_xp desc, lgm.joined_at, lgm.id`,
     [groupId]
   );
-  return result.rows.map(mapLeagueGroupMember);
+  const premiumIds = await getPremiumProfileIds(result.rows.map((r) => r.profile_id));
+  return result.rows.map((row) => mapLeagueGroupMember(row, premiumIds.has(row.profile_id)));
 }
 
 export async function getLeagueGroupMember(groupId: number, profileId: string): Promise<LeagueGroupMember | null> {

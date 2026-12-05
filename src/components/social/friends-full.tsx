@@ -38,6 +38,7 @@ import { dmToChatMessage } from "@/types";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { streakIconSource } from "@/lib/energy-assets";
 import { api } from "@/lib/api-client";
+import { PremiumBadge } from "@/components/premium-badge";
 import { useSocialChat } from "@/components/social/social-chat-provider";
 import type {
   FriendSummary,
@@ -137,6 +138,7 @@ function FriendCard({
         <div className="min-w-0 flex-1 pt-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <h3 className="truncate text-sm font-semibold tracking-[-.02em] text-slate-100 group-hover:text-cyan-100">{friend.displayName}</h3>
+            {friend.isPremium && <PremiumBadge compact />}
             {friend.currentStreak >= 30 && <Crown size={13} className="shrink-0 text-amber-300" aria-label="Sequência de 30 dias ou mais" />}
           </div>
           <p className="mt-0.5 truncate text-xs text-slate-400">{friend.username ? `@${friend.username}` : "Sua conexão no EnergyOS"}</p>

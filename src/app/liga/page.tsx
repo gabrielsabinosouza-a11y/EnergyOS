@@ -16,6 +16,7 @@ import { api } from "@/lib/api-client";
 import { ProfileModal } from "@/components/profile-modal";
 import { AvatarWithFrame } from "@/components/avatar";
 import { Top1GlobalBadge } from "@/lib/achievement-ui";
+import { PremiumBadge } from "@/components/premium-badge";
 import {
   LEAGUE_REWARDS,
   NEW_TIER_META,
@@ -391,6 +392,7 @@ export default function LigaPage() {
                           {displayMemberRank === 1 && member.weeklyXP > 0 && groupSize > 1 && (
                             <Top1GlobalBadge count={member.timesTop1Global} compact />
                           )}
+                          {(member.isPremium ?? member.profile?.isPremium) && <PremiumBadge compact />}
                         </p>
                         {isMe && <p className="text-[8px] text-amber-400">você</p>}
                       </div>

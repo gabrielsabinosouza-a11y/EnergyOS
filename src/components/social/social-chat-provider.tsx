@@ -19,6 +19,7 @@ import { ArrowLeft, ChevronRight, Menu, MessageCircle, UsersRound, X } from "luc
 import { AvatarWithFrame } from "@/components/avatar";
 import { DirectMessageConversation } from "@/components/chat/direct-message-conversation";
 import { api } from "@/lib/api-client";
+import { PremiumBadge } from "@/components/premium-badge";
 import type { FriendSummary } from "@/types";
 import styles from "./social-chat-overlay.module.css";
 
@@ -109,7 +110,10 @@ function FriendRow({
     >
       <ContactAvatar friend={friend} now={now} reduced={reduced} />
       <span className={styles.friendCopy}>
-        <span className={styles.friendName}>{friend.displayName}</span>
+        <span className={styles.friendName}>
+          {friend.displayName}
+          {friend.isPremium && <PremiumBadge compact className="ml-1.5" />}
+        </span>
         <span className={styles.friendPreview}>
           {friend.unreadCount ? `${friend.unreadCount} mensagem(ns) não lida(s)` : lastSeen(friend, now)}
         </span>
@@ -432,7 +436,10 @@ export function SocialChatProvider({ children }: { children: ReactNode }) {
                         </button>
                         <ContactAvatar friend={selectedFriend} size={42} now={now} reduced={reduced} />
                         <div className={styles.headerIdentity}>
-                          <h2>{selectedFriend.displayName}</h2>
+                          <h2>
+                            {selectedFriend.displayName}
+                            {selectedFriend.isPremium && <PremiumBadge compact className="ml-2 align-middle" />}
+                          </h2>
                           <p>
                             <span className={`${styles.presenceDot} ${isActive(selectedFriend, now) ? styles.presenceOnline : ""}`} />
                             {lastSeen(selectedFriend, now)}

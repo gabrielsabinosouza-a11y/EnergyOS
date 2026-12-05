@@ -382,6 +382,8 @@ export interface StoreState {
   balance: number;
   banner: { hasCustomBanner: boolean; bannerImageUrl: string | null; unlocked: boolean };
   shieldCount: number;
+  /** Teto de espaços de escudo do plano (3 free / 5 premium). */
+  maxShieldSlots: number;
   ownedAuras: string[];
   /** Seasonal aura ids visible to this user right now (active season + owned). */
   seasonalAuraIds: string[];
@@ -398,7 +400,7 @@ export interface StoreState {
 export async function getStoreState(profileId: string): Promise<StoreState> {
   parseProfileId(profileId);
 
-  const [profiles, decs, ownedDecs, coins, auras] = await Promise.all([
+  const [profiles, decs, ownedDecs, coins, auras, entitlements] = await Promise.all([
     pool.query<{
       equipped_decoration_id: string | null;
       has_custom_banner: boolean;
@@ -428,6 +430,7 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
       `select aura_type from user_auras where profile_id = $1`,
       [profileId],
     ),
+    getEntitlements(profileId),
   ]);
 
   const profile = profiles.rows[0] ?? null;
@@ -481,6 +484,7 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
       unlocked: profile?.has_custom_banner ?? false,
     },
     shieldCount: Number(profile?.streak_shield_count ?? 0),
+    maxShieldSlots: entitlements.maxShieldSlots,
     ownedAuras: auras.rows.map((row) => row.aura_type),
     seasonalAuraIds,
     season,

@@ -3468,3 +3468,48 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   .animate-\[loading-spin_1\.4s_linear_infinite\],
   .animate-\[loading-spin_2\.6s_linear_infinite_reverse\] { animation: none; }
 }
+
+/* ── Premium badge ─────────────────────────────────────────────── */
+.premium-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  background: linear-gradient(120deg, #7c3aed 0%, #6366f1 45%, #22d3ee 100%);
+  box-shadow:
+    0 0 10px rgba(139, 92, 246, 0.45),
+    0 0 22px rgba(34, 211, 238, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  vertical-align: middle;
+}
+.premium-badge--compact {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 6px;
+}
+.premium-badge__gem { filter: drop-shadow(0 0 3px rgba(255,255,255,.7)); }
+.premium-badge__shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.55) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: premium-shine 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes premium-shine {
+  0%, 55% { transform: translateX(-120%); }
+  85%, 100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .premium-badge__shine { animation: none; display: none; }
+}

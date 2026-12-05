@@ -8,6 +8,7 @@ import { api } from "@/lib/api-client";
 import { auth } from "@/lib/firebase";
 import { levelFromXP } from "@/lib/xp-levels";
 import { LevelBadge } from "@/components/level-badge";
+import { PremiumBadge } from "@/components/premium-badge";
 import { XpProgressBar } from "@/components/xp-progress-bar";
 import { rankByTier, rankForLevel } from "@/lib/ranks";
 import { phraseForDate, msUntilLocalMidnight } from "@/lib/sidebar-phrases";
@@ -32,6 +33,7 @@ export function SidebarProfile() {
     photo: auth?.currentUser?.photoURL ?? null,
   }));
   const [totalXP, setTotalXP] = useState<number | null>(null);
+  const [showPremiumBadgePref, setShowPremiumBadgePref] = useState(true);
   const [phrase, setPhrase] = useState<string>(() => phraseForDate(new Date()));
 
   /* dados existentes: perfil + XP + conquistas (reuso da camada api) */
@@ -47,7 +49,8 @@ export function SidebarProfile() {
     Promise.all([
       api.getProfile().catch(() => null),
       api.getFocusData().catch(() => null),
-    ]).then(([profileRes, focusRes]) => {
+      api.getSettings().catch(() => null),
+    ]).then(([profileRes, focusRes, settingsRes]) => {
       if (!active) return;
       if (profileRes?.user) {
         setProfile({
@@ -56,6 +59,7 @@ export function SidebarProfile() {
         });
       }
       if (focusRes?.xp && typeof focusRes.xp.totalXP === "number") setTotalXP(focusRes.xp.totalXP);
+      if (settingsRes) setShowPremiumBadgePref(settingsRes.showPremiumBadge !== false);
     });
 
     return () => {
@@ -116,6 +120,9 @@ export function SidebarProfile() {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium text-[var(--text)]" title={name}>
               {name}
+              {profile?.isPremium && showPremiumBadgePref && (
+                <PremiumBadge compact className="ml-1.5 align-middle" />
+              )}
             </span>
             <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
               <LevelBadge level={levelInfo.level} size="xs" glow={false} />

@@ -39,6 +39,7 @@ const defaultSettings: SettingsForm = {
   seasonalThemesEnabled: true,
   seasonalTheme: "auto",
   dailyFocusRankingVisible: true,
+  showPremiumBadge: true,
 };
 
 export default function ConfiguracoesPage() {
@@ -112,6 +113,7 @@ export default function ConfiguracoesPage() {
         focusTime: normalizeSettingsTime(s.focusTime) ?? defaultSettings.focusTime,
         seasonalTheme: s.seasonalTheme ?? "auto",
         dailyFocusRankingVisible: s.dailyFocusRankingVisible ?? true,
+        showPremiumBadge: s.showPremiumBadge ?? true,
       };
       formRef.current = loaded;
       setForm(loaded);
@@ -475,6 +477,13 @@ export default function ConfiguracoesPage() {
                     checked={form.dailyFocusRankingVisible ?? true}
                     status={saveStates.dailyFocusRankingVisible}
                     onChange={(value) => persistField("dailyFocusRankingVisible", value)}
+                  />
+                  <ToggleRow
+                    label="Mostrar badge Premium"
+                    description="Exibe o selo Premium ao lado do seu nome no perfil e na barra lateral. Outros usuários continuam vendo seu selo."
+                    checked={form.showPremiumBadge ?? true}
+                    status={saveStates.showPremiumBadge}
+                    onChange={(value) => persistField("showPremiumBadge", value)}
                   />
                 </SettingsSection>
 

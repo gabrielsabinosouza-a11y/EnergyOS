@@ -12,6 +12,7 @@ import { Modal } from "@/components/modal";
 import { Avatar } from "@/components/avatar";
 import { ProfileBanner } from "@/components/profile-banner";
 import { AchievementBadge, Top1GlobalBadge } from "@/lib/achievement-ui";
+import { PremiumBadge } from "@/components/premium-badge";
 
 interface ProfileModalProps {
   profileId: string;
@@ -112,6 +113,7 @@ export function ProfileModal({ profileId, onClose }: ProfileModalProps) {
                     {(profile.timesTop1Global ?? 0) > 0 && (
                       <Top1GlobalBadge count={profile.timesTop1Global ?? 0} compact />
                     )}
+                    {profile.isPremium && <PremiumBadge />}
                     {profile.role === "admin" && (
                       <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[var(--accent)] text-[var(--bg-primary)] rounded-full">
                         Admin

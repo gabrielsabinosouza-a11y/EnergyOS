@@ -35,6 +35,8 @@ import { Modal } from "@/components/modal";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
 import { MAX_SHIELDS, SHIELD_COST } from "@/lib/streak-shields";
+import { SHIELD_SLOTS_FREE, SHIELD_SLOTS_PREMIUM } from "@/config/premium";
+import Link from "next/link";
 import Image from "next/image";
 import {
   AURA_DEFS,
@@ -1684,35 +1686,53 @@ export default function LojaPage() {
 
             <div className="mb-5 flex items-center gap-3">
               <div className="flex gap-1.5">
-                {Array.from({ length: MAX_SHIELDS }, (_, i) => (
-                  <div
-                    key={i}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg"
-                    style={{
-                      background: i < store.shieldCount ? "rgba(74,222,128,0.15)" : "rgba(255,255,255,0.04)",
-                      border: i < store.shieldCount ? "1px solid rgba(74,222,128,0.3)" : "1px dashed rgba(255,255,255,0.1)",
-                    }}
-                  >
-                    {i < store.shieldCount && equippedShieldIconUrl ? (
-                      <img
-                        src={equippedShieldIconUrl}
-                        alt="Escudo"
-                        className="h-6 w-6 object-contain"
-                        draggable={false}
-                      />
-                    ) : (
-                      <Shield
-                        size={14}
+                {(() => {
+                  const maxSlots = store.maxShieldSlots ?? MAX_SHIELDS;
+                  const totalSlots = Math.max(SHIELD_SLOTS_PREMIUM, store.shieldCount);
+                  return Array.from({ length: totalSlots }, (_, i) => {
+                    const filled = i < store.shieldCount;
+                    const premiumLocked = !filled && i >= maxSlots && i >= SHIELD_SLOTS_FREE;
+                    return (
+                      <Link
+                        key={i}
+                        href={premiumLocked ? "/premium" : "#"}
+                        aria-label={premiumLocked ? `Espaço Premium ${i + 1} — assine o Premium` : undefined}
+                        title={premiumLocked ? "Espaço Premium — assine para desbloquear" : undefined}
+                        className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition ${premiumLocked ? "hover:border-violet-300/40" : ""}`}
                         style={{
-                          color: i < store.shieldCount ? "var(--green)" : "var(--text-faint)",
-                          fill: i < store.shieldCount ? "var(--green)" : "transparent",
+                          background: filled ? "rgba(74,222,128,0.15)" : premiumLocked ? "rgba(139,92,246,0.08)" : "rgba(255,255,255,0.04)",
+                          border: filled ? "1px solid rgba(74,222,128,0.3)" : premiumLocked ? "1px dashed rgba(139,92,246,0.45)" : "1px dashed rgba(255,255,255,0.1)",
                         }}
-                      />
-                    )}
-                  </div>
-                ))}
+                      >
+                        {filled && equippedShieldIconUrl ? (
+                          <img
+                            src={equippedShieldIconUrl}
+                            alt="Escudo"
+                            className="h-6 w-6 object-contain"
+                            draggable={false}
+                          />
+                        ) : premiumLocked ? (
+                          <Lock size={12} className="text-violet-300" />
+                        ) : (
+                          <Shield
+                            size={14}
+                            style={{
+                              color: filled ? "var(--green)" : "var(--text-faint)",
+                              fill: filled ? "var(--green)" : "transparent",
+                            }}
+                          />
+                        )}
+                      </Link>
+                    );
+                  });
+                })()}
               </div>
-              <span className="text-xs text-[var(--text-muted)]">{store.shieldCount} de {MAX_SHIELDS} escudos</span>
+              <span className="text-xs text-[var(--text-muted)]">
+                {store.shieldCount} de {(store.maxShieldSlots ?? MAX_SHIELDS)} escudos
+                {(store.maxShieldSlots ?? MAX_SHIELDS) < SHIELD_SLOTS_PREMIUM && (
+                  <Link href="/premium" className="ml-1 text-violet-300 underline-offset-2 hover:underline">Premium: 5</Link>
+                )}
+              </span>
             </div>
 
             <p className="mb-3 text-xs leading-relaxed text-[var(--text-faint)]">{SHIELD_COST} moedas cada</p>
@@ -1740,7 +1760,7 @@ export default function LojaPage() {
                 onClick={handleBuyShield}
                 itemName="Escudo de streak"
                 balance={store.balance}
-                disabled={!!processing || store.shieldCount >= MAX_SHIELDS}
+                disabled={!!processing || store.shieldCount >= (store.maxShieldSlots ?? MAX_SHIELDS)}
                 preview={<Shield size={24} className="text-[var(--green)]" />}
               />
             </div>

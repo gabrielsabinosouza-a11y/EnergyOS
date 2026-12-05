@@ -64,12 +64,14 @@ export interface LeagueGroupMember {
   leagueGroupId: number;
   profileId: string;
   displayName?: string;
+  isPremium?: boolean;
   profile?: {
     id: string;
     displayName: string;
     photoUrl?: string;
     username?: string;
     equippedDecorationId?: string;
+    isPremium?: boolean;
   };
   weeklyXP: number;
   rank: number;

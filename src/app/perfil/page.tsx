@@ -18,6 +18,7 @@ import { XpIcon } from "@/components/xp-icon";
 import { ProfileBanner } from "@/components/profile-banner";
 import { LevelCard } from "@/components/profile/level-card";
 import { ProfileRoleBadge } from "@/components/profile/role-badge";
+import { PremiumBadge } from "@/components/premium-badge";
 import { DestaquesCard } from "@/components/profile/destaques-card";
 import { uploadToCloudinary } from "@/lib/media";
 import type { RankTier } from "@/lib/ranks";
@@ -242,6 +243,7 @@ export default function PerfilPage() {
   const [dashboard, setDashboard] = useState<DashboardSnapshot | null>(null);
   const [dbUser, setDbUser] = useState<User | null>(null);
   const [settingsCoins, setSettingsCoins] = useState<number | null>(null);
+  const [showPremiumBadge, setShowPremiumBadge] = useState(true);
   const [profileStreak, setProfileStreak] = useState<{ current: number; longest: number } | null>(null);
   const [lifetimeFocusMinutes, setLifetimeFocusMinutes] = useState(0);
   const [achievements, setAchievements] = useState<AchievementProgress[]>([]);
@@ -297,7 +299,10 @@ export default function PerfilPage() {
       }
       if (profileResult?.user) setDbUser(profileResult.user);
       if (profileResult?.user?.equippedDecorationId) setEquippedDecorationId(profileResult.user.equippedDecorationId);
-      if (settingsResult) setSettingsCoins(settingsResult.coins);
+      if (settingsResult) {
+        setSettingsCoins(settingsResult.coins);
+        setShowPremiumBadge(settingsResult.showPremiumBadge !== false);
+      }
     });
     return () => { active = false; };
   }, [user?.uid]);
@@ -593,6 +598,7 @@ export default function PerfilPage() {
                       <h2 className="min-w-0 font-display text-2xl tracking-[-0.03em] [overflow-wrap:anywhere]">{displayName}</h2>
                       {top1GlobalCount > 0 && <Top1GlobalBadge count={top1GlobalCount} compact />}
                       <ProfileRoleBadge role={dbUser?.role ?? dashboard?.user?.role} username={username} />
+                      {dbUser?.isPremium && showPremiumBadge && <PremiumBadge />}
                       <button onClick={startEdit} className="icon-button small !h-7 !w-7">
                         <Pencil size={12} />
                       </button>
