@@ -194,13 +194,8 @@ export function ShieldPurchasePanel({
   const [phase, setPhase] = useState<PurchasePhase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
-  const [localShields, setLocalShields] = useState(shieldCount);
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (open) setLocalShields(shieldCount);
-  }, [open, shieldCount]);
 
   // Esc fecha SÓ o painel de compra (captura antes do handler do Modal).
   useEffect(() => {
@@ -223,7 +218,7 @@ export function ShieldPurchasePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const atMax = localShields >= MAX_SHIELDS;
+  const atMax = shieldCount >= MAX_SHIELDS;
   const affordable = coinBalance >= SHIELD_COST;
   const busy = phase === "loading";
 
@@ -244,7 +239,6 @@ export function ShieldPurchasePanel({
     setPhase("loading");
     try {
       const result = await api.purchaseShield();
-      setLocalShields(result.shieldCount);
       onPurchased(result.balance, result.shieldCount);
       setPhase("success");
       if (!reduced) {
@@ -319,8 +313,8 @@ export function ShieldPurchasePanel({
 
           {SEGMENT_ANGLES.map((angleDeg, i) => {
             const rad = (angleDeg * Math.PI) / 180;
-            const owned = i < localShields;
-            const justFilled = phase === "success" && i === localShields - 1;
+            const owned = i < shieldCount;
+            const justFilled = phase === "success" && i === shieldCount - 1;
             return (
               <motion.div
                 key={i}
@@ -336,7 +330,7 @@ export function ShieldPurchasePanel({
               >
                 {owned ? (
                   <motion.div
-                    key={justFilled ? `filled-${localShields}` : `owned-${i}`}
+                    key={justFilled ? `filled-${shieldCount}` : `owned-${i}`}
                     className="flex h-20 w-20 items-center justify-center rounded-2xl"
                     style={{
                       background: "rgba(74,222,128,.12)",
@@ -361,7 +355,7 @@ export function ShieldPurchasePanel({
                 ) : (
                   <button
                     type="button"
-                    data-autofocus={i === localShields ? true : undefined}
+                    data-autofocus={i === shieldCount ? true : undefined}
                     onClick={() => {
                       if (atMax || busy) return;
                       setError(null);

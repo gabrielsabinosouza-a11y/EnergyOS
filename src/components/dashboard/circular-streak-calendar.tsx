@@ -15,7 +15,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import {
@@ -29,7 +28,6 @@ import {
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import Image from "next/image";
 import { StreakIcon } from "@/components/streak-icon";
 import type { StreakDayStatus } from "@/types";
 

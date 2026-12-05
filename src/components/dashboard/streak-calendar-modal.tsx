@@ -122,9 +122,10 @@ export function StreakCalendarModal({
     };
   }, [open, cursorYear, cursorMonth, streak]);
 
-  useEffect(() => {
-    if (!open) setPurchaseOpen(false);
-  }, [open]);
+  const handleClose = () => {
+    setPurchaseOpen(false);
+    onClose();
+  };
 
   const changeMonth = (delta: number) => {
     setCursorMonth((m) => {
@@ -148,7 +149,7 @@ export function StreakCalendarModal({
   const sideScale = width > 0 ? Math.min(1, width / SIDE_ROW_W) : 1;
 
   return (
-    <Modal open={open} onClose={onClose} panelClassName="w-full max-w-[min(96vw,1000px)]">
+    <Modal open={open} onClose={handleClose} panelClassName="w-full max-w-[min(96vw,1000px)]">
       <motion.div
         initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -174,7 +175,7 @@ export function StreakCalendarModal({
 
           <div className="relative mb-3 flex items-center justify-between">
             <span className="eyebrow" style={{ color: glowColor }}>SEQUÊNCIA</span>
-            <button onClick={onClose} className="icon-button small" aria-label="Fechar"><X size={14} /></button>
+            <button onClick={handleClose} className="icon-button small" aria-label="Fechar"><X size={14} /></button>
           </div>
 
           {/* Calendário circular (medido/escalonado para caber sempre) */}
