@@ -19,7 +19,7 @@ export function LandingNav() {
     <header className={`landing-nav${scrolled ? " is-scrolled" : ""}`}>
       <div className="landing-nav-inner">
         <Link href="/" className="landing-brand" aria-label="energyOS, início">
-          <Image src="/icons_8bits/logo.png" alt="" width={28} height={28} className="pixelated" priority />
+          <Image src="/Icons_energy_OS/logo.png" alt="" width={28} height={28} priority />
           <span>energy<span>OS</span></span>
         </Link>
         <nav aria-label="Navegação principal" className="landing-nav-links">

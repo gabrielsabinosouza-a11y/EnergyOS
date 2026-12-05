@@ -1,6 +1,7 @@
 import pool from "../db";
 import { parseProfileId, ValidationError } from "./validation";
 import { ACCESS_GRANTING_STATUSES, type PremiumPlan, type SubscriptionStatus } from "@/config/premium";
+import { createHash, timingSafeEqual } from "node:crypto";
 import {
   entitlementsFor,
   freeEntitlements,
@@ -23,6 +24,9 @@ interface SubscriptionRow {
   plan: PremiumPlan;
   status: SubscriptionStatus;
   access_until: Date | string;
+  started_at: Date | string | null;
+  next_billing_at: Date | string | null;
+  payment_status: string | null;
 }
 
 /** Fragmento SQL canônico: a assinatura concede acesso AGORA. */
@@ -33,16 +37,22 @@ function mapSubscription(row: SubscriptionRow): SubscriptionInfo {
     plan: row.plan,
     status: row.status,
     accessUntil: new Date(row.access_until).toISOString(),
+    startedAt: row.started_at ? new Date(row.started_at).toISOString() : null,
+    nextBillingAt: row.next_billing_at ? new Date(row.next_billing_at).toISOString() : null,
+    paymentStatus: row.payment_status,
     provider: row.provider,
   };
 }
 
+const SUBSCRIPTION_SELECT = `select profile_id, provider, provider_subscription_id, provider_order_id,
+                                    buyer_email, plan, status, access_until, started_at,
+                                    next_billing_at, payment_status
+                             from subscriptions`;
+
 /** Assinatura que ainda concede acesso (melhor linha ativa do usuário). */
 async function getActiveSubscription(profileId: string): Promise<SubscriptionInfo | null> {
   const result = await pool.query<SubscriptionRow>(
-    `select profile_id, provider, provider_subscription_id, provider_order_id, buyer_email,
-            plan, status, access_until
-     from subscriptions
+    `${SUBSCRIPTION_SELECT}
      where profile_id = $2 and ${ACTIVE_SQL}
      order by access_until desc
      limit 1`,
@@ -52,11 +62,26 @@ async function getActiveSubscription(profileId: string): Promise<SubscriptionInf
   return row ? mapSubscription(row) : null;
 }
 
+async function getLatestSubscription(profileId: string): Promise<SubscriptionInfo | null> {
+  const result = await pool.query<SubscriptionRow>(
+    `${SUBSCRIPTION_SELECT}
+     where profile_id = $1
+     order by updated_at desc, id desc
+     limit 1`,
+    [profileId],
+  );
+  const row = result.rows[0];
+  return row ? mapSubscription(row) : null;
+}
+
 /** Status Premium completo para a API /api/premium. */
 export async function getPremiumStatus(profileId: string): Promise<PremiumStatus> {
   parseProfileId(profileId);
-  const subscription = await getActiveSubscription(profileId);
-  const isPremium = subscription !== null;
+  const [activeSubscription, subscription] = await Promise.all([
+    getActiveSubscription(profileId),
+    getLatestSubscription(profileId),
+  ]);
+  const isPremium = activeSubscription !== null;
   return {
     entitlements: isPremium
       ? { ...entitlementsFor(true), showPremiumBadge: await getShowPremiumBadge(profileId) }
@@ -119,8 +144,12 @@ export interface KiwifySubscriptionEvent {
   subscriptionId?: string;
   orderId?: string;
   plan: PremiumPlan;
-  status: SubscriptionStatus;
-  accessUntil: Date;
+  status?: SubscriptionStatus;
+  accessUntil: Date | null;
+  startedAt?: Date | null;
+  nextBillingAt?: Date | null;
+  paymentStatus?: string | null;
+  providerCustomerId?: string | null;
   buyerEmail?: string;
   profileId?: string;
   raw?: unknown;
@@ -156,20 +185,41 @@ export async function recordSubscriptionEvent(
       return "duplicate";
     }
 
-    // Upsert da assinatura quando temos um id de assinatura do provedor.
-    if (event.subscriptionId && event.profileId) {
+    // Informational events (such as PIX issued) are logged without changing
+    // subscription access.
+    if (event.subscriptionId && event.profileId && event.status) {
+      const current = await client.query<{ access_until: Date | string }>(
+        `select access_until from subscriptions
+         where provider = 'kiwify' and provider_subscription_id = $1
+         for update`,
+        [event.subscriptionId],
+      );
+      const accessUntil = event.accessUntil ?? current.rows[0]?.access_until ?? null;
+      if (event.status === "active" && !accessUntil) {
+        throw new ValidationError("Kiwify approval is missing the paid-through date.");
+      }
+      if (!accessUntil) {
+        await client.query("commit");
+        return "processed";
+      }
       await client.query(
         `insert into subscriptions
            (profile_id, provider, provider_subscription_id, provider_order_id, buyer_email,
-            plan, status, access_until, raw)
-         values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8)
+            plan, status, access_until, started_at, next_billing_at, payment_status,
+            provider_customer_id, raw)
+         values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          on conflict (provider, provider_subscription_id)
          do update set
+           profile_id = excluded.profile_id,
            provider_order_id = excluded.provider_order_id,
            buyer_email = coalesce(excluded.buyer_email, subscriptions.buyer_email),
            plan = excluded.plan,
            status = excluded.status,
            access_until = excluded.access_until,
+           started_at = coalesce(excluded.started_at, subscriptions.started_at),
+           next_billing_at = coalesce(excluded.next_billing_at, subscriptions.next_billing_at),
+           payment_status = coalesce(excluded.payment_status, subscriptions.payment_status),
+           provider_customer_id = coalesce(excluded.provider_customer_id, subscriptions.provider_customer_id),
            raw = excluded.raw,
            updated_at = now()`,
         [
@@ -179,7 +229,11 @@ export async function recordSubscriptionEvent(
           event.buyerEmail ?? null,
           event.plan,
           event.status,
-          event.accessUntil,
+          accessUntil,
+          event.startedAt ?? null,
+          event.nextBillingAt ?? null,
+          event.paymentStatus ?? null,
+          event.providerCustomerId ?? null,
           event.raw ? JSON.stringify(event.raw) : null,
         ],
       );
@@ -238,16 +292,22 @@ export function parsePlan(value: unknown): PremiumPlan {
  * (nem por tracking param nem por e-mail). Idempotente por order_id.
  */
 export async function parkPendingSubscription(event: KiwifySubscriptionEvent & { buyerEmail: string }): Promise<void> {
+  if (!event.status || !event.accessUntil || !event.subscriptionId) return;
   await pool.query(
     `insert into pending_subscriptions
        (provider, provider_subscription_id, provider_order_id, buyer_email,
-        plan, status, access_until, raw)
-     values ('kiwify', $1, $2, $3, $4, $5, $6, $7)
+        plan, status, access_until, started_at, next_billing_at, payment_status,
+        provider_customer_id, raw)
+     values ('kiwify', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      on conflict (provider, provider_order_id)
      do update set
        provider_subscription_id = excluded.provider_subscription_id,
        status = excluded.status,
        access_until = excluded.access_until,
+       started_at = coalesce(excluded.started_at, pending_subscriptions.started_at),
+       next_billing_at = coalesce(excluded.next_billing_at, pending_subscriptions.next_billing_at),
+       payment_status = coalesce(excluded.payment_status, pending_subscriptions.payment_status),
+       provider_customer_id = coalesce(excluded.provider_customer_id, pending_subscriptions.provider_customer_id),
        raw = excluded.raw`,
     [
       event.subscriptionId ?? null,
@@ -256,6 +316,10 @@ export async function parkPendingSubscription(event: KiwifySubscriptionEvent & {
       event.plan,
       event.status,
       event.accessUntil,
+      event.startedAt ?? null,
+      event.nextBillingAt ?? null,
+      event.paymentStatus ?? null,
+      event.providerCustomerId ?? null,
       event.raw ? JSON.stringify(event.raw) : null,
     ],
   );
@@ -265,16 +329,19 @@ export async function parkPendingSubscription(event: KiwifySubscriptionEvent & {
  * Vincula compras pendentes ao profile cuja linha em `profiles` tem o mesmo
  * e-mail. Retorna quantas foram reivindicadas. Chamada no signup/claim.
  */
-export async function claimPendingSubscriptions(profileId: string): Promise<number> {
+export async function claimPendingSubscriptions(
+  profileId: string,
+  verifiedEmail?: string | null,
+): Promise<number> {
   parseProfileId(profileId);
   const client = await pool.connect();
   try {
     await client.query("begin");
-    const profile = await client.query<{ email: string | null }>(
+    const profile = verifiedEmail ? null : await client.query<{ email: string | null }>(
       `select email from profiles where id = $1`,
       [profileId],
     );
-    const email = profile.rows[0]?.email?.toLowerCase();
+    const email = verifiedEmail?.trim().toLowerCase() ?? profile?.rows[0]?.email?.toLowerCase();
     if (!email) {
       await client.query("rollback");
       return 0;
@@ -286,6 +353,10 @@ export async function claimPendingSubscriptions(profileId: string): Promise<numb
       plan: PremiumPlan;
       status: SubscriptionStatus;
       access_until: Date | string;
+      started_at: Date | string | null;
+      next_billing_at: Date | string | null;
+      payment_status: string | null;
+      provider_customer_id: string | null;
       raw: unknown;
     }>(
       `select * from pending_subscriptions
@@ -312,15 +383,21 @@ export async function claimPendingSubscriptions(profileId: string): Promise<numb
         await client.query(
           `insert into subscriptions
              (profile_id, provider, provider_subscription_id, provider_order_id, buyer_email,
-              plan, status, access_until, raw)
-           values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8)
+              plan, status, access_until, started_at, next_billing_at, payment_status,
+              provider_customer_id, raw)
+           values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
            on conflict (provider, provider_subscription_id)
            do update set
+             profile_id = excluded.profile_id,
              provider_order_id = excluded.provider_order_id,
              buyer_email = coalesce(excluded.buyer_email, subscriptions.buyer_email),
              plan = excluded.plan,
              status = excluded.status,
              access_until = excluded.access_until,
+             started_at = coalesce(excluded.started_at, subscriptions.started_at),
+             next_billing_at = coalesce(excluded.next_billing_at, subscriptions.next_billing_at),
+             payment_status = coalesce(excluded.payment_status, subscriptions.payment_status),
+             provider_customer_id = coalesce(excluded.provider_customer_id, subscriptions.provider_customer_id),
              raw = excluded.raw,
              updated_at = now()`,
           [
@@ -331,6 +408,10 @@ export async function claimPendingSubscriptions(profileId: string): Promise<numb
             row.plan,
             row.status,
             row.access_until,
+            row.started_at,
+            row.next_billing_at,
+            row.payment_status,
+            row.provider_customer_id,
             row.raw ? JSON.stringify(row.raw) : null,
           ],
         );
@@ -342,6 +423,85 @@ export async function claimPendingSubscriptions(profileId: string): Promise<numb
     }
     await client.query("commit");
     return pending.rows.length;
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export function hashPremiumLinkCode(profileId: string, buyerEmail: string, code: string): string {
+  return createHash("sha256")
+    .update(`${profileId}:${buyerEmail.trim().toLowerCase()}:${code}`)
+    .digest("hex");
+}
+
+export async function createPremiumLinkChallenge(
+  profileId: string,
+  buyerEmail: string,
+  code: string,
+): Promise<boolean> {
+  parseProfileId(profileId);
+  const email = buyerEmail.trim().toLowerCase();
+  const codeHash = hashPremiumLinkCode(profileId, email, code);
+  const result = await pool.query(
+    `insert into premium_link_challenges (profile_id, buyer_email, code_hash, expires_at)
+     select $1, $2, $3, now() + interval '10 minutes'
+     where exists (
+       select 1 from pending_subscriptions
+       where claimed_by is null and lower(buyer_email) = $2
+         and status = any($4::text[]) and access_until > now()
+     )
+     on conflict (profile_id)
+     do update set buyer_email = excluded.buyer_email,
+                   code_hash = excluded.code_hash,
+                   attempts = 0,
+                   expires_at = excluded.expires_at,
+                   created_at = now()
+     where premium_link_challenges.created_at < now() - interval '60 seconds'
+     returning profile_id`,
+    [profileId, email, codeHash, [...ACCESS_GRANTING_STATUSES]],
+  );
+  return result.rows.length > 0;
+}
+
+export async function verifyPremiumLinkChallenge(
+  profileId: string,
+  buyerEmail: string,
+  code: string,
+): Promise<number> {
+  parseProfileId(profileId);
+  const email = buyerEmail.trim().toLowerCase();
+  const expected = Buffer.from(hashPremiumLinkCode(profileId, email, code), "hex");
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const result = await client.query<{ code_hash: string; attempts: number }>(
+      `select code_hash, attempts from premium_link_challenges
+       where profile_id = $1 and lower(buyer_email) = $2 and expires_at > now()
+       for update`,
+      [profileId, email],
+    );
+    const challenge = result.rows[0];
+    if (!challenge || challenge.attempts >= 5) {
+      await client.query("rollback");
+      return 0;
+    }
+
+    const actual = Buffer.from(challenge.code_hash, "hex");
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+      await client.query(
+        `update premium_link_challenges set attempts = attempts + 1 where profile_id = $1`,
+        [profileId],
+      );
+      await client.query("commit");
+      return 0;
+    }
+
+    await client.query(`delete from premium_link_challenges where profile_id = $1`, [profileId]);
+    await client.query("commit");
+    return await claimPendingSubscriptions(profileId, email);
   } catch (error) {
     await client.query("rollback");
     throw error;

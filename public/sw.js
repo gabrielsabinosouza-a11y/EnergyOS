@@ -1,14 +1,14 @@
 /* energyOS service worker — offline shell + local reminders channel.
  * Kept intentionally dependency-free (plain ES5-ish JS) because it is served
  * as a static file from /public. */
-const VERSION = "energyos-v1";
+const VERSION = "energyos-v2";
 const CORE_ASSETS = [
   "/",
-  "/icons_8bits/logo.png",
-  "/icons_pwa/icon-192.png",
-  "/icons_pwa/icon-512.png",
-  "/icons_pwa/apple-touch-icon.png",
-  "/icons_pwa/icon-maskable-512.png",
+  "/Icons_energy_OS/logo.png",
+  "/Icons_energy_OS/icon-192.png",
+  "/Icons_energy_OS/icon-512.png",
+  "/Icons_energy_OS/apple-touch-icon.png",
+  "/Icons_energy_OS/icon-maskable-512.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -104,8 +104,8 @@ self.addEventListener("message", (event) => {
     self.registration.showNotification(title || "energyOS", {
       body: body || "",
       tag: tag || "reminder",
-      icon: icon || "/icons_pwa/icon-192.png",
-      badge: "/icons_pwa/icon-192.png",
+      icon: icon || "/Icons_energy_OS/icon-192.png",
+      badge: "/Icons_energy_OS/icon-192.png",
       data: { url: event.data.url || "/dashboard" },
     });
   } catch { /* notifications unavailable */ }

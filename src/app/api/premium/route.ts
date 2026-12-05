@@ -10,8 +10,11 @@ import { getPremiumStatus } from "@/lib/db/subscriptions";
  */
 export async function GET(request: NextRequest) {
   return handleRoute(async () => {
-    const { profileId } = await requireAuth(request);
+    const { profileId, email, emailVerified } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
+    if (emailVerified && email) {
+      await claimPendingSubscriptions(profileId, email);
+    }
     return jsonOk(await getPremiumStatus(profileId));
   });
 }

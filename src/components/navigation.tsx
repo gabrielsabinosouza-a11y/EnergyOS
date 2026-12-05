@@ -78,7 +78,7 @@ export function Sidebar({ pathname }: { pathname: string }) {
     <aside className="hidden w-[252px] shrink-0 flex-col border-r border-[var(--border-subtle)] px-6 py-8 lg:fixed lg:inset-y-0 lg:flex lg:h-full">
       <Link href="/" className="mb-16 flex items-center gap-3 px-2">
         <span className="relative inline-flex">
-          <Image src="/icons_8bits/logo.png" alt="energyOS" width={28} height={28} className="pixelated" />
+          <Image src="/Icons_energy_OS/logo.png" alt="energyOS" width={28} height={28} />
           <SeasonalLogoAccessory />
         </span>
         <span className="font-display text-xl font-semibold tracking-[-0.04em]">
@@ -241,7 +241,7 @@ export function MobileNav({ pathname }: { pathname: string }) {
       <div className="mobile-topbar lg:hidden">
         <Link href="/" className="flex items-center gap-2.5" aria-label="energyOS — início">
           <span className="relative inline-flex">
-            <Image src="/icons_8bits/logo.png" alt="" width={24} height={24} className="pixelated" />
+            <Image src="/Icons_energy_OS/logo.png" alt="" width={24} height={24} />
             <SeasonalLogoAccessory />
           </span>
           <span className="font-display text-lg font-semibold tracking-[-0.04em]">

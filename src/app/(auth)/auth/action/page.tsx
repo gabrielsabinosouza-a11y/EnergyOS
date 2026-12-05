@@ -160,7 +160,7 @@ export default function AuthActionPage() {
     >
       <div className="panel p-6 shadow-[0_24px_80px_rgba(0,0,0,0.28)] sm:p-8">
         <div className="mb-8 flex items-center gap-3">
-          <Image src="/icons_8bits/logo.png" alt="energyOS" width={28} height={28} className="pixelated" />
+          <Image src="/Icons_energy_OS/logo.png" alt="energyOS" width={28} height={28} />
           <span className="font-display text-xl font-semibold tracking-[-0.04em]">
             energy<span className="text-[var(--accent)]">OS</span>
           </span>

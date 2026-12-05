@@ -23,6 +23,7 @@ export function validateAuthEnv(): void {
 interface VerifiedIdentity {
   uid: string;
   email: string | null;
+  emailVerified: boolean;
   displayName: string | null;
   photoUrl: string | null;
 }
@@ -92,6 +93,7 @@ async function verifyWithGoogle(token: string): Promise<VerifiedIdentity> {
   const identity: VerifiedIdentity = {
     uid: user.localId,
     email: user.email ?? null,
+    emailVerified: user.emailVerified === true,
     displayName: user.displayName ?? null,
     photoUrl: user.photoUrl ?? null,
   };
@@ -138,6 +140,7 @@ function devBypassProfileId(request: NextRequest): string | null {
 export interface AuthenticatedRequest {
   profileId: string;
   email: string | null;
+  emailVerified: boolean;
   displayName: string | null;
   photoUrl: string | null;
   role: "user" | "admin";
@@ -151,7 +154,7 @@ export async function requireAuth(request: NextRequest): Promise<AuthenticatedRe
   if (devProfileId) {
     touchLastActive(devProfileId);
     const role = await getUserRole(devProfileId);
-    return { profileId: devProfileId, email: null, displayName: null, photoUrl: null, role };
+    return { profileId: devProfileId, email: null, emailVerified: false, displayName: null, photoUrl: null, role };
   }
 
   const token = extractToken(request);
@@ -164,7 +167,14 @@ export async function requireAuth(request: NextRequest): Promise<AuthenticatedRe
   const profileId = parseProfileId(identity.uid);
   touchLastActive(profileId);
   const role = await getUserRole(profileId);
-  return { profileId, email: identity.email, displayName: identity.displayName, photoUrl: identity.photoUrl, role };
+  return {
+    profileId,
+    email: identity.email,
+    emailVerified: identity.emailVerified,
+    displayName: identity.displayName,
+    photoUrl: identity.photoUrl,
+    role,
+  };
 }
 
 /** Verifica se o usuário autenticado tem permissão de admin */

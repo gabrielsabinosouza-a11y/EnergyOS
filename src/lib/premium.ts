@@ -30,6 +30,9 @@ export interface SubscriptionInfo {
   plan: "monthly" | "annual";
   status: SubscriptionStatus;
   accessUntil: string;
+  startedAt: string | null;
+  nextBillingAt: string | null;
+  paymentStatus: string | null;
   provider: string;
 }
 

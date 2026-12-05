@@ -9,31 +9,40 @@
  * NEXT_PUBLIC_KIWIFY_CHECKOUT_URL_MONTHLY / _ANNUAL (ver .env.example).
  */
 
+function priceFromEnv(value: string | undefined): number | null {
+  if (!value) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export const PREMIUM_PRICES = {
-  /** PLACEHOLDER — preço mensal em BRL. */
-  monthlyBRL: 19.9,
-  /** PLACEHOLDER — preço anual em BRL. */
-  annualBRL: 199.9,
+  monthlyBRL: priceFromEnv(process.env.NEXT_PUBLIC_PREMIUM_MONTHLY_PRICE_BRL),
+  annualBRL: priceFromEnv(process.env.NEXT_PUBLIC_PREMIUM_ANNUAL_PRICE_BRL),
 } as const;
 
 /** Economia do plano anual vs. 12× mensal, em % (calculado, exibido na UI). */
 export function annualSavingsPercent(): number {
+  if (PREMIUM_PRICES.monthlyBRL === null || PREMIUM_PRICES.annualBRL === null) return 0;
   const monthlyTotal = PREMIUM_PRICES.monthlyBRL * 12;
   return Math.max(0, Math.round((1 - PREMIUM_PRICES.annualBRL / monthlyTotal) * 100));
 }
 
 export const KIWIFY_CHECKOUT_URLS = {
-  monthly: process.env.NEXT_PUBLIC_KIWIFY_CHECKOUT_URL_MONTHLY ?? "",
-  annual: process.env.NEXT_PUBLIC_KIWIFY_CHECKOUT_URL_ANNUAL ?? "",
+  monthly:
+    process.env.NEXT_PUBLIC_KIWIFY_MONTHLY_CHECKOUT_URL
+    ?? process.env.NEXT_PUBLIC_KIWIFY_CHECKOUT_URL_MONTHLY
+    ?? "",
+  annual:
+    process.env.NEXT_PUBLIC_KIWIFY_ANNUAL_CHECKOUT_URL
+    ?? process.env.NEXT_PUBLIC_KIWIFY_CHECKOUT_URL_ANNUAL
+    ?? "",
 } as const;
 
 /** Link da área do cliente Kiwify (cancelamento/autogestão da assinatura). */
-export const KIWIFY_CUSTOMER_AREA_URL =
-  process.env.NEXT_PUBLIC_KIWIFY_CUSTOMER_AREA_URL ?? "https://kiwify.com.br";
+export const KIWIFY_CUSTOMER_AREA_URL = process.env.NEXT_PUBLIC_KIWIFY_CUSTOMER_AREA_URL ?? "";
 
 /** Link da política de reembolso (FAQ). */
-export const REFUND_POLICY_URL =
-  process.env.NEXT_PUBLIC_REFUND_POLICY_URL ?? "https://kiwify.com.br";
+export const REFUND_POLICY_URL = process.env.NEXT_PUBLIC_REFUND_POLICY_URL ?? "";
 
 /* ------------------------------------------------------------------ */
 /*  Limites e regras — PLACEHOLDERS ajustáveis                          */

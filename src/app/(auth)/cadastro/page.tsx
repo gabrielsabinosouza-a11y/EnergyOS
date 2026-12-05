@@ -92,7 +92,7 @@ export default function CadastroPage() {
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="relative w-full max-w-sm">
       <div className="panel p-8">
         <div className="mb-8 flex items-center gap-3">
-          <Image src="/icons_8bits/logo.png" alt="energyOS" width={28} height={28} className="pixelated" />
+          <Image src="/Icons_energy_OS/logo.png" alt="energyOS" width={28} height={28} />
           <span className="font-display text-xl font-semibold tracking-[-0.04em]">
             energy<span className="text-[#71d4ff]">OS</span>
           </span>

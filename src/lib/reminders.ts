@@ -47,7 +47,7 @@ function canNotify(): boolean {
 export function osNotify(title: string, body: string, tag: string, url = "/dashboard") {
   if (!canNotify()) return;
   try {
-    const payload = { type: "REMINDER", title, body, tag, icon: "/icons_pwa/icon-192.png", url };
+    const payload = { type: "REMINDER", title, body, tag, icon: "/Icons_energy_OS/icon-192.png", url };
     if (navigator.serviceWorker?.controller) {
       void navigator.serviceWorker.controller.postMessage(payload);
     } else if (navigator.serviceWorker) {
@@ -62,7 +62,7 @@ export function osNotify(title: string, body: string, tag: string, url = "/dashb
 
 function fallbackNotify(title: string, body: string, tag: string, url: string) {
   try {
-    const n = new Notification(title, { body, tag, icon: "/icons_pwa/icon-192.png", badge: "/icons_pwa/icon-192.png" });
+    const n = new Notification(title, { body, tag, icon: "/Icons_energy_OS/icon-192.png", badge: "/Icons_energy_OS/icon-192.png" });
     n.onclick = () => {
       try {
         window.focus();

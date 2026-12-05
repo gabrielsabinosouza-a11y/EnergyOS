@@ -256,7 +256,7 @@ export default function ConfiguracoesPage() {
       const notification = new Notification("Notificação de teste", {
         body: "Os lembretes do energyOS estão funcionando.",
         tag: "energyos-test",
-        icon: "/icons_pwa/icon-192.png",
+        icon: "/Icons_energy_OS/icon-192.png",
       });
       notification.onclick = () => {
         window.focus();

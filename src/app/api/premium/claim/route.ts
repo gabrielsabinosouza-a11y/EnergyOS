@@ -11,9 +11,11 @@ import { claimPendingSubscriptions, getPremiumStatus } from "@/lib/db/subscripti
  */
 export async function POST(request: NextRequest) {
   return handleRoute(async () => {
-    const { profileId } = await requireAuth(request);
+    const { profileId, email, emailVerified } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    const claimed = await claimPendingSubscriptions(profileId);
+    const claimed = emailVerified && email
+      ? await claimPendingSubscriptions(profileId, email)
+      : 0;
     return jsonOk({ claimed, ...(await getPremiumStatus(profileId)) });
   });
 }

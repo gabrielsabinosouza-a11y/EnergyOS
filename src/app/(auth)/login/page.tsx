@@ -167,7 +167,7 @@ export default function LoginPage() {
     >
       <div className="panel p-8">
         <div className="mb-8 flex items-center gap-3">
-          <Image src="/icons_8bits/logo.png" alt="energyOS" width={28} height={28} className="pixelated" />
+          <Image src="/Icons_energy_OS/logo.png" alt="energyOS" width={28} height={28} />
           <span className="font-display text-xl font-semibold tracking-[-0.04em]">
             energy<span className="text-[#71d4ff]">OS</span>
           </span>

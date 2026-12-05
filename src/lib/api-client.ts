@@ -322,6 +322,11 @@ export const api = {
     request<import("@/lib/premium").PremiumStatus & { claimed: number }>("/api/premium/claim", {
       method: "POST",
     }),
+  linkPremium: (input: { action: "request"; email: string } | { action: "verify"; email: string; code: string }) =>
+    request<{ message?: string; claimed?: number }>("/api/premium/link", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 
   // Google Calendar sync (Premium)
   getCalendarEvents: (from: string, to: string) =>
