@@ -8,6 +8,7 @@ import { sundayWeekStartIso, todayIso } from "./dates";
 import { listAchievementProgress } from "./achievements";
 import { getUserXP } from "./xp";
 import { tryCreateNotification } from "./notifications";
+import { getPremiumProfileIds, isPremiumUser } from "./subscriptions";
 
 interface ProfileLiteRow {
   id: string;
@@ -69,6 +70,7 @@ export async function searchUsers(profileId: string, query: string): Promise<Use
     [profileId, q, q ? `%${q}%` : "%"],
   );
 
+  const premiumIds = await getPremiumProfileIds(result.rows.map((r) => r.id));
   return result.rows.map((row) => {
     let relation: UserSearchResult["relation"] = "none";
     if (row.status === "accepted") relation = "friends";
@@ -80,6 +82,7 @@ export async function searchUsers(profileId: string, query: string): Promise<Use
       username: row.username ?? undefined,
       photoUrl: row.photo_url ?? undefined,
       equippedDecorationId: row.equipped_decoration_id ?? undefined,
+      isPremium: premiumIds.has(row.id),
       relation,
     };
   });
@@ -171,10 +174,12 @@ export async function listFriends(profileId: string): Promise<FriendSummary[]> {
     [profileId],
   );
 
+  const premiumIds = await getPremiumProfileIds(result.rows.map((r) => r.id));
   return result.rows.map((row) => ({
     ...mapLite(row),
     friendshipId: Number(row.friendship_id),
     unreadCount: Number(row.unread),
+    isPremium: premiumIds.has(row.id),
   }));
 }
 
@@ -196,6 +201,7 @@ export async function listFriendRequests(profileId: string): Promise<FriendReque
     [profileId],
   );
 
+  const premiumIds = await getPremiumProfileIds(result.rows.map((r) => r.id));
   return result.rows.map((row) => ({
     id: Number(row.friendship_id),
     direction: row.requester_id === profileId ? "outgoing" : "incoming",
@@ -206,6 +212,7 @@ export async function listFriendRequests(profileId: string): Promise<FriendReque
       username: row.username ?? undefined,
       photoUrl: row.photo_url ?? undefined,
       equippedDecorationId: row.equipped_decoration_id ?? undefined,
+      isPremium: premiumIds.has(row.id),
     },
   }));
 }
@@ -381,10 +388,11 @@ export async function getBasicPublicProfile(viewerId: string, targetId: string):
   // Run queries in parallel with error isolation: one failing query must not
   // crash the entire profile endpoint. Each failure logs the error and falls
   // back to safe defaults so the page still renders.
-  const [minutesResult, achievementsResult, xpResult] = await Promise.allSettled([
+  const [minutesResult, achievementsResult, xpResult, premiumResult] = await Promise.allSettled([
     getWeeklyFocusMinutesForProfiles([otherId], weekStart),
     listAchievementProgress(otherId),
     getUserXP(otherId),
+    isPremiumUser(otherId),
   ]);
   if (minutesResult.status === "rejected") {
     console.error("[profile] getWeeklyFocusMinutesForProfiles failed for", otherId, minutesResult.reason);
@@ -419,6 +427,7 @@ export async function getBasicPublicProfile(viewerId: string, targetId: string):
     xp: xpResult.status === "fulfilled" ? xpResult.value : undefined,
     isFriend: false,
     isOwner: false,
+    isPremium: premiumResult.status === "fulfilled" ? premiumResult.value : false,
   };
 }
 
@@ -439,11 +448,12 @@ export async function getPublicProfile(viewerId: string, targetId: string): Prom
   // and falls back to safe defaults so the profile page always renders.
   const today = todayIso();
   const weekStart = sundayWeekStartIso(today);
-  const [streakResult, minutesResult, achievementsResult, xpResult] = await Promise.allSettled([
+  const [streakResult, minutesResult, achievementsResult, xpResult, premiumResult] = await Promise.allSettled([
     getStreakInfo(otherId, today),
     getWeeklyFocusMinutesForProfiles([otherId], weekStart),
     listAchievementProgress(otherId),
     getUserXP(otherId),
+    isPremiumUser(otherId),
   ]);
 
   // Log failures with context so the root cause is visible in server logs.
@@ -491,6 +501,7 @@ export async function getPublicProfile(viewerId: string, targetId: string): Prom
     xp: xpResult.status === "fulfilled" ? xpResult.value : undefined,
     isFriend,
     isOwner,
+    isPremium: premiumResult.status === "fulfilled" ? premiumResult.value : false,
   };
 }
 

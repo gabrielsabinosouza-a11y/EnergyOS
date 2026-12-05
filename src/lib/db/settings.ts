@@ -29,6 +29,7 @@ interface SettingsRow {
   seasonal_theme: string | null;
   store_notification_seen: boolean | null;
   daily_focus_ranking_visible?: boolean | null;
+  show_premium_badge?: boolean | null;
 }
 
 function toSettings(profileId: string, row: SettingsRow): UserSettings {
@@ -49,6 +50,7 @@ function toSettings(profileId: string, row: SettingsRow): UserSettings {
     seasonalTheme: row.seasonal_theme ?? undefined,
     storeNotificationSeen: row.store_notification_seen ?? false,
     dailyFocusRankingVisible: row.daily_focus_ranking_visible ?? true,
+    showPremiumBadge: row.show_premium_badge ?? true,
   };
 }
 
@@ -57,7 +59,7 @@ export async function getSettings(profileId: string): Promise<UserSettings> {
   const result = await pool.query<SettingsRow>(
     `select notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
             onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-            seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible
+            seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, show_premium_badge
      from user_settings where profile_id = $1`,
     [profileId],
   );
@@ -76,6 +78,7 @@ export async function getSettings(profileId: string): Promise<UserSettings> {
       seasonalTheme: undefined,
       storeNotificationSeen: false,
       dailyFocusRankingVisible: true,
+      showPremiumBadge: true,
     };
   }
   return toSettings(profileId, result.rows[0]);
@@ -93,6 +96,7 @@ export interface SaveSettingsInput {
   reminderSleepEnabled?: boolean;
   seasonalThemesEnabled?: boolean;
   seasonalTheme?: string | null;
+  showPremiumBadge?: boolean;
 }
 
 /**
@@ -108,7 +112,7 @@ export async function setStoreNotificationSeen(profileId: string, seen: boolean)
      on conflict (profile_id) do update set store_notification_seen = excluded.store_notification_seen
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, show_premium_badge`,
     [profileId, seen],
   );
   return toSettings(profileId, result.rows[0]);
@@ -134,6 +138,7 @@ export function buildSettingsUpsert(profileId: string, input: SaveSettingsInput)
   if (input.reminderFocusEnabled !== undefined) add("reminder_focus_enabled", parseBoolean(input.reminderFocusEnabled, "Lembrete de foco"));
   if (input.reminderSleepEnabled !== undefined) add("reminder_sleep_enabled", parseBoolean(input.reminderSleepEnabled, "Lembrete de sono"));
   if (input.seasonalThemesEnabled !== undefined) add("seasonal_themes_enabled", parseBoolean(input.seasonalThemesEnabled, "Temas sazonais"));
+  if (input.showPremiumBadge !== undefined) add("show_premium_badge", parseBoolean(input.showPremiumBadge, "Badge Premium"));
 
   // 'auto'/null follows the calendar; omitted means leave the stored choice alone.
   if (input.seasonalTheme !== undefined) {
@@ -154,7 +159,7 @@ export function buildSettingsUpsert(profileId: string, input: SaveSettingsInput)
      on conflict (profile_id) do update set ${updates.join(", ")}
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, timezone`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, show_premium_badge, timezone`,
     values,
   };
 }
@@ -182,7 +187,7 @@ export async function addCoins(profileId: string, amount: number, db: Pool | Poo
      on conflict (profile_id) do update set coins = user_settings.coins + excluded.coins
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, show_premium_badge`,
     [profileId, amount],
   );
   return toSettings(profileId, result.rows[0]);
@@ -215,7 +220,7 @@ export async function setLastSelectedAura(profileId: string, auraType: string | 
      on conflict (profile_id) do update set last_selected_aura = excluded.last_selected_aura
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, show_premium_badge`,
     [profileId, auraType],
   );
   return toSettings(profileId, result.rows[0]);
@@ -232,7 +237,7 @@ export async function setDailyFocusRankingVisible(profileId: string, visible: bo
        set daily_focus_ranking_visible = excluded.daily_focus_ranking_visible
      returning notifications_enabled, preferred_theme, sleep_time, focus_time, coins, sound_notifications_enabled, last_selected_aura,
                onboarding_completed, reminder_checkin_enabled, reminder_focus_enabled, reminder_sleep_enabled,
-               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible`,
+               seasonal_themes_enabled, seasonal_theme, store_notification_seen, daily_focus_ranking_visible, show_premium_badge`,
     [profileId, visible],
   );
   return toSettings(profileId, result.rows[0]);

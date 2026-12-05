@@ -8,6 +8,7 @@ import { addDaysIso, sundayWeekStartIso, todayIso } from "./dates";
 import { xpFromMinutes } from "./league";
 import { getGroupTotalMinutes, getGroupMemberContributions, getGroupGlobalRank, getPeriodRange, type Period } from "./group-leaderboard";
 import { tryCreateNotification } from "./notifications";
+import { getPremiumProfileIds } from "./subscriptions";
 
 const GROUP_EMOJIS = new Set(["⚡", "🔥", "✨", "💎", "🌙", "☀️", "🌊", "🌿", "🎯", "💜", "🌀", "⭐", "🚀", "🧠"]);
 
@@ -501,6 +502,7 @@ export async function getGroupDetail(profileId: string, groupId: number, period:
     console.error("[getGroupDetail] getGroupTotalMinutes failed, defaulting to 0", err);
   }
 
+  const premiumIds = await getPremiumProfileIds(members.rows.map((m) => m.id));
   const mapped: GroupMember[] = members.rows.map((row) => ({
     id: row.id,
     displayName: row.display_name,
@@ -511,6 +513,7 @@ export async function getGroupDetail(profileId: string, groupId: number, period:
     isMuted: row.is_muted,
     isBanned: row.is_banned,
     currentStreak: row.current_streak ?? 0,
+    isPremium: premiumIds.has(row.id),
   }));
 
   const row = group.rows[0];

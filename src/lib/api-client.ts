@@ -308,6 +308,16 @@ export const api = {
   updateDailyFocusRankingVisible: (visible: boolean) =>
     request<UserSettings>("/api/settings", { method: "PATCH", body: JSON.stringify({ dailyFocusRankingVisible: visible }) }),
 
+  // Premium
+  getPremiumStatus: () =>
+    request<import("@/lib/premium").PremiumStatus>("/api/premium"),
+  /** Dev-only (bloqueado em produção / sem DEV_PREMIUM_TOOLS). */
+  devSetPremium: (grant: boolean, plan: "monthly" | "annual" = "monthly") =>
+    request<import("@/lib/premium").PremiumStatus>("/api/premium/dev", {
+      method: "POST",
+      body: JSON.stringify({ grant, plan }),
+    }),
+
   // Notifications
   getNotifications: (limit = 20, offset = 0) =>
     request<{ notifications: AppNotification[]; unreadCount: number; total: number; hasMore: boolean }>(

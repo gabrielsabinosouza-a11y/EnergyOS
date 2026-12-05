@@ -39,6 +39,8 @@ export interface User {
   maxRankTier?: number;
   /** Último rank já celebrado (1-4). Usado para a celebração de rank-up disparar uma vez. */
   seenRankTier?: number;
+  /** Assinatura Premium ativa (badge + entitlements). */
+  isPremium?: boolean;
 }
 
 export type FriendshipStatus = "pending" | "accepted";
@@ -125,6 +127,7 @@ export interface PublicProfile {
   xp?: UserXP;
   isFriend?: boolean;
   isOwner?: boolean;
+  isPremium?: boolean;
 }
 
 export interface FriendSummary {
@@ -137,6 +140,7 @@ export interface FriendSummary {
   currentStreak: number;
   friendshipId: number;
   unreadCount: number;
+  isPremium?: boolean;
 }
 
 export interface FriendRequest {
@@ -149,6 +153,7 @@ export interface FriendRequest {
     username?: string;
     photoUrl?: string;
     equippedDecorationId?: string;
+    isPremium?: boolean;
   };
 }
 
@@ -158,6 +163,7 @@ export interface UserSearchResult {
   username?: string;
   photoUrl?: string;
   equippedDecorationId?: string;
+  isPremium?: boolean;
   relation: "none" | "pending_outgoing" | "pending_incoming" | "friends";
 }
 
@@ -384,6 +390,7 @@ export interface GroupMember {
   currentStreak: number;
   isMuted?: boolean;
   isBanned?: boolean;
+  isPremium?: boolean;
 }
 
 export interface GroupDetail {
@@ -555,6 +562,8 @@ export interface UserSettings {
   /** True once the user has visited /loja — hides the seasonal dot forever. */
   storeNotificationSeen?: boolean | null;
   dailyFocusRankingVisible?: boolean;
+  /** Exibe o selo Premium ao lado do nome (padrão: true). */
+  showPremiumBadge?: boolean;
 }
 
 export interface Metric {

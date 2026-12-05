@@ -48,6 +48,7 @@ export async function PUT(request: NextRequest) {
       reminderSleepEnabled: body.reminderSleepEnabled === undefined ? undefined : (body.reminderSleepEnabled as boolean),
       seasonalThemesEnabled: body.seasonalThemesEnabled === undefined ? undefined : (body.seasonalThemesEnabled as boolean),
       seasonalTheme: body.seasonalTheme === undefined ? undefined : (body.seasonalTheme as string | null),
+      showPremiumBadge: body.showPremiumBadge === undefined ? undefined : (body.showPremiumBadge as boolean),
     };
     return jsonOk(await saveSettings(profileId, input));
   });

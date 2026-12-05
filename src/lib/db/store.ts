@@ -2,7 +2,8 @@ import pool from "../db";
 import type { AvatarDecoration, DecorationRarity, StoreItem, UserDecoration, StreakShieldDesign, UserStreakShieldDesign } from "@/types";
 import { NotFoundError, ConflictError, ForbiddenError } from "../errors";
 import { ValidationError, parseProfileId } from "./validation";
-import { MAX_SHIELDS, SHIELD_COST } from "@/lib/streak-shields";
+import { SHIELD_COST } from "@/lib/streak-shields";
+import { getEntitlements } from "@/lib/db/subscriptions";
 import {
   SEASONAL_AURAS,
   getActiveSeason,
@@ -223,6 +224,10 @@ export async function getShieldCount(profileId: string): Promise<number> {
 
 export async function purchaseShield(profileId: string): Promise<{ balance: number; shieldCount: number }> {
   parseProfileId(profileId);
+  // Server-side entitlement: Premium unlocks extra shield slots. The cap is
+  // enforced atomically in the UPDATE below using the plan's maxShieldSlots.
+  const entitlements = await getEntitlements(profileId);
+  const maxSlots = entitlements.maxShieldSlots;
 
   const client = await pool.connect();
   try {
@@ -240,9 +245,9 @@ export async function purchaseShield(profileId: string): Promise<{ balance: numb
       `update profiles set streak_shield_count = streak_shield_count + 1
        where id = $1 and streak_shield_count < $2
        returning streak_shield_count`,
-      [profileId, MAX_SHIELDS],
+      [profileId, maxSlots],
     );
-    if (!updated.rows[0]) throw new ConflictError(`Você já possui o máximo de ${MAX_SHIELDS} escudos.`);
+    if (!updated.rows[0]) throw new ConflictError(`Você já possui o máximo de ${maxSlots} escudos.`);
 
     await client.query("commit");
     return { balance: deduct.rows[0].coins, shieldCount: updated.rows[0].streak_shield_count };

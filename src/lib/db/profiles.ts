@@ -2,6 +2,7 @@ import pool from "../db";
 import type { User } from "@/types";
 import { NotFoundError } from "../errors";
 import { parseProfileId, parseTitle, ValidationError } from "./validation";
+import { isPremiumUser } from "./subscriptions";
 
 interface ProfileRow {
   id: string;
@@ -163,14 +164,17 @@ export async function ensureProfile(
 
 export async function getProfile(profileId: string): Promise<User> {
   parseProfileId(profileId);
-  const result = await pool.query<ProfileRow>(
-    `select ${PROFILE_COLUMNS} from profiles where id = $1`,
-    [profileId],
-  );
+  const [result, isPremium] = await Promise.all([
+    pool.query<ProfileRow>(
+      `select ${PROFILE_COLUMNS} from profiles where id = $1`,
+      [profileId],
+    ),
+    isPremiumUser(profileId).catch(() => false),
+  ]);
   if (!result.rows[0]) {
     throw new NotFoundError("Perfil não encontrado.");
   }
-  return mapToUser(result.rows[0]);
+  return { ...mapToUser(result.rows[0]), isPremium };
 }
 
 export async function upsertAndGetProfile(
