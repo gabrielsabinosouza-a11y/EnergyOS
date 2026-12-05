@@ -2,6 +2,7 @@ import pool from "../db";
 import type { AvatarDecoration, DecorationRarity, StoreItem, UserDecoration, StreakShieldDesign, UserStreakShieldDesign } from "@/types";
 import { NotFoundError, ConflictError, ForbiddenError } from "../errors";
 import { ValidationError, parseProfileId } from "./validation";
+import { MAX_SHIELDS, SHIELD_COST } from "@/lib/streak-shields";
 import {
   SEASONAL_AURAS,
   getActiveSeason,
@@ -210,9 +211,6 @@ export async function updateBannerImage(
 }
 
 // ── Streak Shields ─────────────────────────────────────────────────────────
-
-const SHIELD_COST = 200;
-const MAX_SHIELDS = 3;
 
 export async function getShieldCount(profileId: string): Promise<number> {
   parseProfileId(profileId);

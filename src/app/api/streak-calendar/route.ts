@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { handleRoute, jsonOk, routeContext } from "@/lib/http";
-import { computeStreak, getStreakCalendar } from "@/lib/db/tasks";
+import { computeStreak, getStreakCalendar, getStreakMonthCounts } from "@/lib/db/tasks";
 import { ValidationError } from "@/lib/db/validation";
 import { APP_TIMEZONE, todayIso } from "@/lib/db/dates";
 import pool from "@/lib/db";
@@ -93,9 +93,12 @@ export async function GET(request: NextRequest) {
     }
 
     mark("Starting getStreakCalendar");
-    const byDate = await getStreakCalendar(profileId, year, month);
+    const [byDate, monthCounts] = await Promise.all([
+      getStreakCalendar(profileId, year, month),
+      getStreakMonthCounts(profileId, year),
+    ]);
     mark("getStreakCalendar completed");
 
-    return jsonOk({ year, month, days: byDate });
+    return jsonOk({ year, month, days: byDate, monthCounts });
   }, routeContext(request, "/api/streak-calendar"));
 }

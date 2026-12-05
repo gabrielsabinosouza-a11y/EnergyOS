@@ -1181,7 +1181,15 @@ function DashboardContent() {
       <StreakCalendarModal
         open={streakCalendarOpen}
         streak={snapshot?.streak?.currentStreak ?? 0}
+        bestStreak={snapshot?.streak?.longestStreak ?? 0}
         shieldCount={snapshot?.streak?.shieldCount ?? 0}
+        coinBalance={coins}
+        onShieldPurchased={(balance, shieldCount) => {
+          setCoins(balance);
+          setSnapshot((s) =>
+            s ? { ...s, streak: { ...s.streak, shieldCount } } : s,
+          );
+        }}
         onClose={() => setStreakCalendarOpen(false)}
       />
     </AppShell>

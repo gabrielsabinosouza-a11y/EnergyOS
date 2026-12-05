@@ -34,6 +34,7 @@ import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
+import { MAX_SHIELDS, SHIELD_COST } from "@/lib/streak-shields";
 import Image from "next/image";
 import {
   AURA_DEFS,
@@ -1330,7 +1331,7 @@ export default function LojaPage() {
       const { balance, shieldCount } = await api.purchaseShield();
       applyServerBalance(balance);
       setStore((s) => (s ? { ...s, shieldCount } : s));
-      notifyItemPurchased("Escudo de streak", 200);
+      notifyItemPurchased("Escudo de streak", SHIELD_COST);
       flash("Escudo comprado!");
     } catch (e) {
       setCardError({ id: "shield", message: e instanceof Error ? e.message : "Erro ao comprar escudo." });
@@ -1677,13 +1678,13 @@ export default function LojaPage() {
             />
             <SectionHeader icon={<Shield size={14} />} color="#4ade80" title="Proteção de Streak" delay={0.2} />
 
-            <p className="mb-5 text-sm text-[var(--text-muted)]">
+            <p className="mb-5 max-w-prose text-sm leading-relaxed text-[var(--text-muted)]">
               Proteja sua sequência! Se você esquecer de completar tarefas em um dia, o escudo mantém sua streak automaticamente.
             </p>
 
-            <div className="mb-4 flex items-center gap-3">
+            <div className="mb-5 flex items-center gap-3">
               <div className="flex gap-1.5">
-                {[0, 1, 2].map((i) => (
+                {Array.from({ length: MAX_SHIELDS }, (_, i) => (
                   <div
                     key={i}
                     className="flex h-8 w-8 items-center justify-center rounded-lg"
@@ -1711,10 +1712,10 @@ export default function LojaPage() {
                   </div>
                 ))}
               </div>
-              <span className="text-xs text-[var(--text-muted)]">{store.shieldCount} de 3 escudos</span>
+              <span className="text-xs text-[var(--text-muted)]">{store.shieldCount} de {MAX_SHIELDS} escudos</span>
             </div>
 
-            <p className="mb-4 text-xs text-[var(--text-faint)]">200 moedas cada</p>
+            <p className="mb-3 text-xs leading-relaxed text-[var(--text-faint)]">{SHIELD_COST} moedas cada</p>
 
             {cardError?.id === "shield" && (
               <motion.p
@@ -1728,18 +1729,18 @@ export default function LojaPage() {
 
             <div className="w-full">
               <PriceButton
-                price={200}
+                price={SHIELD_COST}
                 state={
                   processing === "shield-buy"
                     ? "loading"
-                    : store.balance < 200
+                    : store.balance < SHIELD_COST
                       ? "unaffordable"
                       : "affordable"
                 }
                 onClick={handleBuyShield}
                 itemName="Escudo de streak"
                 balance={store.balance}
-                disabled={!!processing || store.shieldCount >= 3}
+                disabled={!!processing || store.shieldCount >= MAX_SHIELDS}
                 preview={<Shield size={24} className="text-[var(--green)]" />}
               />
             </div>

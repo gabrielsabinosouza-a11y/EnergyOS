@@ -590,6 +590,10 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, [tabindex]
 .streak-badge .streak-shield-count { position:absolute; top:-5px; left:-5px; z-index:3; display:flex; align-items:center; justify-content:center; min-width:17px; height:17px; padding:0 4px; border-radius:999px; background:rgba(113,212,255,.16); border:1px solid rgba(113,212,255,.35); color:var(--accent); font-family:'DM Mono',monospace; font-size:10px; font-weight:700; line-height:1; }
 @keyframes streak-pop { 0% { transform:scale(1); } 50% { transform:scale(1.2); } 100% { transform:scale(1); } }
 .streak-badge.pop .flame-ring { animation: streak-pop .4s ease-out; }
+/* Calendário circular de sequência: brilho pulsante no dia de hoje. */
+@keyframes streak-day-pulse { 0%,100% { opacity:.5; } 50% { opacity:1; } }
+.streak-day__glow { animation: streak-day-pulse 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .streak-day__glow { animation:none; } }
 /* Streak warning renders as a cartoon/manga speech balloon via a portal to
    <body> so it is never clipped by the check-in card's `overflow-hidden` /
    stacking context. Width and tail x are set inline from the badge's bounds. */

@@ -427,6 +427,36 @@ export async function getStreakCalendar(
 }
 
 /**
+ * Número de DIAS DISTINTOS com foco completo por mês do ano (para o anel de
+ * meses do calendário circular). Contagem independente de streak: um dia
+ * conta exatamente quando o log marca 'success' (mesma definição do ícone de
+ * chama); dias apenas protegidos por escudo NÃO contam.
+ */
+export async function getStreakMonthCounts(
+  profileId: string,
+  year: number,
+): Promise<number[]> {
+  parseProfileId(profileId);
+
+  const result = await pool.query<{ month: string; days: string }>(
+    `select to_char(log_date, 'MM') as month, count(distinct log_date)::text as days
+       from streak_day_log
+      where profile_id = $1
+        and status = 'success'::streak_day_status
+        and log_date >= $2::date
+        and log_date < $3::date
+      group by month`,
+    [profileId, `${year}-01-01`, `${year + 1}-01-01`],
+  );
+
+  const counts = Array.from({ length: 12 }, () => 0);
+  for (const row of result.rows) {
+    counts[Number(row.month) - 1] = Number(row.days);
+  }
+  return counts;
+}
+
+/**
  * Lightweight function to get streak info from cached database values.
  * This does NOT recompute the streak - it reads from the already-persisted
  * streak_day_log table and profile streaks. Use this for read-only operations
