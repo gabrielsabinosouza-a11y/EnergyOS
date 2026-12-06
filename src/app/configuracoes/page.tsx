@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, Suspense } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, Suspense } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { deleteUser, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "firebase/auth";
 import { useAuthRedirect } from "@/lib/auth-context";
@@ -937,8 +938,104 @@ function TimeField({
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
+  const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const hourSelectRef = useRef<HTMLSelectElement>(null);
   const [hours, minutes] = (draft || value).split(":");
   const reduceMotion = useReducedMotion() ?? false;
+
+  const closePicker = useCallback((restoreFocus = true) => {
+    setOpen(false);
+    if (restoreFocus) {
+      window.requestAnimationFrame(() => triggerRef.current?.focus());
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const trigger = triggerRef.current;
+    const popover = popoverRef.current;
+    if (!trigger || !popover) return;
+
+    const updatePosition = () => {
+      const rect = trigger.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth;
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const margin = 12;
+      const width = Math.min(320, Math.max(280, rect.width), viewportWidth - margin * 2);
+      const height = popover.getBoundingClientRect().height;
+      const belowTop = rect.bottom + 8;
+      const belowFits = belowTop + height <= viewportHeight - margin;
+      const aboveFits = rect.top - height - 8 >= margin;
+      const placeBelow = belowFits || (!aboveFits && viewportHeight - rect.bottom >= rect.top);
+      const desiredTop = placeBelow ? belowTop : rect.top - height - 8;
+      const top = Math.max(margin, Math.min(desiredTop, viewportHeight - height - margin));
+      const left = Math.max(
+        margin,
+        Math.min(rect.left, viewportWidth - width - margin),
+      );
+      setPosition((previous) => (
+        previous?.top === top && previous.left === left && previous.width === width
+          ? previous
+          : { top, left, width }
+      ));
+    };
+
+    updatePosition();
+    const observer = new ResizeObserver(updatePosition);
+    observer.observe(trigger);
+    observer.observe(popover);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    window.visualViewport?.addEventListener("resize", updatePosition);
+    window.visualViewport?.addEventListener("scroll", updatePosition);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      window.visualViewport?.removeEventListener("resize", updatePosition);
+      window.visualViewport?.removeEventListener("scroll", updatePosition);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    hourSelectRef.current?.focus();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (popoverRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      closePicker(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open, closePicker]);
+
+  function handlePopoverKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closePicker();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusables = Array.from(
+      popoverRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ) ?? [],
+    );
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 
   return (
     <div className="time-field">
@@ -948,75 +1045,91 @@ function TimeField({
       </div>
       <button
         type="button"
+        ref={triggerRef}
         className="time-field-trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`${label}: ${value}. Alterar horário`}
         onClick={() => {
+          if (open) {
+            closePicker();
+            return;
+          }
           setDraft(value);
-          setOpen((current) => !current);
+          setOpen(true);
         }}
       >
         <span className="time-field-icon">{icon}</span>
         <span className="time-field-value">{value}</span>
-        <Clock3 size={16} className="text-[var(--text-muted)]" aria-hidden="true" />
+        <span className="time-field-clock"><Clock3 size={20} aria-hidden="true" /></span>
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            role="dialog"
-            aria-label={`Escolher ${label.toLowerCase()}`}
-            className="time-picker-popover"
-            initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 32 }}
-          >
-            <div className="time-picker-value">{draft}</div>
-            <div className="time-picker-selects">
-              <label>
-                <span>Hora</span>
-                <select
-                  autoFocus
-                  value={hours}
-                  aria-label="Hora"
-                  onChange={(event) => setDraft(`${event.target.value}:${minutes}`)}
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              ref={popoverRef}
+              role="dialog"
+              aria-label={`Escolher ${label.toLowerCase()}`}
+              className="time-picker-popover"
+              style={{
+                top: position?.top ?? 0,
+                left: position?.left ?? 0,
+                width: position?.width ?? undefined,
+                visibility: position ? "visible" : "hidden",
+              }}
+              onKeyDown={handlePopoverKeyDown}
+              initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.98 }}
+              transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 32 }}
+            >
+              <div className="time-picker-value">{draft}</div>
+              <div className="time-picker-selects">
+                <label>
+                  <span>Hora</span>
+                  <select
+                    ref={hourSelectRef}
+                    value={hours}
+                    aria-label="Hora"
+                    onChange={(event) => setDraft(`${event.target.value}:${minutes}`)}
+                  >
+                    {Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")).map((hour) => (
+                      <option key={hour} value={hour}>{hour}</option>
+                    ))}
+                  </select>
+                </label>
+                <span className="time-picker-separator">:</span>
+                <label>
+                  <span>Minuto</span>
+                  <select
+                    value={minutes}
+                    aria-label="Minuto"
+                    onChange={(event) => setDraft(`${hours}:${event.target.value}`)}
+                  >
+                    {Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0")).map((minute) => (
+                      <option key={minute} value={minute}>{minute}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="time-picker-actions">
+                <button type="button" className="time-picker-cancel" onClick={() => closePicker()}>Cancelar</button>
+                <button
+                  type="button"
+                  className="time-picker-save"
+                  onClick={() => {
+                    onChange(draft);
+                    closePicker();
+                  }}
                 >
-                  {Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")).map((hour) => (
-                    <option key={hour} value={hour}>{hour}</option>
-                  ))}
-                </select>
-              </label>
-              <span className="time-picker-separator">:</span>
-              <label>
-                <span>Minuto</span>
-                <select
-                  value={minutes}
-                  aria-label="Minuto"
-                  onChange={(event) => setDraft(`${hours}:${event.target.value}`)}
-                >
-                  {Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0")).map((minute) => (
-                    <option key={minute} value={minute}>{minute}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="time-picker-actions">
-              <button type="button" className="time-picker-cancel" onClick={() => setOpen(false)}>Cancelar</button>
-              <button
-                type="button"
-                className="time-picker-save"
-                onClick={() => {
-                  onChange(draft);
-                  setOpen(false);
-                }}
-              >
-                Salvar horário
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                  Salvar horário
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
     </div>
   );
 }

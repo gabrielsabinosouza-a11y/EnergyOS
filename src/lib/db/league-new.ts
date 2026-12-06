@@ -276,9 +276,6 @@ export async function initializeLeagueGroups(weekStart: string): Promise<void> {
         await syncGroupWeeklyXPFromLedger(client, group.id, oldWeekStart);
         const members = await getRankedGroupMembers(client, group.id, oldWeekStart);
         const n = members.length;
-        // Members sorted by weekly_xp desc — members[0] holds the top score.
-        // Everyone matching it shares the "Top 1 Global" badge (tie rule).
-        const topWeeklyXP = n > 0 ? members[0].weekly_xp : 0;
 
         for (let i = 0; i < n; i++) {
           const member = members[i];
@@ -429,7 +426,6 @@ export async function initializeLeagueGroups(weekStart: string): Promise<void> {
             coinsAwarded,
             result,
             resultingTier: targetTier,
-            tiedForTop: member.weekly_xp === topWeeklyXP,
           });
           if (recorded && result !== "stayed") {
             const promoted = result === "promoted";

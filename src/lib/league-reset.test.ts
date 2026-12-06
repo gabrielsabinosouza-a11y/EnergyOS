@@ -156,7 +156,7 @@ test("a #1 finish outside the Legends tier never counts as Top 1 Global", async 
   assert.equal(writer.balances.get("fabao"), 400);
 });
 
-test("tied top scores in Legends share Top 1 Global", async () => {
+test("rank 2 in Legends does not get Top 1 Global even when XP is tied", async () => {
   const writer = new InMemoryLeagueResultWriter();
   const base: LeagueWeeklyFinalResult = {
     profileId: "a",
@@ -169,16 +169,15 @@ test("tied top scores in Legends share Top 1 Global", async () => {
     coinsAwarded: 600,
     result: "stayed",
     resultingTier: "LEGENDS",
-    tiedForTop: true,
   };
   await persistLeagueWeeklyResultOnce(writer, base);
-  // Rank 2 with the same top score also shares the badge.
+  // Rank is the authoritative placement even if the XP score is tied.
   await persistLeagueWeeklyResultOnce(writer, {
     ...base,
     profileId: "b",
     rank: 2,
     coinsAwarded: 400,
-    tiedForTop: true,
   });
-  assert.deepEqual([...writer.top1Finishes.keys()].sort(), ["a", "b"]);
+  assert.deepEqual([...writer.top1Finishes.keys()], ["a"]);
+  assert.equal(writer.balances.get("b"), 400);
 });

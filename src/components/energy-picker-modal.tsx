@@ -16,6 +16,7 @@ import {
   type EnergyType,
 } from "@/lib/energy-assets";
 import { AuraStageImage } from "@/components/aura-stage-image";
+import { isOwned } from "@/lib/item-ownership";
 import { useSeason } from "@/components/seasonal/season-provider";
 import {
   KEEP_OWNED_SEASONAL_VISIBLE,
@@ -25,7 +26,7 @@ import {
 
 interface EnergyPickerModalProps {
   current: string;
-  ownedAuras: Set<string>;
+  ownedAuras: readonly string[];
   onSelect: (type: EnergyType) => void;
   onClose: () => void;
 }
@@ -47,6 +48,7 @@ export function EnergyPickerModal({
   const { season: activeSeason, endsAt: seasonEndsAt } = useSeason();
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = "energy-picker-title";
+  const auraIsOwned = (itemId: string) => isOwned(itemId, ownedAuras);
 
   // Focus management: move into the dialog on open, restore to the trigger on
   // close, keep Tab cycling inside the dialog.
@@ -90,7 +92,7 @@ export function EnergyPickerModal({
   }, [onClose]);
 
   function handleAuraClick(type: EnergyType) {
-    if (ownedAuras.has(type)) {
+    if (auraIsOwned(type)) {
       onSelect(type);
       onClose();
       return;
@@ -112,7 +114,7 @@ export function EnergyPickerModal({
     const sid = getSeasonalAura(type)?.seasonId;
     if (!sid) return true;
     if (activeSeason?.id === sid) return true;
-    return KEEP_OWNED_SEASONAL_VISIBLE && ownedAuras.has(type);
+    return KEEP_OWNED_SEASONAL_VISIBLE && auraIsOwned(type);
   };
 
   const groups = RARITY_ORDER.map((rarity) => ({
@@ -182,14 +184,14 @@ export function EnergyPickerModal({
                 >
                   {types.map((type, cardIndex) => {
                     const cfg = ENERGY_CONFIGS[type];
-                    const isOwned = ownedAuras.has(type);
+                    const isAuraOwned = auraIsOwned(type);
                     const isSelected = type === current;
                     const seasonal = getSeasonalAura(type);
                     const seasonName = seasonal
                       ? SEASONS.find((s) => s.id === seasonal.seasonId)?.name
                       : null;
                     const seasonActive = !!seasonal && activeSeason?.id === seasonal.seasonId;
-                    const daysLeft = seasonActive && seasonEndsAt
+                    const daysLeft = !isAuraOwned && seasonActive && seasonEndsAt
                       ? Math.max(1, Math.ceil((seasonEndsAt.getTime() - Date.now()) / 86_400_000))
                       : null;
                     return (
@@ -201,11 +203,11 @@ export function EnergyPickerModal({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         transition={{ type: "spring", stiffness: 380, damping: 26, delay: reduced ? 0 : cardIndex * 0.045 }}
                         title={
-                          isOwned
+                          isAuraOwned
                             ? cfg.label
                             : `${cfg.label} · ${AURA_RARITY_LABELS[AURA_DEFS[type].rarity]} — ir à loja`
                         }
-                        aria-label={isOwned ? `Selecionar ${cfg.label}` : `${cfg.label} bloqueada, ir à loja`}
+                        aria-label={isAuraOwned ? `Selecionar ${cfg.label}` : `${cfg.label} bloqueada, ir à loja`}
                         className="relative flex h-[118px] flex-col items-center justify-start gap-1.5 rounded-xl border p-2"
                         style={{
                           background: isSelected ? "rgba(113,212,255,0.10)" : "rgba(255,255,255,0.02)",
@@ -233,14 +235,14 @@ export function EnergyPickerModal({
                           label={cfg.label}
                           size={48}
                           style={{
-                            opacity: isOwned ? 1 : 0.5,
-                            filter: isOwned ? undefined : "grayscale(0.9) brightness(0.7)",
+                            opacity: isAuraOwned ? 1 : 0.5,
+                            filter: isAuraOwned ? undefined : "grayscale(0.9) brightness(0.7)",
                           }}
                         />
 
                         <span
                           className="text-[9px] leading-none"
-                          style={{ color: isOwned ? "var(--text-secondary)" : "var(--text-faint)" }}
+                          style={{ color: isAuraOwned ? "var(--text-secondary)" : "var(--text-faint)" }}
                         >
                           {cfg.label}
                         </span>
@@ -253,7 +255,7 @@ export function EnergyPickerModal({
                         </span>
 
                         {/* Tag da temporada + contagem regressiva */}
-                        {seasonName && (
+                        {seasonName && !isAuraOwned && (
                           <span className="text-[8px] leading-none text-[var(--text-faint)]">
                             {seasonName}
                             {daysLeft !== null ? ` · ${daysLeft}d` : ""}
@@ -261,7 +263,7 @@ export function EnergyPickerModal({
                         )}
 
                         {/* Badge de cadeado para auras bloqueadas */}
-                        {!isOwned && (
+                        {!isAuraOwned && (
                           <span
                             className="absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full"
                             style={{ background: "rgba(7,17,31,0.75)" }}

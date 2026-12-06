@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isOwned } from "@/lib/item-ownership";
 import {
   motion,
   useMotionValue,
@@ -1099,17 +1100,21 @@ export default function LojaPage() {
   // (so they can still equip them) — it then shows that season in
   // "Volta em …" mode with purchases disabled.
   const storeItems = store?.items ?? EMPTY_STORE_ITEMS;
+  const ownedItemIds = useMemo(
+    () => [...storeItems.filter((item) => item.owned).map((item) => item.id), ...ownedAuras],
+    [storeItems, ownedAuras],
+  );
   const ownedSeasonIds = useMemo(() => {
     const ids = new Set<string>();
     for (const it of storeItems) {
-      if (it.isSeasonal && it.owned && it.seasonId) ids.add(it.seasonId);
+      if (it.isSeasonal && isOwned(it.id, ownedItemIds) && it.seasonId) ids.add(it.seasonId);
     }
     for (const auraId of ownedAuras) {
       const sid = getSeasonalAura(auraId)?.seasonId;
       if (sid) ids.add(sid);
     }
     return ids;
-  }, [storeItems, ownedAuras]);
+  }, [storeItems, ownedAuras, ownedItemIds]);
 
   const displaySeason = useMemo<SeasonDef | null>(() => {
     if (seasonIsActive && activeSeason) return activeSeason;
@@ -1136,9 +1141,9 @@ export default function LojaPage() {
   // client. The owned/purchasable guard is a defensive fallback.
   const seasonalFrames = useMemo(
     () => (displaySeason
-      ? storeItems.filter((it) => it.seasonId === displaySeason.id && (it.owned || seasonPurchasable))
+      ? storeItems.filter((it) => it.seasonId === displaySeason.id && (isOwned(it.id, ownedItemIds) || seasonPurchasable))
       : []),
-    [storeItems, displaySeason, seasonPurchasable],
+    [storeItems, displaySeason, seasonPurchasable, ownedItemIds],
   );
   // Seasonal auras are a static client catalog — visibility comes from the
   // server-computed `seasonalAuraIds` (active season + owned), with a
@@ -1149,21 +1154,21 @@ export default function LojaPage() {
       ? SEASONAL_AURAS.filter((a) => {
           if (a.seasonId !== displaySeason.id) return false;
           if (serverSeasonalAuraIds) return serverSeasonalAuraIds.includes(a.id);
-          return seasonPurchasable || ownedAuras.includes(a.id);
+          return seasonPurchasable || isOwned(a.id, ownedItemIds);
         })
       : []),
-    [displaySeason, serverSeasonalAuraIds, seasonPurchasable, ownedAuras],
+    [displaySeason, serverSeasonalAuraIds, seasonPurchasable, ownedItemIds],
   );
   const hasSeasonalItems = seasonalAuras.length + seasonalFrames.length > 0;
   // Regular sections hide seasonal items the user doesn't own; owned seasonal
   // frames/auras stay visible year-round so they remain equippable.
   const regularFrames = useMemo(
-    () => storeItems.filter((it) => !it.isSeasonal || it.owned),
-    [storeItems],
+    () => storeItems.filter((it) => !it.isSeasonal || isOwned(it.id, ownedItemIds)),
+    [storeItems, ownedItemIds],
   );
   const regularAuraTypes = useMemo(
-    () => ENERGY_TYPES.filter((t) => !isSeasonalAuraId(t) || ownedAuras.includes(t)),
-    [ownedAuras],
+    () => ENERGY_TYPES.filter((t) => !isSeasonalAuraId(t) || isOwned(t, ownedItemIds)),
+    [ownedItemIds],
   );
 
   // Deep-link para uma seção (ex.: "?section=auras" ao tocar numa aura
@@ -1491,7 +1496,7 @@ export default function LojaPage() {
                   <SeasonalAuraCard
                     key={aura.id}
                     auraId={aura.id}
-                    owned={ownedAuras.includes(aura.id)}
+                    owned={isOwned(aura.id, ownedItemIds)}
                     seasonActive={seasonPurchasable}
                     returnLabel={seasonalReturnLabel}
                     isNew={!seasonalSeen.has(aura.id)}
@@ -1911,7 +1916,7 @@ export default function LojaPage() {
                 const rc = AURA_RARITY_COLORS[info.rarity];
                 const rarity = rarityOf(info.rarity);
                 const storedRarity = RARITY_COLORS[rarity];
-                const isOwned = ownedAuras.includes(type);
+                const auraOwned = isOwned(type, ownedItemIds);
                 const isProcessing = processing === `aura-${type}`;
                 const err = cardError?.id === `aura-${type}` ? cardError.message : null;
                 const purchased = justPurchased === type;
@@ -1937,8 +1942,8 @@ export default function LojaPage() {
                         transition={purchased ? { duration: 0.9, times: [0, 0.4, 1] } : undefined}
                         className="relative flex h-full w-full flex-col items-center gap-2 overflow-hidden rounded-2xl border p-4 text-center backdrop-blur-md"
                         style={{
-                          borderColor: isOwned ? `${storedRarity.border}33` : "var(--border-subtle)",
-                          background: isOwned ? storedRarity.bg : "rgba(255,255,255,0.03)",
+                          borderColor: auraOwned ? `${storedRarity.border}33` : "var(--border-subtle)",
+                          background: auraOwned ? storedRarity.bg : "rgba(255,255,255,0.03)",
                         }}
                       >
                         <div className="relative flex h-16 w-16 items-center justify-center">
@@ -1949,9 +1954,9 @@ export default function LojaPage() {
                             cfg={ENERGY_CONFIGS[type]}
                             label={info.label}
                             size={56}
-                            style={{ opacity: isOwned ? 1 : 0.35, position: "relative" }}
+                            style={{ opacity: auraOwned ? 1 : 0.35, position: "relative" }}
                           />
-                          {!isOwned && (
+                          {!auraOwned && (
                             <div className="absolute inset-0 flex items-center justify-center">
                               <Lock size={18} className="text-[var(--text-faint)]" />
                             </div>
@@ -1986,7 +1991,7 @@ export default function LojaPage() {
                           </motion.span>
                         )}
 
-                        {isOwned ? (
+                        {auraOwned ? (
                           <div className="mt-auto w-full">
                             <PriceButton price={info.price} state="owned" onClick={() => {}} itemName={info.label} />
                           </div>

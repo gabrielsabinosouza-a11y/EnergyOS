@@ -34,6 +34,7 @@ import { GrowingEnergyIcon } from "@/components/growing-energy-icon";
 import { Modal } from "@/components/modal";
 import { ShareRoomModal } from "@/components/share-room-modal";
 import { api } from "@/lib/api-client";
+import { isOwned } from "@/lib/item-ownership";
 import type { FocusRoom } from "@/lib/db/focus-rooms";
 import { ENERGY_CONFIGS, ENERGY_TYPES, resolveDefaultEnergy, type EnergyType, type EnergyConfig } from "@/lib/energy-assets";
 import { CircularDurationPicker, FocusDurationReadout } from "@/components/dashboard/circular-duration-picker";
@@ -284,12 +285,12 @@ export default function FocusRoomsPage() {
   const [lastCoins, setLastCoins] = useState(0);
   const [showEnergyPicker, setShowEnergyPicker] = useState(false);
   const [ownedAuras, setOwnedAuras] = useState<string[]>(["flame", "water"]);
+  const [ownedAurasLoaded, setOwnedAurasLoaded] = useState(false);
   // The user's app-level profile id (Firebase UID hashed the same way the
   // server derives profile ids). Server comparisons such as hostProfileId are
   // done against THIS value, never against the raw Firebase user.uid.
   const [myProfileId, setMyProfileId] = useState<string | null>(null);
 
-  const ownedAurasSet = useMemo(() => new Set(ownedAuras), [ownedAuras]);
   const selectedEnergyCfg = ENERGY_CONFIGS[selectedEnergyType as EnergyType] || ENERGY_CONFIGS.flame;
   const energyPickerCurrent = useMemo(() => {
     if (pageState === "room" && currentRoom && myProfileId) {
@@ -337,8 +338,9 @@ export default function FocusRoomsPage() {
     if (loading || !user) return;
     api.getStore()
       .then((data) => {
-        const owned = data.ownedAuras?.length ? data.ownedAuras : ["flame", "water"];
+        const owned = data.ownedAuras;
         setOwnedAuras(owned);
+        setOwnedAurasLoaded(true);
         const def = resolveDefaultEnergy(owned);
         // Restaura a aura persistida (mesma precedência do dashboard): Neon →
         // default. Sem isso a sala sempre iniciava em "flame", ignorando a
@@ -346,7 +348,7 @@ export default function FocusRoomsPage() {
         api.getSettings()
           .then((s) => {
             const saved = s.lastSelectedAura as EnergyType | undefined;
-            const next = saved && owned.includes(saved) && ENERGY_CONFIGS[saved] ? saved : def;
+            const next = saved && isOwned(saved, owned) && ENERGY_CONFIGS[saved] ? saved : def;
             setSelectedEnergyType(next);
             selectEnergyRef.current = next;
           })
@@ -358,6 +360,7 @@ export default function FocusRoomsPage() {
       })
       .catch((err: unknown) => {
         console.warn("[salas] falha ao carregar auras owned:", err);
+        setError("Não foi possível verificar suas energias. Recarregue a página para tentar novamente.");
       });
   }, [loading, user]);
 
@@ -899,8 +902,9 @@ export default function FocusRoomsPage() {
   }, [currentRoom, user]);
 
   const handleOpenEnergyPicker = useCallback(() => {
+    if (!ownedAurasLoaded) return;
     setShowEnergyPicker(true);
-  }, []);
+  }, [ownedAurasLoaded]);
 
   const copyToClipboard = useCallback(() => {
     if (!currentRoom) return;
@@ -1223,7 +1227,7 @@ export default function FocusRoomsPage() {
                 energyType={selectedEnergyType}
                 ringSize={CREATE_RING_SIZE}
                 stage="full"
-                onPick={() => setShowEnergyPicker(true)}
+                onPick={handleOpenEnergyPicker}
               />
             </div>
             <FocusDurationReadout
@@ -1275,7 +1279,7 @@ export default function FocusRoomsPage() {
                 energyType={selectedEnergyType}
                 ringSize={JOIN_RING_SIZE}
                 stage="full"
-                onPick={() => setShowEnergyPicker(true)}
+                onPick={handleOpenEnergyPicker}
               />
             </div>
             <span className="mt-2 text-[10px] font-medium" style={{ color: selectedEnergyCfg.accent }}>
@@ -1922,10 +1926,10 @@ export default function FocusRoomsPage() {
           />
         )}
 
-        {showEnergyPicker && (
+        {showEnergyPicker && ownedAurasLoaded && (
           <EnergyPickerModal
             current={energyPickerCurrent}
-            ownedAuras={ownedAurasSet}
+            ownedAuras={ownedAuras}
             onSelect={(type) => {
               // Persiste a escolha GLOBALMENTE (Neon) além do escopo da sala —
               // antes, seleção feita aqui valia só para a sessão atual e o

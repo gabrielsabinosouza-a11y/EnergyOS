@@ -30,6 +30,7 @@ import { ENERGY_CONFIGS, resolveDefaultEnergy, type EnergyType } from "@/lib/ene
 import { getGrowthStage, sessionTreeAuraId, type TimerGrowthStage } from "@/lib/focus-growth";
 import { preloadAuraStageImages } from "@/lib/aura-images";
 import { api } from "@/lib/api-client";
+import { isOwned } from "@/lib/item-ownership";
 import {
   playCompletionSound,
   primeCompletionSound,
@@ -199,6 +200,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   const [showPicker, setShowPicker] = useState(false);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission>("default");
   const [ownedAuras, setOwnedAuras] = useState<string[]>(["flame", "water"]);
+  const [ownedAurasLoaded, setOwnedAurasLoaded] = useState(false);
   const { notifyReward } = useRewardNotifications();
   const [mounted, setMounted] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -298,10 +300,6 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
     if (!persisted) return;
 
     // Restore selected energy and duration as defaults
-    if (persisted.selectedEnergy) {
-      setSelectedEnergy(persisted.selectedEnergy);
-      selectedEnergyRef.current = persisted.selectedEnergy;
-    }
     if (persisted.durationMinutes && persisted.durationMinutes >= FOCUS_DURATION_MIN_MINUTES && persisted.durationMinutes <= FOCUS_DURATION_MAX_MINUTES) {
       setDuration(persisted.durationMinutes);
       durationRef.current = persisted.durationMinutes;
@@ -445,16 +443,11 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   useEffect(() => {
     api.getStore()
       .then((data) => {
-        const owned = data.ownedAuras?.length ? data.ownedAuras : ["flame", "water"];
+        const owned = data.ownedAuras;
         setOwnedAuras(owned);
+        setOwnedAurasLoaded(true);
 
         const persisted = loadSessionState();
-        const hasActiveSession =
-          persisted &&
-          (persisted.status === "running" || persisted.status === "paused") &&
-          persisted.sessionId;
-
-        if (hasActiveSession) return;
         // Precedência ao restaurar: (1) aura persistida no Neon; (2) última
         // escolha LOCAL desta máquina (localStorage da sessão — cobre o caso de
         // o PATCH ter falhado); (3) default (flame ou primeira owned). O fluxo
@@ -462,13 +455,13 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
         // sempre que o banco ainda não tinha valor.
         const localChoice = persisted?.selectedEnergy;
         const localFallback =
-          localChoice && owned.includes(localChoice) && ENERGY_CONFIGS[localChoice]
+          localChoice && isOwned(localChoice, owned) && ENERGY_CONFIGS[localChoice]
             ? localChoice
             : resolveDefaultEnergy(owned);
         api.getSettings()
           .then((s) => {
             const saved = s.lastSelectedAura as EnergyType | undefined;
-            const next = saved && owned.includes(saved) && ENERGY_CONFIGS[saved] ? saved : localFallback;
+            const next = saved && isOwned(saved, owned) && ENERGY_CONFIGS[saved] ? saved : localFallback;
             setSelectedEnergy(next);
             selectedEnergyRef.current = next;
           })
@@ -480,6 +473,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
       })
       .catch((err: unknown) => {
         console.warn("[focus-timer] falha ao carregar auras owned:", err);
+        setActionError("Não foi possível verificar suas energias. Recarregue a página para tentar novamente.");
       });
   }, []);
 
@@ -968,7 +962,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
               previewFullStage
               extinguished={isExtinguished}
               dimmed={isExtinguished}
-              onPick={() => setShowPicker(true)}
+              onPick={() => ownedAurasLoaded && setShowPicker(true)}
             />
           )}
           {stageBurst && <StageBurst kind={stageBurst.kind} />}
@@ -1221,10 +1215,10 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
         )}
       </AnimatePresence>
 
-      {showPicker && (
+      {showPicker && ownedAurasLoaded && (
         <EnergyPickerModal
           current={selectedEnergy}
-          ownedAuras={new Set(ownedAuras)}
+          ownedAuras={ownedAuras}
           onSelect={selectEnergy}
           onClose={() => setShowPicker(false)}
         />

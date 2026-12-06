@@ -18,7 +18,6 @@ import {
   Sparkles,
   Check,
   X,
-  ChevronDown,
   ExternalLink,
   Loader2,
   AlertCircle,
@@ -32,6 +31,7 @@ import { useAuthRedirect } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
 import { PremiumBadge } from "@/components/premium-badge";
 import { PremiumIcon } from "@/components/premium-icon";
+import { PremiumFaqTerminal } from "@/components/premium-faq-terminal";
 import { getKiwifyCheckoutUrl } from "@/lib/kiwify-checkout";
 import {
   PREMIUM_PRICES,
@@ -267,36 +267,6 @@ function PlanCard({
   );
 }
 
-function FaqItem({ q, a, open, onToggle, reduced }: { q: string; a: string; open: boolean; onToggle: () => void; reduced: boolean }) {
-  return (
-    <div className="overflow-hidden rounded-xl border border-white/[.07] bg-white/[.02]">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-[var(--text)] transition-colors hover:bg-white/[.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400"
-      >
-        {q}
-        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: reduced ? 0 : 0.25 }}>
-          <ChevronDown size={16} className="shrink-0 text-[var(--text-muted)]" />
-        </motion.span>
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: reduced ? 0 : 0.25, ease: "easeInOut" }}
-          >
-            <p className="px-5 pb-4 text-sm leading-relaxed text-[var(--text-muted)]">{a}</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 /*  Página                                                             */
 /* ------------------------------------------------------------------ */
@@ -316,7 +286,6 @@ export default function PremiumPage() {
   const [linkCodeSent, setLinkCodeSent] = useState(false);
   const [linkMessage, setLinkMessage] = useState("");
   const [linkLoading, setLinkLoading] = useState(false);
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [showSticky, setShowSticky] = useState(false);
   const heroRef = useRef<HTMLDivElement>(null);
   const { scrollY } = useScroll();
@@ -351,7 +320,8 @@ export default function PremiumPage() {
       setCheckoutError(`O checkout ${selectedPlan === "annual" ? "anual" : "mensal"} ainda não está configurado. Tente novamente mais tarde.`);
       return;
     }
-    window.location.assign(checkout);
+    // Route to pre-checkout page instead of redirecting directly
+    window.location.href = `/premium/checkout?plan=${selectedPlan}`;
   }
 
   async function handleClaim() {
@@ -692,23 +662,14 @@ export default function PremiumPage() {
         {/* ── FAQ ──────────────────────────────────────────── */}
         <section className="mt-20">
           <h2 className="text-center text-2xl font-bold tracking-tight text-white">Perguntas frequentes</h2>
-          <div className="mx-auto mt-8 max-w-2xl space-y-3">
-            {FAQS.map((f, i) => (
-              <FaqItem
-                key={f.q}
-                q={f.q}
-                a={f.a}
-                open={openFaq === i}
-                onToggle={() => setOpenFaq(openFaq === i ? null : i)}
-                reduced={reduced}
-              />
-            ))}
-            <p className="pt-2 text-center text-xs text-[var(--text-faint)]">
-              Reembolso: {refundPolicyUrl
-                ? <a href={refundPolicyUrl} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-white hover:underline">política de reembolso</a>
-                : "consulte a política apresentada pela Kiwify no checkout."}
-            </p>
+          <div className="mx-auto mt-10 max-w-3xl" style={{ overflowX: "clip" }}>
+            <PremiumFaqTerminal faqs={FAQS} />
           </div>
+          <p className="mt-5 text-center text-xs text-[var(--text-faint)]">
+            Reembolso: {refundPolicyUrl
+              ? <a href={refundPolicyUrl} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-white hover:underline">política de reembolso</a>
+              : "consulte a política apresentada pela Kiwify no checkout."}
+          </p>
         </section>
 
         {/* ── CTA FINAL ────────────────────────────────────── */}
@@ -767,12 +728,12 @@ export default function PremiumPage() {
       </AnimatePresence>
 
       {loadError && (
-        <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2 text-xs text-red-300 backdrop-blur">
+        <div className="fixed bottom-24 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-2 text-xs text-red-300 backdrop-blur sm:bottom-4">
           <AlertCircle size={14} /> Não foi possível carregar seu status Premium.
         </div>
       )}
       {checkoutError && (
-        <div role="alert" className="fixed bottom-4 left-1/2 z-50 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-amber-400/30 bg-[#101427]/95 px-4 py-3 text-center text-xs text-amber-200 shadow-xl backdrop-blur">
+        <div role="alert" className="fixed bottom-24 left-1/2 z-40 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-amber-400/30 bg-[#101427]/95 px-4 py-3 text-center text-xs text-amber-200 shadow-xl backdrop-blur sm:bottom-4">
           {checkoutError}
         </div>
       )}
