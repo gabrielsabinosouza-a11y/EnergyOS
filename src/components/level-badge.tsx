@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
-import { getRankAsset, rankByTier, rankForLevel } from "@/lib/ranks";
+import { rankByTier, rankForLevel } from "@/lib/ranks";
 import { levelFromXP } from "@/lib/xp-levels";
+import { RankEmblem } from "@/components/rank-emblem";
 
 export type LevelBadgeSize = "xs" | "sm" | "md" | "lg" | "xl";
 
@@ -53,12 +53,9 @@ export function LevelBadge({ level, xp, size = "md", glow, className }: LevelBad
           style={{ background: `radial-gradient(circle, ${rank.glow} 0%, transparent 68%)`, filter: "blur(6px)" }}
         />
       )}
-      <Image
-        src={getRankAsset(rank.id)}
-        alt={`Ícone do nível ${rank.name}`}
-        width={px}
-        height={px}
-        unoptimized={false}
+      <RankEmblem
+        rank={rank}
+        size={px}
         className="relative h-full w-full object-contain"
         style={{ filter: `drop-shadow(0 0 ${px >= 64 ? 10 : 4}px ${rank.glow})` }}
       />

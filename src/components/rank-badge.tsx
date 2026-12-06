@@ -2,17 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import Image from "next/image";
 import { Check, X, Crown } from "lucide-react";
 import {
   getRank,
-  getRankAsset,
   rankByTier,
   type GetRankResult,
   type RankDef,
   type RankTier,
   type UserXP,
 } from "@/lib/ranks";
+import { RankEmblem } from "@/components/rank-emblem";
 
 /** Tamanhos do badge. lg = ~80px emblema (desktop), sm = ícone pequeno (sidebar). */
 export type RankBadgeSize = "sm" | "md" | "lg";
@@ -46,57 +45,6 @@ const SIZE_CONFIG: Record<RankBadgeSize, { emblem: number; gap: number; p: strin
   lg: { emblem: 84, gap: 3, p: "px-3.5 py-2.5" },
 };
 
-/** Emblema de fallback (medalha ornada em SVG) quando o PNG ainda não existe. */
-function RankEmblemFallback({ rank, size, className }: { rank: RankDef; size: number; className?: string }) {
-  const colors = {
-    explorador: { ring: "#4ade80", center: "#22c55e" },
-    aprendiz: { ring: "#71d4ff", center: "#38bdf8" },
-    veterano: { ring: "#b69cff", center: "#a78bfa" },
-    mestre: { ring: "#ffb86b", center: "#fb923c" },
-  };
-  const c = colors[rank.id as keyof typeof colors] ?? colors.mestre;
-  return (
-    <svg
-      className={className}
-      width={size}
-      height={size}
-      viewBox="0 0 200 200"
-      role="img"
-      aria-label={`Emblema ${rank.name}`}
-    >
-      <defs>
-        <radialGradient id={`grad-${rank.id}`} cx="50%" cy="50%" r="50%" fx="40%" fy="40%">
-          <stop offset="0%" stopColor={c.center} stopOpacity={0.95} />
-          <stop offset="60%" stopColor={c.ring} stopOpacity={0.85} />
-          <stop offset="100%" stopColor={c.ring} stopOpacity={0.55} />
-        </radialGradient>
-        <filter id={`glow-${rank.id}`} x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="6" result="blur" />
-          <feComposite in="SourceGraphic" in2="blur" operator="over" />
-        </filter>
-      </defs>
-      <path
-        d="M100 15 C130 15 160 40 175 80 C185 115 170 145 145 155 C130 160 110 160 100 165 C90 160 70 160 55 155 C30 145 15 115 25 80 C40 40 70 15 100 15 Z"
-        fill={`url(#grad-${rank.id})`}
-        stroke={c.ring}
-        strokeWidth="3"
-        filter={rank.id === "mestre" ? `url(#glow-${rank.id})` : undefined}
-      />
-      <text
-        x="100"
-        y="115"
-        textAnchor="middle"
-        fontSize={size < 40 ? 48 : 64}
-        fontFamily="serif"
-        fill="#0b1016"
-        fontWeight="bold"
-        letterSpacing="-2"
-      >
-        {rank.fallbackGlyph}
-      </text>
-    </svg>
-  );
-}
 export function RankBadge({
   level,
   unlockedAchievements,
@@ -116,7 +64,6 @@ export function RankBadge({
   const btnRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const shineRef = useRef<HTMLSpanElement>(null);
-  const [emblemLoaded, setEmblemLoaded] = useState<boolean>(false);
   const result: GetRankResult = loading
     ? ({
         tier: 1 as RankTier,
@@ -245,20 +192,13 @@ export function RankBadge({
             style={{ transform: "translateX(-120%)", opacity: 0 }}
             aria-hidden
           />
-          <Image
-            src={getRankAsset(displayRank.id)}
-            alt={`${displayRank.name} emblem`}
-            width={cfg.emblem}
-            height={cfg.emblem}
+          <RankEmblem
+            rank={displayRank}
+            size={cfg.emblem}
             priority={size === "lg"}
             loading={size === "lg" ? "eager" : "lazy"}
-            className={`block h-full w-full object-contain drop-shadow-[0_0_14px_rgba(0,0,0,0.45)] ${emblemLoaded ? "opacity-100" : "opacity-0"}`}
-            onLoad={() => setEmblemLoaded(true)}
-            onError={() => setEmblemLoaded(false)}
+            className="block h-full w-full object-contain drop-shadow-[0_0_14px_rgba(0,0,0,0.45)]"
           />
-          {!emblemLoaded ? (
-            <RankEmblemFallback rank={displayRank} size={cfg.emblem} className="block w-full h-full" />
-          ) : null}
           <motion.div
             className="absolute inset-0 pointer-events-none"
             animate={{ y: [0, -4, 0] }}
@@ -462,7 +402,7 @@ function RankUpCelebration({
             background: `radial-gradient(circle at 40% 40%, ${rank.color}22, transparent 70%)`,
           }}
         >
-          <RankEmblemFallback rank={rank} size={64} className="block" />
+          <RankEmblem rank={rank} size={64} className="block" />
         </div>
         <h2 className="mb-1 font-display text-xl font-bold text-[var(--text)]">
           Novo rank: <span style={{ color: rank.color }} className="font-bold">{rank.name}</span>!

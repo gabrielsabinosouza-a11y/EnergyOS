@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import Image from "next/image";
 import { motion, useReducedMotion } from "framer-motion";
 import { levelFromXP } from "@/lib/xp-levels";
-import { getRank, getRankAsset, rankByTier, type RankTier, type UserXP } from "@/lib/ranks";
+import { getRank, rankByTier, type RankTier, type UserXP } from "@/lib/ranks";
 import { XpProgressBar, xpProgress } from "@/components/xp-progress-bar";
 import { RankBadgeFromData } from "@/components/rank-badge";
+import { RankEmblem } from "@/components/rank-emblem";
 
 interface LevelCardProps {
   xp: UserXP | null;
@@ -129,11 +129,9 @@ export function LevelCard({
                 boxShadow: `inset 0 2px 6px rgba(0,0,0,.65), 0 6px 18px -4px ${rank.glow}`,
               }}
             >
-              <Image
-                src={getRankAsset(rank.id)}
-                alt={`Ícone do nível ${rank.name}`}
-                width={40}
-                height={40}
+              <RankEmblem
+                rank={rank}
+                size={40}
                 className="object-contain"
                 style={{ filter: `drop-shadow(0 0 8px ${rank.glow})` }}
               />

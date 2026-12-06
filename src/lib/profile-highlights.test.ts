@@ -9,7 +9,7 @@ import {
   toggleFeaturedAchievement,
 } from "./profile-highlights";
 import { formatFocusMinutes } from "./profile-format";
-import { getRankAsset, RANK_ORDER } from "./ranks";
+import { getRankImage, RANK_ORDER } from "./ranks";
 
 function achievement(id: string, unlockedTier: number): AchievementProgress {
   return {
@@ -69,10 +69,10 @@ test("lifetime focus formatting includes hours and leftover minutes", () => {
   assert.equal(formatFocusMinutes(45), "45min");
 });
 
-test("rank badges resolve to the authored SVG emblem for every rank", () => {
-  for (const rank of RANK_ORDER) {
-    const asset = getRankAsset(rank.id);
-    assert.equal(asset, `/ranks/${rank.id}.svg`);
+test("rank badges resolve to the authored Niveis image for every rank", () => {
+  for (const [index, rank] of RANK_ORDER.entries()) {
+    const asset = getRankImage(rank.id);
+    assert.equal(asset, `/Niveis/derivatives/nivel${index + 1}-256.webp`);
     assert.ok(existsSync(join(process.cwd(), "public", asset)));
   }
 });

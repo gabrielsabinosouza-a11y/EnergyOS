@@ -279,7 +279,7 @@ export function ProfileStats({
   ];
 
   return (
-    <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div data-perfil-stats className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
       {stats.map((stat) => (
         <motion.div
           key={stat.label}

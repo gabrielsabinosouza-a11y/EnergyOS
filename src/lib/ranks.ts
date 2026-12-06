@@ -33,8 +33,21 @@ export const RANK_IDS = {
 export type RankId = (typeof RANK_IDS)[keyof typeof RANK_IDS];
 export type RankTier = 1 | 2 | 3 | 4;
 
-export function getRankAsset(rank: RankId): string {
-  return `/ranks/${rank}.svg`;
+/**
+ * Maps rank ID to the emblem image file in public/Niveis.
+ * Uses the pre-optimized webp derivatives (derivatives/nivel{tier}-256.webp)
+ * — the original nivel{tier}.png files are 1-2.4 MB each, far too heavy for
+ * the 16-84 px emblems in the UI.
+ */
+export function getRankImage(rank: RankId): string {
+  const rankToLevel: Record<RankId, number> = {
+    explorador: 1,
+    aprendiz: 2,
+    veterano: 3,
+    mestre: 4,
+  };
+  const level = rankToLevel[rank] ?? 1;
+  return `/Niveis/derivatives/nivel${level}-256.webp`;
 }
 
 /** Configuração de identidade de cada rank (emblema, cor, brilho, glifo de fallback). */
