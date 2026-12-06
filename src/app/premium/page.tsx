@@ -34,7 +34,6 @@ import { PremiumBadge } from "@/components/premium-badge";
 import { PremiumIcon } from "@/components/premium-icon";
 import { PremiumFaqTerminal } from "@/components/premium-faq-terminal";
 import { PurchaseEmailLink } from "@/components/premium/purchase-email-link";
-import { GlassCard, GlowBar, LedButton, TiltCard } from "@/components/prime/primitives";
 import { getKiwifyCheckoutUrl } from "@/lib/kiwify-checkout";
 import {
   PREMIUM_PRICES,
@@ -556,24 +555,6 @@ export default function PremiumPage() {
         {/* ── BENEFÍCIOS ───────────────────────────────────── */}
         <section id="beneficios" className="mt-20 scroll-mt-24">
           <h2 className="text-center text-2xl font-bold tracking-tight text-white">Tudo que o Premium libera</h2>
-          <TiltCard className="mx-auto mt-8 max-w-3xl">
-            <GlassCard className="prime-preview-card">
-              <div className="prime-preview-scene" aria-hidden="true">
-                <span className="prime-preview-orb prime-preview-orb-blue" />
-                <span className="prime-preview-orb prime-preview-orb-purple" />
-                <div className="prime-preview-window">
-                  <div className="prime-preview-heading"><span>ENERGYOS PRIME</span><strong>Seu ritmo, em foco.</strong></div>
-                  <div className="prime-preview-metrics"><span><small>FOCO HOJE</small><b>02:45</b></span><span><small>SEQUÊNCIA</small><b>12 dias</b></span></div>
-                  <GlowBar value={72} label="Progresso diário" />
-                  <LedButton type="button" onClick={() => document.getElementById("planos")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>Conhecer planos</LedButton>
-                </div>
-              </div>
-              <div className="prime-preview-caption">
-                <Sparkles size={16} aria-hidden="true" />
-                <span><strong>Tema Prime</strong><small>Vidro, efeitos 3D e LED — com leitura confortável.</small></span>
-              </div>
-            </GlassCard>
-          </TiltCard>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {BENEFITS.map(({ icon: Icon, title, desc }, i) => (
               <motion.div

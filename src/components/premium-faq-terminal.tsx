@@ -5,51 +5,28 @@ import {
   useEffect,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
-import {
-  motion,
-  useInView,
-  useMotionTemplate,
-  useMotionValue,
-  useReducedMotion,
-  useSpring,
-  type Variants,
-} from "framer-motion";
+import { motion, useInView, useReducedMotion } from "framer-motion";
+import { TerminalWindow, type TerminalTab } from "./terminal-window";
 import styles from "./premium-faq-terminal.module.css";
 
 type Faq = { q: string; a: string };
 
-type Entry = {
-  key: number;
-  num: string;
-  q: string;
-  a: string;
-  chars: number;
-  done: boolean;
-};
+const BANNER_LINE_1 = "EnergyOS Premium Assistant [Versão 1.0]";
+const BANNER_LINE_2 = "(c) 2026 EnergyOS. Todos os direitos reservados.";
+const PROMPT = "PS C:\\EnergyOS\\Premium>";
+const HINT = "Escolha uma pergunta abaixo para consultar:";
+const BOOT_TOTAL = BANNER_LINE_1.length + BANNER_LINE_2.length;
+const BOOT_STEP_MS = 12; // ~600ms total for both lines
+const ANSWER_MAX_MS = 800;
+const ANSWER_CHAR_MS = 20;
 
-type Status = "idle" | "processing" | "done";
-
-const MAX_HISTORY = 3;
-const TILT_MAX_DEG = 7;
-const BOOT_LINE_1 = "Olá, eu sou o assistente do energyOS Premium.";
-const BOOT_LINE_2 = "Escolha uma pergunta abaixo:";
-const BOOT_TOTAL = BOOT_LINE_1.length + BOOT_LINE_2.length;
-const BOOT_ACCENT = "energyOS Premium";
-const BOOT_ACCENT_START = BOOT_LINE_1.indexOf(BOOT_ACCENT);
-const BOOT_ACCENT_END = BOOT_ACCENT_START + BOOT_ACCENT.length;
-
-const gridVariants: Variants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.06, delayChildren: 0.15 } },
-};
-
-const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 14 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: "easeOut" } },
+/** Which questions belong to each category tab (matched on the question text). */
+const MATCHERS: Record<string, RegExp> = {
+  assinatura: /assin|términ|termin/,
+  pagamento: /pagamento|reembolso/,
+  cancelamento: /cancelar|ajuda/,
 };
 
 function pad2(n: number) {
@@ -59,23 +36,20 @@ function pad2(n: number) {
 export function PremiumFaqTerminal({ faqs }: { faqs: Faq[] }) {
   const reduced = useReducedMotion() ?? false;
   const stageRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
-  const inView = useInView(stageRef, { once: true, margin: "-80px" });
+  const inView = useInView(stageRef, { once: true, margin: "-60px" });
 
   const [bootCount, setBootCount] = useState(0);
   const [bootDone, setBootDone] = useState(false);
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [activeNum, setActiveNum] = useState<string | null>(null);
-  const [status, setStatus] = useState<Status>("idle");
-  const [tiltEnabled, setTiltEnabled] = useState(false);
+  const [activeTab, setActiveTab] = useState("geral");
+  const [openNum, setOpenNum] = useState<string | null>(null);
+  const [typedChars, setTypedChars] = useState(0);
 
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const bootStarted = useRef(false);
+  const typing = useRef<{ num: string; len: number } | null>(null);
   const bootTyping = useRef(false);
-  const typingRef = useRef<{ key: number; num: string; len: number } | null>(null);
-  const entryKey = useRef(0);
 
   const clearTimers = useCallback(() => {
     for (const t of timers.current) clearTimeout(t);
@@ -84,24 +58,39 @@ export function PremiumFaqTerminal({ faqs }: { faqs: Faq[] }) {
 
   useEffect(() => clearTimers, [clearTimers]);
 
-  /* ── Boot sequence (first scroll into view) ─────────────── */
+  /* ── FAQ category tabs ──────────────────────────────────── */
+  const tabs: TerminalTab[] = [
+    { id: "geral", label: "EnergyOS Premium Assistant" },
+    { id: "assinatura", label: "Assinatura" },
+    { id: "pagamento", label: "Pagamento" },
+    { id: "cancelamento", label: "Cancelamento" },
+  ];
+  const visibleIndexes =
+    activeTab === "geral"
+      ? faqs.map((_, i) => i)
+      : faqs
+          .map((f, i) => ({ f, i }))
+          .filter(({ f }) => MATCHERS[activeTab]?.test(f.q.toLowerCase()))
+          .map(({ i }) => i);
+
+  /* ── Boot: type the banner quickly, then show the prompt ── */
   useEffect(() => {
     if (!inView || bootStarted.current) return;
     bootStarted.current = true;
-    if (reduced) return;
+    if (reduced) return; // derived render state shows everything instantly
     bootTyping.current = true;
     let i = 0;
     const step = () => {
       i += 1;
       setBootCount(Math.min(i, BOOT_TOTAL));
       if (i < BOOT_TOTAL) {
-        timers.current.push(setTimeout(step, 15 + (i % 5)));
+        timers.current.push(setTimeout(step, BOOT_STEP_MS));
       } else {
         bootTyping.current = false;
         setBootDone(true);
       }
     };
-    timers.current.push(setTimeout(step, 300));
+    timers.current.push(setTimeout(step, 250));
   }, [inView, reduced]);
 
   const finishBoot = useCallback(() => {
@@ -112,87 +101,91 @@ export function PremiumFaqTerminal({ faqs }: { faqs: Faq[] }) {
     setBootDone(true);
   }, [clearTimers]);
 
-  const skipTyping = useCallback(() => {
-    const t = typingRef.current;
+  /* ── Open/close a question ──────────────────────────────── */
+  const finishTyping = useCallback(() => {
+    const t = typing.current;
     if (!t) return;
     clearTimers();
-    typingRef.current = null;
-    setEntries((prev) =>
-      prev.map((e) => (e.key === t.key ? { ...e, chars: t.len, done: true } : e)),
-    );
-    setStatus("done");
+    typing.current = null;
+    setTypedChars(t.len);
   }, [clearTimers]);
 
-  /* ── Select a question ──────────────────────────────────── */
-  const select = useCallback(
+  const toggle = useCallback(
     (index: number) => {
       if (index < 0 || index >= faqs.length) return;
-      const faq = faqs[index];
       const num = pad2(index + 1);
-      if (typingRef.current?.num === num) {
-        skipTyping();
+      if (typing.current?.num === num) {
+        finishTyping(); // second click skips the animation
         return;
       }
-      const previous = typingRef.current;
-      typingRef.current = null;
       clearTimers();
-      const key = ++entryKey.current;
-      typingRef.current = { key, num, len: faq.a.length };
-      setActiveNum(num);
-      setEntries((prev) => {
-        const base = previous
-          ? prev.map((e) =>
-              e.key === previous.key ? { ...e, chars: previous.len, done: true } : e,
-            )
-          : prev;
-        return [...base, { key, num, q: faq.q, a: faq.a, chars: 0, done: false }].slice(
-          -MAX_HISTORY,
-        );
-      });
-      if (reduced) {
-        typingRef.current = null;
-        setEntries((prev) =>
-          prev.map((e) =>
-            e.key === key ? { ...e, chars: faq.a.length, done: true } : e,
-          ),
-        );
-        setStatus("done");
+      typing.current = null;
+      if (openNum === num) {
+        setOpenNum(null);
         return;
       }
-      setStatus("processing");
+      setOpenNum(num);
+      const len = faqs[index].a.length;
+      if (reduced) {
+        setTypedChars(len);
+        return;
+      }
+      setTypedChars(0);
+      typing.current = { num, len };
+      const delay = Math.min(ANSWER_CHAR_MS, ANSWER_MAX_MS / Math.max(len, 1));
       let i = 0;
       const step = () => {
         i += 1;
-        const n = Math.min(i, faq.a.length);
-        setEntries((prev) =>
-          prev.map((e) => (e.key === key ? { ...e, chars: n } : e)),
-        );
-        if (n < faq.a.length) {
-          timers.current.push(setTimeout(step, 12 + ((n * 7) % 3) * 3));
+        const n = Math.min(i, len);
+        setTypedChars(n);
+        if (n < len && typing.current?.num === num) {
+          timers.current.push(setTimeout(step, delay));
         } else {
-          typingRef.current = null;
-          setEntries((prev) =>
-            prev.map((e) => (e.key === key ? { ...e, done: true } : e)),
-          );
-          setStatus("done");
+          typing.current = null;
         }
       };
-      timers.current.push(setTimeout(step, 420));
+      timers.current.push(setTimeout(step, 160));
     },
-    [faqs, reduced, clearTimers, skipTyping],
+    [faqs, openNum, reduced, clearTimers, finishTyping],
   );
 
-  const clearOutput = useCallback(() => {
-    clearTimers();
-    typingRef.current = null;
-    setEntries([]);
-    setActiveNum(null);
-    setStatus("idle");
-  }, [clearTimers]);
+  /* ── Click on empty console area: skip animations ───────── */
+  const handleConsoleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button")) return;
+    if (bootTyping.current) {
+      finishBoot();
+      return;
+    }
+    finishTyping();
+  };
 
-  /* ── Keyboard: digits select, any key skips, Esc clears ─── */
+  /* ── Auto-scroll to keep the open answer visible ────────── */
   useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || !openNum) return;
+    const btn = el.querySelector<HTMLButtonElement>(
+      `[data-faq-num="${openNum}"]`,
+    );
+    btn?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }, [openNum, typedChars, reduced]);
+
+  /* ── Derived render state ───────────────────────────────── */
+  const bootDoneShown = bootDone || (reduced && inView);
+  const bootCountShown = bootDoneShown ? BOOT_TOTAL : bootCount;
+  const banner1 = BANNER_LINE_1.slice(0, Math.min(bootCountShown, BANNER_LINE_1.length));
+  const banner2 = BANNER_LINE_2.slice(
+    0,
+    Math.max(0, bootCountShown - BANNER_LINE_1.length),
+  );
+  const bootCursorOn1 = !bootDoneShown && bootCountShown <= BANNER_LINE_1.length;
+  const bootCursorOn2 = !bootDoneShown && bootCountShown > BANNER_LINE_1.length;
+
+  /* ── Esc closes the open answer ─────────────────────────── */
+  useEffect(() => {
+    if (!openNum) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -202,283 +195,115 @@ export function PremiumFaqTerminal({ faqs }: { faqs: Faq[] }) {
       ) {
         return;
       }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        clearOutput();
-        return;
-      }
-      const digit = Number(event.key);
-      if (Number.isInteger(digit) && digit >= 1 && digit <= faqs.length) {
-        event.preventDefault();
-        select(digit - 1);
-        return;
-      }
-      if (bootTyping.current) {
-        finishBoot();
-        return;
-      }
-      if (typingRef.current) skipTyping();
+      event.preventDefault();
+      clearTimers();
+      typing.current = null;
+      setOpenNum(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [faqs.length, select, clearOutput, finishBoot, skipTyping]);
-
-  /* ── Arrow-key navigation between question buttons ──────── */
-  const handleGridKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (
-      event.key !== "ArrowUp" &&
-      event.key !== "ArrowDown" &&
-      event.key !== "ArrowLeft" &&
-      event.key !== "ArrowRight"
-    ) {
-      return;
-    }
-    event.preventDefault();
-    const count = faqs.length;
-    if (count === 0) return;
-    const currentIndex = buttonRefs.current.findIndex(
-      (b) => b === document.activeElement,
-    );
-    const dir = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
-    const next = (((currentIndex < 0 ? 0 : currentIndex) + dir) % count + count) % count;
-    buttonRefs.current[next]?.focus();
-  };
-
-  /* ── Auto-scroll inside the terminal body ───────────────── */
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [entries]);
-
-  /* ── 3D tilt toward the cursor ──────────────────────────── */
-  const rotateX = useMotionValue(0);
-  const rotateY = useMotionValue(0);
-  const springRotateX = useSpring(rotateX, { stiffness: 140, damping: 18, mass: 0.5 });
-  const springRotateY = useSpring(rotateY, { stiffness: 140, damping: 18, mass: 0.5 });
-  const glareX = useMotionValue(50);
-  const glareY = useMotionValue(30);
-  const glareBg = useMotionTemplate`radial-gradient(560px circle at ${glareX}% ${glareY}%, rgba(255,255,255,.09), rgba(139,92,246,.05) 38%, transparent 62%)`;
-
-  useEffect(() => {
-    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
-    const update = () => {
-      const enabled = mq.matches && !reduced;
-      setTiltEnabled(enabled);
-      if (!enabled) {
-        rotateX.set(0);
-        rotateY.set(0);
-      }
-    };
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, [reduced, rotateX, rotateY]);
-
-  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!tiltEnabled) return;
-    const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const px = (event.clientX - rect.left) / rect.width;
-    const py = (event.clientY - rect.top) / rect.height;
-    rotateY.set((px - 0.5) * 2 * TILT_MAX_DEG);
-    rotateX.set(-(py - 0.5) * 2 * TILT_MAX_DEG);
-    glareX.set(px * 100);
-    glareY.set(py * 100);
-  };
-
-  const handlePointerLeave = () => {
-    rotateX.set(0);
-    rotateY.set(0);
-  };
-
-  const handleWindowClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement | null;
-    if (target?.closest("button")) return;
-    if (bootTyping.current) {
-      finishBoot();
-      return;
-    }
-    skipTyping();
-  };
-
-  /* ── Derived render state ───────────────────────────────── */
-  const bootCountShown = reduced && inView ? BOOT_TOTAL : bootCount;
-  const bootDoneShown = bootDone || (reduced && inView === true);
-  const statusText =
-    status === "idle"
-      ? "aguardando comando..."
-      : status === "processing"
-        ? "processando..."
-        : "concluído";
-  const statusDotClass =
-    status === "idle"
-      ? styles.statusDotIdle
-      : status === "processing"
-        ? styles.statusDotBusy
-        : styles.statusDotDone;
-
-  const bootLine1 = BOOT_LINE_1.slice(
-    0,
-    Math.min(bootCountShown, BOOT_LINE_1.length),
-  );
-  const bootLine2 = BOOT_LINE_2.slice(
-    0,
-    Math.max(0, bootCountShown - BOOT_LINE_1.length),
-  );
-  const bootCursorOnLine1 = !bootDoneShown && bootCountShown <= BOOT_LINE_1.length;
-  const bootCursorOnLine2 = !bootDoneShown && bootCountShown > BOOT_LINE_1.length;
+  }, [openNum, clearTimers]);
 
   return (
-    <div
+    <motion.div
       ref={stageRef}
-      className={styles.stage}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={reduced ? { duration: 0 } : { duration: 0.5, ease: "easeOut" }}
     >
-      {/* ambient orbs behind the glass */}
-      <motion.div
-        className={`${styles.orb} ${styles.orbPurple}`}
-        aria-hidden="true"
-        animate={reduced ? undefined : { x: [0, 40, -25, 0], y: [0, -30, 20, 0] }}
-        transition={{ duration: 22, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className={`${styles.orb} ${styles.orbCyan}`}
-        aria-hidden="true"
-        animate={reduced ? undefined : { x: [0, -35, 25, 0], y: [0, 25, -20, 0] }}
-        transition={{ duration: 18, repeat: Infinity, ease: "easeInOut", delay: 2 }}
-      />
-      <div className={styles.floorGlow} aria-hidden="true" />
-      <div className={styles.reflection} aria-hidden="true" />
-
-      <motion.div
-        className={styles.window}
-        style={{ rotateX: springRotateX, rotateY: springRotateY }}
-        onClick={handleWindowClick}
+      <TerminalWindow
+        tabs={tabs}
+        activeTab={activeTab}
+        onTabChange={(id) => {
+          setActiveTab(id);
+          clearTimers();
+          typing.current = null;
+          setOpenNum(null);
+        }}
+        tablistLabel="Categorias de perguntas frequentes"
       >
-        <div className={styles.glassBg} aria-hidden="true" />
-        <div className={styles.borderLayer} aria-hidden="true" />
-        <motion.div
-          className={styles.glare}
-          style={{ background: glareBg }}
-          aria-hidden="true"
-        />
-        <div className={styles.scanlines} aria-hidden="true" />
-        <div className={styles.vignette} aria-hidden="true" />
-
-        {/* title bar */}
-        <div className={styles.chrome}>
-          <div className={styles.dots} aria-hidden="true">
-            <span className={`${styles.dot} ${styles.dotRed}`} data-glyph="×" />
-            <span className={`${styles.dot} ${styles.dotYellow}`} data-glyph="–" />
-            <span className={`${styles.dot} ${styles.dotGreen}`} data-glyph="+" />
-          </div>
-          <span className={styles.title}>energyos ~ faq</span>
-        </div>
-
-        {/* output */}
         <div
+          ref={bodyRef}
           className={styles.body}
-          ref={scrollRef}
+          onClick={handleConsoleClick}
           role="log"
           aria-live="polite"
+          aria-label="Console do assistente EnergyOS Premium"
         >
-          <p className={styles.line}>
-            <span className={styles.prompt}>$</span>{" "}
-            {bootLine1.slice(0, Math.min(bootLine1.length, BOOT_ACCENT_START))}
-            {bootLine1.length > BOOT_ACCENT_START && (
-              <span className={styles.accent}>
-                {bootLine1.slice(
-                  BOOT_ACCENT_START,
-                  Math.min(bootLine1.length, BOOT_ACCENT_END),
-                )}
-              </span>
-            )}
-            {bootLine1.slice(Math.min(bootLine1.length, BOOT_ACCENT_END))}
-            {bootCursorOnLine1 && <span className={styles.cursor} />}
+          <p className={styles.banner} aria-hidden="true">
+            {banner1}
+            {bootCursorOn1 && <span className={styles.cursor} />}
           </p>
-          <p className={styles.line}>
-            <span className={styles.prompt}>$</span> {bootLine2}
-            {bootCursorOnLine2 && <span className={styles.cursor} />}
+          <p className={styles.banner} aria-hidden="true">
+            {banner2}
+            {bootCursorOn2 && <span className={styles.cursor} />}
           </p>
-          {entries.map((entry, i) => (
-            <div
-              key={entry.key}
-              className={
-                i < entries.length - 1
-                  ? `${styles.entry} ${styles.entryOld}`
-                  : styles.entry
-              }
-            >
-              <p className={styles.line}>
-                <span className={styles.prompt}>$</span>{" "}
-                <span className={styles.cmdName}>faq</span>{" "}
-                <span className={styles.cmdFlag}>--pergunta</span>{" "}
-                <span className={styles.cmdNum}>{entry.num}</span>
+          <span className={styles.srOnly}>
+            {BANNER_LINE_1}. {BANNER_LINE_2}.
+          </span>
+
+          <p className={styles.promptLine} aria-hidden="true">
+            <span className={styles.prompt}>{PROMPT}</span>
+            {bootDoneShown && <span className={styles.cursor} />}
+          </p>
+
+          {bootDoneShown && (
+            <>
+              <p className={styles.hint}>{HINT}</p>
+              <div className={styles.faqList}>
+                {visibleIndexes.map((index) => {
+                  const faq = faqs[index];
+                  const num = pad2(index + 1);
+                  const open = openNum === num;
+                  const answerId = `faq-answer-${num}`;
+                  return (
+                    <div key={num} className={styles.faqItem}>
+                      <button
+                        data-faq-num={num}
+                        type="button"
+                        className={
+                          open ? `${styles.faqBtn} ${styles.faqBtnOpen}` : styles.faqBtn
+                        }
+                        aria-expanded={open}
+                        aria-controls={answerId}
+                        onClick={() => toggle(index)}
+                      >
+                        <span className={styles.faqMarker} aria-hidden="true">
+                          {open ? ">" : " "}
+                        </span>
+                        <span className={styles.faqNum} aria-hidden="true">
+                          {num}
+                        </span>
+                        <span className={styles.faqQ}>{faq.q}</span>
+                      </button>
+                      {open && (
+                        <div id={answerId} className={styles.answerWrap}>
+                          <p className={styles.answer} aria-hidden="true">
+                            {faq.a.slice(0, typedChars)}
+                            {typedChars < faq.a.length && (
+                              <span className={styles.cursor} />
+                            )}
+                          </p>
+                          <span className={styles.srOnly}>{faq.a}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <p className={styles.footerLine}>
+                Reembolso: consulte a política apresentada pela Kiwify no checkout.
               </p>
-              <p className={styles.answer} aria-hidden="true">
-                {entry.a.slice(0, entry.chars)}
-                {!entry.done && <span className={styles.cursor} />}
-              </p>
-              <span className={styles.srOnly}>
-                {`Pergunta ${entry.num}: ${entry.q} Resposta: ${entry.a}`}
-              </span>
-            </div>
-          ))}
+            </>
+          )}
         </div>
+      </TerminalWindow>
 
-        {/* question grid */}
-        <motion.div
-          className={styles.gridWrap}
-          variants={gridVariants}
-          initial="hidden"
-          animate={bootDoneShown ? "show" : "hidden"}
-          onKeyDown={handleGridKeyDown}
-          role="group"
-          aria-label="Perguntas frequentes"
-        >
-          <div className={styles.grid}>
-            {faqs.map((faq, i) => {
-              const num = pad2(i + 1);
-              const active = activeNum === num;
-              return (
-                <motion.div
-                  key={faq.q}
-                  variants={itemVariants}
-                  transition={reduced ? { duration: 0 } : undefined}
-                  className={styles.cell}
-                >
-                  <button
-                    ref={(el) => {
-                      buttonRefs.current[i] = el;
-                    }}
-                    type="button"
-                    className={
-                      active ? `${styles.qBtn} ${styles.qBtnActive}` : styles.qBtn
-                    }
-                    aria-pressed={active}
-                    onClick={() => select(i)}
-                  >
-                    <span className={styles.qIndex} aria-hidden="true">
-                      {num}
-                    </span>
-                    <span className={styles.qText}>{faq.q}</span>
-                  </button>
-                </motion.div>
-              );
-            })}
-          </div>
-        </motion.div>
-
-        {/* status line */}
-        <div className={styles.statusLine} role="status">
-          <span className={`${styles.statusDot} ${statusDotClass}`} aria-hidden="true" />
-          <span className={styles.statusText}>{statusText}</span>
-        </div>
-      </motion.div>
-
-      <p className={styles.caption}>clique em uma pergunta para consultar</p>
-    </div>
+      <p className={styles.caption}>
+        clique em uma pergunta para consultar · Esc fecha a resposta aberta
+      </p>
+    </motion.div>
   );
 }
