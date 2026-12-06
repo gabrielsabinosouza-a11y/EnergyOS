@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import {
   Shield,
   Palmtree,
@@ -25,7 +24,6 @@ import { PremiumIcon } from "@/components/premium-icon";
 import { getKiwifyCheckoutUrl } from "@/lib/kiwify-checkout";
 import {
   PREMIUM_PRICES,
-  annualSavingsPercent,
   KIWIFY_CHECKOUT_URLS,
 } from "@/config/premium";
 import { PREMIUM_LIMITS, type PremiumStatus } from "@/lib/premium";
@@ -47,7 +45,6 @@ function formatBRL(v: number) {
 }
 
 export default function CheckoutPage() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { user, loading } = useAuthRedirect({ ifGuest: "/auth/login?redirect=/premium/checkout" });
 
@@ -82,7 +79,6 @@ export default function CheckoutPage() {
   }
 
   const isPremium = status?.entitlements.isPremium === true;
-  const savings = annualSavingsPercent();
   const monthlyPrice = PREMIUM_PRICES.monthlyBRL;
   const annualPrice = PREMIUM_PRICES.annualBRL;
   const annualSavingsBRL = Math.max(0, monthlyPrice * 12 - annualPrice);
@@ -114,7 +110,7 @@ export default function CheckoutPage() {
     void api.premiumCheckoutStarted(selectedPlan).catch(() => {});
 
     // Detect if running in Tauri desktop
-    if (typeof window !== "undefined" && (window as any).__TAURI__) {
+    if (typeof window !== "undefined" && "__TAURI__" in window) {
       import("@tauri-apps/plugin-shell").then(({ open }) => {
         open(checkoutUrl).catch((err) => {
           console.error("Failed to open checkout in browser:", err);
