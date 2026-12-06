@@ -25,6 +25,7 @@ import {
   EyeOff,
   Infinity as InfinityIcon,
   Zap,
+  AlertTriangle,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
@@ -211,7 +212,7 @@ function PlanCard({
 }) {
   const isAnnual = plan === "annual";
   const price = isAnnual ? PREMIUM_PRICES.annualBRL : PREMIUM_PRICES.monthlyBRL;
-  const monthlyEquiv = isAnnual && price !== null ? price / 12 : price;
+  const monthlyEquiv = isAnnual ? price / 12 : price;
   const savings = annualSavingsPercent();
   return (
     <div
@@ -232,13 +233,11 @@ function PlanCard({
         <div>
           <p className="text-sm font-semibold text-white">{isAnnual ? "Anual" : "Mensal"}</p>
           <p className="mt-3 text-3xl font-bold tracking-tight text-white">
-            {monthlyEquiv === null
-              ? "Preço no checkout"
-              : <>{formatBRL(monthlyEquiv)}<span className="text-sm font-normal text-[var(--text-muted)]">/mês</span></>}
+            <>{formatBRL(monthlyEquiv)}<span className="text-sm font-normal text-[var(--text-muted)]">/mês</span></>
           </p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             {isAnnual
-              ? price === null ? "Cobrança anual recorrente via Kiwify" : `${formatBRL(price)} cobrados por ano`
+              ? `${formatBRL(price)} cobrados por ano`
               : "Cobrança mensal recorrente via Kiwify"}
           </p>
         </div>
@@ -250,9 +249,9 @@ function PlanCard({
           <Check size={14} strokeWidth={3} />
         </motion.span>
       </button>
-      {isAnnual && price !== null && PREMIUM_PRICES.monthlyBRL !== null && (
+      {isAnnual && (
         <p className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-          Economize {savings}% vs. mensal
+          Economize {formatBRL(Math.max(0, PREMIUM_PRICES.monthlyBRL * 12 - PREMIUM_PRICES.annualBRL))} vs. mensal
         </p>
       )}
       <button
@@ -474,6 +473,18 @@ export default function PremiumPage() {
                 </p>
               )}
             </div>
+            {status.subscription.status === "late" && (
+              <p className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200" role="alert">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
+                Houve um problema na renovação do seu Premium. Regularize o pagamento na Kiwify para não perder o acesso — seu período já pago continua válido.
+              </p>
+            )}
+            {status.subscription.status === "canceled" && (
+              <p className="mt-4 flex items-start gap-2 rounded-xl border border-cyan-400/25 bg-cyan-500/[.08] px-4 py-3 text-sm text-cyan-200" role="status">
+                <CalendarSync size={16} className="mt-0.5 shrink-0" aria-hidden />
+                Sua assinatura foi cancelada — seu Premium continua ativo até {formatDate(status.subscription.accessUntil)}.
+              </p>
+            )}
             <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 { href: "/configuracoes", label: "Temas premium", icon: Sparkles },
@@ -687,12 +698,8 @@ export default function PremiumPage() {
               <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Pronto para o próximo nível?</h2>
               <p className="mx-auto mt-2 max-w-md text-sm text-[var(--text-muted)]">
                 {plan === "annual"
-                  ? PREMIUM_PRICES.annualBRL === null
-                    ? "Cobrança anual recorrente via Kiwify."
-                    : `Cobrança anual de ${formatBRL(PREMIUM_PRICES.annualBRL)}${PREMIUM_PRICES.monthlyBRL !== null ? ` — economize ${savings}%.` : "."}`
-                  : PREMIUM_PRICES.monthlyBRL === null
-                    ? "Cobrança mensal recorrente via Kiwify."
-                    : `Cobrança mensal de ${formatBRL(PREMIUM_PRICES.monthlyBRL)}.`}
+                  ? `Cobrança anual de ${formatBRL(PREMIUM_PRICES.annualBRL)} — economize ${formatBRL(Math.max(0, PREMIUM_PRICES.monthlyBRL * 12 - PREMIUM_PRICES.annualBRL))}.`
+                  : `Cobrança mensal de ${formatBRL(PREMIUM_PRICES.monthlyBRL)}.`}
               </p>
               <div className="mt-6 flex justify-center">{cta}</div>
             </div>
@@ -717,8 +724,8 @@ export default function PremiumPage() {
                 </p>
                 <p className="text-xs text-[var(--text-muted)]">
                   {plan === "annual"
-                    ? PREMIUM_PRICES.annualBRL === null ? "Anual via Kiwify" : `${formatBRL(PREMIUM_PRICES.annualBRL)}/ano`
-                    : PREMIUM_PRICES.monthlyBRL === null ? "Mensal via Kiwify" : `${formatBRL(PREMIUM_PRICES.monthlyBRL)}/mês`}
+                    ? `${formatBRL(PREMIUM_PRICES.annualBRL)}/ano`
+                    : `${formatBRL(PREMIUM_PRICES.monthlyBRL)}/mês`}
                 </p>
               </div>
               {cta}

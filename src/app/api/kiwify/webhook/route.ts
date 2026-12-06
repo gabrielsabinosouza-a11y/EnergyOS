@@ -57,15 +57,34 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const profile = event.subscriptionId
-      ? await pool.query<{ profile_id: string }>(
-          `select profile_id from subscriptions
-           where provider = 'kiwify' and provider_subscription_id = $1
-           limit 1`,
-          [event.subscriptionId],
-        )
-      : { rows: [] as { profile_id: string }[] };
-    const profileId = profile.rows[0]?.profile_id;
+    // Vínculo do pedido ao usuário, em ordem de confiança:
+    // 1) tracking param (s1 = profileId enviado no checkout);
+    // 2) assinatura já conhecida (renovações/cancelamentos);
+    // 3) e-mail do comprador (case-insensitive).
+    let profileId: string | undefined;
+    if (event.trackingProfileId) {
+      const found = await pool.query<{ id: string }>(
+        `select id from profiles where id = $1 limit 1`,
+        [event.trackingProfileId],
+      );
+      profileId = found.rows[0]?.id;
+    }
+    if (!profileId && event.subscriptionId) {
+      const found = await pool.query<{ profile_id: string }>(
+        `select profile_id from subscriptions
+         where provider = 'kiwify' and provider_subscription_id = $1
+         limit 1`,
+        [event.subscriptionId],
+      );
+      profileId = found.rows[0]?.profile_id;
+    }
+    if (!profileId && event.buyerEmail) {
+      const found = await pool.query<{ id: string }>(
+        `select id from profiles where lower(email) = $1 limit 1`,
+        [event.buyerEmail],
+      );
+      profileId = found.rows[0]?.id;
+    }
     const subscriptionEvent = {
       ...event,
       subscriptionId: event.subscriptionId ?? undefined,

@@ -85,8 +85,14 @@ export default function CheckoutPage() {
   const savings = annualSavingsPercent();
   const monthlyPrice = PREMIUM_PRICES.monthlyBRL;
   const annualPrice = PREMIUM_PRICES.annualBRL;
+  const annualSavingsBRL = Math.max(0, monthlyPrice * 12 - annualPrice);
+  const checkoutAvailable = {
+    monthly: Boolean(KIWIFY_CHECKOUT_URLS.monthly),
+    annual: Boolean(KIWIFY_CHECKOUT_URLS.annual),
+  } as const;
   const displayPrice = selectedPlan === "annual" ? annualPrice : monthlyPrice;
-  const monthlyEquiv = selectedPlan === "annual" && annualPrice ? annualPrice / 12 : displayPrice;
+  const monthlyEquiv = selectedPlan === "annual" ? annualPrice / 12 : displayPrice;
+  const selectedAvailable = checkoutAvailable[selectedPlan];
 
   function handleCheckout() {
     setError("");
@@ -103,6 +109,9 @@ export default function CheckoutPage() {
       setIsRedirecting(false);
       return;
     }
+
+    // Audit server-side: início do checkout (nunca concede Premium).
+    void api.premiumCheckoutStarted(selectedPlan).catch(() => {});
 
     // Detect if running in Tauri desktop
     if (typeof window !== "undefined" && (window as any).__TAURI__) {
@@ -172,16 +181,19 @@ export default function CheckoutPage() {
           {(["monthly", "annual"] as const).map((plan) => {
             const price = plan === "annual" ? annualPrice : monthlyPrice;
             const isSelected = selectedPlan === plan;
+            const available = checkoutAvailable[plan];
             return (
               <button
                 key={plan}
                 type="button"
-                onClick={() => setSelectedPlan(plan)}
+                onClick={() => available && setSelectedPlan(plan)}
+                disabled={!available}
+                aria-disabled={!available}
                 className={`relative rounded-xl border p-4 text-left transition-all ${
                   isSelected
                     ? "border-violet-400/60 bg-violet-500/[.08]"
                     : "border-white/10 bg-white/[.03] hover:border-white/25"
-                }`}
+                } ${!available ? "cursor-not-allowed opacity-60" : ""}`}
               >
                 {plan === "annual" && (
                   <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 px-2 py-0.5 text-[10px] font-bold text-white">
@@ -192,15 +204,18 @@ export default function CheckoutPage() {
                   <div>
                     <p className="font-semibold text-white">{plan === "annual" ? "Anual" : "Mensal"}</p>
                     <p className="mt-2 text-2xl font-bold text-white">
-                      {price === null ? "Preço no checkout" : `${formatBRL(price / (plan === "annual" ? 12 : 1))}/mês`}
+                      {`${formatBRL(price / (plan === "annual" ? 12 : 1))}/mês`}
                     </p>
                     <p className="mt-1 text-xs text-[var(--text-muted)]">
                       {plan === "annual"
-                        ? price === null
-                          ? "Cobrança anual"
-                          : `${formatBRL(price)}/ano`
+                        ? `${formatBRL(price)}/ano`
                         : "Cobrança mensal"}
                     </p>
+                    {!available && (
+                      <span className="mt-2 inline-block rounded-full border border-white/15 bg-white/[.04] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                        Em breve
+                      </span>
+                    )}
                   </div>
                   <div
                     className={`grid h-5 w-5 place-items-center rounded-full border transition-colors ${
@@ -210,9 +225,9 @@ export default function CheckoutPage() {
                     {isSelected && <Check size={12} className="text-white" strokeWidth={3} />}
                   </div>
                 </div>
-                {plan === "annual" && annualPrice && monthlyPrice && (
+                {plan === "annual" && annualSavingsBRL > 0 && (
                   <p className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                    Economize {savings}%
+                    Economize {formatBRL(annualSavingsBRL)}
                   </p>
                 )}
               </button>
@@ -236,8 +251,8 @@ export default function CheckoutPage() {
           <div className="mt-4 flex items-center justify-between">
             <span className="text-sm font-semibold text-white">Total</span>
             <span className="text-2xl font-bold text-white">
-              {displayPrice === null ? "Preço no checkout" : formatBRL(monthlyEquiv ?? 0)}
-              {displayPrice !== null && <span className="text-sm font-normal text-[var(--text-muted)]">/mês</span>}
+              {formatBRL(monthlyEquiv)}
+              <span className="text-sm font-normal text-[var(--text-muted)]">/mês</span>
             </span>
           </div>
         </div>
@@ -264,7 +279,7 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={handleCheckout}
-            disabled={isRedirecting || statusLoading}
+            disabled={isRedirecting || statusLoading || !selectedAvailable}
             className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-6 py-4 font-bold text-white transition hover:brightness-110 disabled:opacity-50"
           >
             {isRedirecting ? (
@@ -277,6 +292,11 @@ export default function CheckoutPage() {
               </>
             )}
           </button>
+          {!selectedAvailable && (
+            <p className="rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-center text-sm text-[var(--text-muted)]">
+              O plano {selectedPlan === "annual" ? "anual" : "mensal"} ainda não está disponível — volte em breve.
+            </p>
+          )}
           {error && (
             <div className="flex items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
               <AlertCircle size={16} /> {error}

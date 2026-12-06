@@ -23,8 +23,10 @@ function httpsUrl(value: string | undefined): string {
 }
 
 export const PREMIUM_PRICES = {
-  monthlyBRL: priceFromEnv(process.env.NEXT_PUBLIC_PREMIUM_MONTHLY_PRICE_BRL),
-  annualBRL: priceFromEnv(process.env.NEXT_PUBLIC_PREMIUM_ANNUAL_PRICE_BRL),
+  /** Preço mensal em BRL — env NEXT_PUBLIC_PREMIUM_MONTHLY_PRICE_BRL, default R$ 20,00. */
+  monthlyBRL: priceFromEnv(process.env.NEXT_PUBLIC_PREMIUM_MONTHLY_PRICE_BRL) ?? 20,
+  /** Preço anual em BRL — env NEXT_PUBLIC_PREMIUM_ANNUAL_PRICE_BRL, default R$ 200,00. */
+  annualBRL: priceFromEnv(process.env.NEXT_PUBLIC_PREMIUM_ANNUAL_PRICE_BRL) ?? 200,
 } as const;
 
 /** Economia do plano anual vs. 12× mensal, em % (calculado, exibido na UI). */

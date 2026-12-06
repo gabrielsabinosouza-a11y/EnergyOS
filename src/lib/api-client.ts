@@ -327,6 +327,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input),
     }),
+  /** Registra o início do checkout antes do redirect para a Kiwify (audit-only). */
+  premiumCheckoutStarted: (plan: "monthly" | "annual") =>
+    request<{ ok: boolean }>("/api/premium/checkout-started", {
+      method: "POST",
+      body: JSON.stringify({ plan }),
+    }),
 
   // Google Calendar sync (Premium)
   getCalendarEvents: (from: string, to: string) =>

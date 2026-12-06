@@ -16,4 +16,221 @@
  *   npx ts-node scripts/kiwify-webhook-test.ts bad-signature
  */
 
-import { createHmac } from "node:crypto";\nimport { randomUUID } from \"node:crypto\";\n\nconst BASE_URL = process.argv.includes(\"--url\")\n  ? process.argv[process.argv.indexOf(\"--url\") + 1]\n  : \"http://localhost:3000\";\n\nconst WEBHOOK_TOKEN = process.env.KIWIFY_WEBHOOK_TOKEN || \"test-webhook-token-12345\";\nconst MONTHLY_PRODUCT_ID = process.env.KIWIFY_MONTHLY_PRODUCT_ID || \"prod-monthly-123\";\nconst ANNUAL_PRODUCT_ID = process.env.KIWIFY_ANNUAL_PRODUCT_ID || \"prod-annual-456\";\n\nconst TEST_PROFILE_ID = \"test-profile-\" + randomUUID().slice(0, 8);\nconst TEST_SUBSCRIPTION_ID = \"sub-\" + randomUUID().slice(0, 12);\nconst TEST_ORDER_ID = \"order-\" + randomUUID().slice(0, 12);\nconst TEST_EMAIL = \"test@example.com\";\n\ninterface WebhookPayload {\n  webhook_event_type: string;\n  order_id: string;\n  subscription_id?: string;\n  order_status?: string;\n  email?: string;\n  buyer_email?: string;\n  Customer?: { id: string; email: string };\n  Product?: { id: string };\n  Subscription?: {\n    id: string;\n    customer_access?: {\n      has_access: boolean;\n      access_until: string;\n    };\n    start_date?: string;\n    next_payment?: string;\n  };\n}\n\nfunction buildPayload(eventType: string, overrides: Partial<WebhookPayload> = {}): WebhookPayload {\n  const now = new Date();\n  const accessUntil = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();\n  const nextPayment = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();\n\n  const base: WebhookPayload = {\n    webhook_event_type: eventType,\n    order_id: TEST_ORDER_ID,\n    subscription_id: TEST_SUBSCRIPTION_ID,\n    order_status: \"paid\",\n    email: TEST_EMAIL,\n    Customer: {\n      id: \"cust-\" + randomUUID().slice(0, 8),\n      email: TEST_EMAIL,\n    },\n    Product: {\n      id: MONTHLY_PRODUCT_ID,\n    },\n    Subscription: {\n      id: TEST_SUBSCRIPTION_ID,\n      customer_access: {\n        has_access: true,\n        access_until: accessUntil,\n      },\n      start_date: now.toISOString(),\n      next_payment: nextPayment,\n    },\n  };\n\n  return { ...base, ...overrides };\n}\n\nfunction signPayload(payload: WebhookPayload): string {\n  const body = JSON.stringify(payload);\n  const signature = createHmac(\"sha1\", WEBHOOK_TOKEN).update(body).digest(\"hex\");\n  return signature;\n}\n\nasync function sendWebhook(\n  eventType: string,\n  payload: WebhookPayload,\n  signature: string | null,\n  description: string\n): Promise<void> {\n  const body = JSON.stringify(payload);\n  const url = new URL(\"/api/kiwify/webhook\", BASE_URL);\n  if (signature) {\n    url.searchParams.set(\"signature\", signature);\n  }\n\n  console.log(`\\n📤 ${description}`);\n  console.log(`   Event: ${eventType}`);\n  console.log(`   URL: ${url.toString()}`);\n  console.log(`   Signature: ${signature ? signature.slice(0, 16) + \"...\" : \"(none)\"}`);\n\n  try {\n    const response = await fetch(url.toString(), {\n      method: \"POST\",\n      headers: {\n        \"Content-Type\": \"application/json\",\n      },\n      body,\n    });\n\n    const result = await response.json();\n    console.log(`   Status: ${response.status}`);\n    console.log(`   Response: ${JSON.stringify(result)}`);\n\n    if (response.ok) {\n      console.log(`   ✅ Success`);\n    } else {\n      console.log(`   ❌ Failed`);\n    }\n  } catch (error) {\n    console.error(`   ❌ Error:`, error instanceof Error ? error.message : error);\n  }\n}\n\nasync function runTests(): Promise<void> {\n  const eventType = process.argv[2] || \"all\";\n\n  console.log(`\\n🧪 Kiwify Webhook Test Suite`);\n  console.log(`   Base URL: ${BASE_URL}`);\n  console.log(`   Token: ${WEBHOOK_TOKEN.slice(0, 16)}...`);\n  console.log(`   Monthly Product: ${MONTHLY_PRODUCT_ID}`);\n  console.log(`   Annual Product: ${ANNUAL_PRODUCT_ID}`);\n\n  if (eventType === \"all\" || eventType === \"approved\") {\n    const payload = buildPayload(\"order_approved\", {\n      order_status: \"paid\",\n      Product: { id: MONTHLY_PRODUCT_ID },\n    });\n    const signature = signPayload(payload);\n    await sendWebhook(\"order_approved\", payload, signature, \"✅ Valid: order_approved (monthly)\");\n  }\n\n  if (eventType === \"all\" || eventType === \"renewed\") {\n    const payload = buildPayload(\"subscription_renewed\", {\n      order_status: \"paid\",\n      Product: { id: ANNUAL_PRODUCT_ID },\n    });\n    const signature = signPayload(payload);\n    await sendWebhook(\"subscription_renewed\", payload, signature, \"✅ Valid: subscription_renewed (annual)\");\n  }\n\n  if (eventType === \"all\" || eventType === \"late\") {\n    const payload = buildPayload(\"subscription_late\", {\n      order_status: \"pending\",\n    });\n    const signature = signPayload(payload);\n    await sendWebhook(\"subscription_late\", payload, signature, \"⚠️  Valid: subscription_late (renewal failed)\");\n  }\n\n  if (eventType === \"all\" || eventType === \"canceled\") {\n    const payload = buildPayload(\"subscription_canceled\", {\n      order_status: \"paid\",\n      Subscription: {\n        id: TEST_SUBSCRIPTION_ID,\n        customer_access: {\n          has_access: true,\n          access_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),\n        },\n      },\n    });\n    const signature = signPayload(payload);\n    await sendWebhook(\"subscription_canceled\", payload, signature, \"🛑 Valid: subscription_canceled (keeps access)\");\n  }\n\n  if (eventType === \"all\" || eventType === \"refunded\") {\n    const payload = buildPayload(\"order_refunded\", {\n      order_status: \"refunded\",\n    });\n    const signature = signPayload(payload);\n    await sendWebhook(\"order_refunded\", payload, signature, \"💸 Valid: order_refunded (revokes access)\");\n  }\n\n  if (eventType === \"all\" || eventType === \"chargeback\") {\n    const payload = buildPayload(\"chargeback\", {\n      order_status: \"chargedback\",\n    });\n    const signature = signPayload(payload);\n    await sendWebhook(\"chargeback\", payload, signature, \"⚡ Valid: chargeback (revokes access)\");\n  }\n\n  if (eventType === \"all\" || eventType === \"bad-signature\") {\n    const payload = buildPayload(\"order_approved\");\n    await sendWebhook(\"order_approved\", payload, \"0000000000000000000000000000000000000000\", \"❌ Invalid: bad signature (expect 401)\");\n  }\n\n  if (eventType === \"all\" || eventType === \"duplicate\") {\n    const payload = buildPayload(\"order_approved\");\n    const signature = signPayload(payload);\n    console.log(`\\n📤 Sending duplicate (should be idempotent)...`);\n    await sendWebhook(\"order_approved\", payload, signature, \"🔄 Valid: order_approved (first)\");\n    await new Promise((r) => setTimeout(r, 500));\n    await sendWebhook(\"order_approved\", payload, signature, \"🔄 Valid: order_approved (duplicate - expect 200 with duplicate=true)\");\n  }\n\n  if (eventType === \"all\" || eventType === \"unmatched\") {\n    const payload = buildPayload(\"order_approved\", {\n      email: \"unmatched-\" + randomUUID().slice(0, 8) + \"@example.com\",\n      Customer: {\n        id: \"cust-\" + randomUUID().slice(0, 8),\n        email: \"unmatched-\" + randomUUID().slice(0, 8) + \"@example.com\",\n      },\n    });\n    const signature = signPayload(payload);\n    await sendWebhook(\"order_approved\", payload, signature, \"❓ Valid: order_approved (unmatched email - parks as pending)\");\n  }\n\n  console.log(`\\n✅ Test suite complete\\n`);\n}\n\nrunTests().catch((error) => {\n  console.error(\"Test suite failed:\", error);\n  process.exit(1);\n});\n
+import { createHmac } from "node:crypto";
+import { randomUUID } from "node:crypto";
+
+const BASE_URL = process.argv.includes("--url")
+  ? process.argv[process.argv.indexOf("--url") + 1]
+  : "http://localhost:3000";
+
+const WEBHOOK_TOKEN = process.env.KIWIFY_WEBHOOK_TOKEN || "test-webhook-token-12345";
+const MONTHLY_PRODUCT_ID = process.env.KIWIFY_MONTHLY_PRODUCT_ID || "prod-monthly-123";
+const ANNUAL_PRODUCT_ID = process.env.KIWIFY_ANNUAL_PRODUCT_ID || "prod-annual-456";
+
+const TEST_PROFILE_ID = "test-profile-" + randomUUID().slice(0, 8);
+const TEST_SUBSCRIPTION_ID = "sub-" + randomUUID().slice(0, 12);
+const TEST_ORDER_ID = "order-" + randomUUID().slice(0, 12);
+const TEST_EMAIL = "test@example.com";
+
+interface WebhookPayload {
+  webhook_event_type: string;
+  order_id: string;
+  subscription_id?: string;
+  order_status?: string;
+  email?: string;
+  buyer_email?: string;
+  Customer?: { id: string; email: string };
+  Product?: { id: string };
+  Subscription?: {
+    id: string;
+    customer_access?: {
+      has_access: boolean;
+      access_until: string;
+    };
+    start_date?: string;
+    next_payment?: string;
+  };
+}
+
+function buildPayload(eventType: string, overrides: Partial<WebhookPayload> = {}): WebhookPayload {
+  const now = new Date();
+  const accessUntil = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const nextPayment = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  const base: WebhookPayload = {
+    webhook_event_type: eventType,
+    order_id: TEST_ORDER_ID,
+    subscription_id: TEST_SUBSCRIPTION_ID,
+    order_status: "paid",
+    email: TEST_EMAIL,
+    Customer: {
+      id: "cust-" + randomUUID().slice(0, 8),
+      email: TEST_EMAIL,
+    },
+    Product: {
+      id: MONTHLY_PRODUCT_ID,
+    },
+    Subscription: {
+      id: TEST_SUBSCRIPTION_ID,
+      customer_access: {
+        has_access: true,
+        access_until: accessUntil,
+      },
+      start_date: now.toISOString(),
+      next_payment: nextPayment,
+    },
+  };
+
+  return { ...base, ...overrides };
+}
+
+function signPayload(payload: WebhookPayload): string {
+  const body = JSON.stringify(payload);
+  const signature = createHmac("sha1", WEBHOOK_TOKEN).update(body).digest("hex");
+  return signature;
+}
+
+async function sendWebhook(
+  eventType: string,
+  payload: WebhookPayload,
+  signature: string | null,
+  description: string
+): Promise<void> {
+  const body = JSON.stringify(payload);
+  const url = new URL("/api/kiwify/webhook", BASE_URL);
+  if (signature) {
+    url.searchParams.set("signature", signature);
+  }
+
+  console.log(`\
+📤 ${description}`);
+  console.log(`   Event: ${eventType}`);
+  console.log(`   URL: ${url.toString()}`);
+  console.log(`   Signature: ${signature ? signature.slice(0, 16) + "..." : "(none)"}`);
+
+  try {
+    const response = await fetch(url.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body,
+    });
+
+    const result = await response.json();
+    console.log(`   Status: ${response.status}`);
+    console.log(`   Response: ${JSON.stringify(result)}`);
+
+    if (response.ok) {
+      console.log(`   ✅ Success`);
+    } else {
+      console.log(`   ❌ Failed`);
+    }
+  } catch (error) {
+    console.error(`   ❌ Error:`, error instanceof Error ? error.message : error);
+  }
+}
+
+async function runTests(): Promise<void> {
+  const eventType = process.argv[2] || "all";
+
+  console.log(`\
+🧪 Kiwify Webhook Test Suite`);
+  console.log(`   Base URL: ${BASE_URL}`);
+  console.log(`   Token: ${WEBHOOK_TOKEN.slice(0, 16)}...`);
+  console.log(`   Monthly Product: ${MONTHLY_PRODUCT_ID}`);
+  console.log(`   Annual Product: ${ANNUAL_PRODUCT_ID}`);
+
+  if (eventType === "all" || eventType === "approved") {
+    const payload = buildPayload("order_approved", {
+      order_status: "paid",
+      Product: { id: MONTHLY_PRODUCT_ID },
+    });
+    const signature = signPayload(payload);
+    await sendWebhook("order_approved", payload, signature, "✅ Valid: order_approved (monthly)");
+  }
+
+  if (eventType === "all" || eventType === "renewed") {
+    const payload = buildPayload("subscription_renewed", {
+      order_status: "paid",
+      Product: { id: ANNUAL_PRODUCT_ID },
+    });
+    const signature = signPayload(payload);
+    await sendWebhook("subscription_renewed", payload, signature, "✅ Valid: subscription_renewed (annual)");
+  }
+
+  if (eventType === "all" || eventType === "late") {
+    const payload = buildPayload("subscription_late", {
+      order_status: "pending",
+    });
+    const signature = signPayload(payload);
+    await sendWebhook("subscription_late", payload, signature, "⚠️  Valid: subscription_late (renewal failed)");
+  }
+
+  if (eventType === "all" || eventType === "canceled") {
+    const payload = buildPayload("subscription_canceled", {
+      order_status: "paid",
+      Subscription: {
+        id: TEST_SUBSCRIPTION_ID,
+        customer_access: {
+          has_access: true,
+          access_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        },
+      },
+    });
+    const signature = signPayload(payload);
+    await sendWebhook("subscription_canceled", payload, signature, "🛑 Valid: subscription_canceled (keeps access)");
+  }
+
+  if (eventType === "all" || eventType === "refunded") {
+    const payload = buildPayload("order_refunded", {
+      order_status: "refunded",
+    });
+    const signature = signPayload(payload);
+    await sendWebhook("order_refunded", payload, signature, "💸 Valid: order_refunded (revokes access)");
+  }
+
+  if (eventType === "all" || eventType === "chargeback") {
+    const payload = buildPayload("chargeback", {
+      order_status: "chargedback",
+    });
+    const signature = signPayload(payload);
+    await sendWebhook("chargeback", payload, signature, "⚡ Valid: chargeback (revokes access)");
+  }
+
+  if (eventType === "all" || eventType === "bad-signature") {
+    const payload = buildPayload("order_approved");
+    await sendWebhook("order_approved", payload, "0000000000000000000000000000000000000000", "❌ Invalid: bad signature (expect 401)");
+  }
+
+  if (eventType === "all" || eventType === "duplicate") {
+    const payload = buildPayload("order_approved");
+    const signature = signPayload(payload);
+    console.log(`\
+📤 Sending duplicate (should be idempotent)...`);
+    await sendWebhook("order_approved", payload, signature, "🔄 Valid: order_approved (first)");
+    await new Promise((r) => setTimeout(r, 500));
+    await sendWebhook("order_approved", payload, signature, "🔄 Valid: order_approved (duplicate - expect 200 with duplicate=true)");
+  }
+
+  if (eventType === "all" || eventType === "unmatched") {
+    const payload = buildPayload("order_approved", {
+      email: "unmatched-" + randomUUID().slice(0, 8) + "@example.com",
+      Customer: {
+        id: "cust-" + randomUUID().slice(0, 8),
+        email: "unmatched-" + randomUUID().slice(0, 8) + "@example.com",
+      },
+    });
+    const signature = signPayload(payload);
+    await sendWebhook("order_approved", payload, signature, "❓ Valid: order_approved (unmatched email - parks as pending)");
+  }
+
+  console.log(`\
+✅ Test suite complete\
+`);
+}
+
+runTests().catch((error) => {
+  console.error("Test suite failed:", error);
+  process.exit(1);
+});

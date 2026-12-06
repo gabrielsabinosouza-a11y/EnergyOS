@@ -9,6 +9,8 @@ export interface NormalizedKiwifyEvent {
   subscriptionId: string | null;
   buyerEmail: string | null;
   providerCustomerId: string | null;
+  /** Valor de tracking enviado no checkout (s1 = profileId interno). */
+  trackingProfileId: string | null;
   productId: string;
   plan: PremiumPlan;
   status?: SubscriptionStatus;
@@ -108,12 +110,21 @@ export function normalizeKiwifyEvent(
     ?? string(payload.email)
     ?? string(payload.buyer_email);
 
+  // TrackingParameters: campos de rastreio do checkout (sck, src, utm_*, s1..s3).
+  // Enviamos s1 = profileId interno — é o vínculo mais forte quando presente.
+  const tracking = record(payload.TrackingParameters) ?? record(payload.tracking_parameters);
+  const trackingProfileId = tracking
+    ? (string(tracking.s1) ?? string(tracking.s2) ?? string(tracking.s3)
+       ?? string(tracking.sck) ?? string(tracking.src) ?? string(tracking.utm_content))
+    : null;
+
   return {
     eventType,
     orderId,
     subscriptionId: string(payload.subscription_id),
     buyerEmail: buyerEmail?.toLowerCase() ?? null,
     providerCustomerId: string(customer?.id),
+    trackingProfileId,
     productId,
     plan,
     status,
