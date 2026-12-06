@@ -23,6 +23,7 @@ import { getActiveSeason, SEASONS } from "@/config/seasons";
 import { normalizeSettingsTime, sleepDurationMinutes } from "@/lib/settings-time";
 import { GoogleCalendarCard } from "@/components/settings/google-calendar-card";
 import { PremiumIcon } from "@/components/premium-icon";
+import { PurchaseEmailLink } from "@/components/premium/purchase-email-link";
 import { KIWIFY_CUSTOMER_AREA_URL } from "@/config/premium";
 import type { PremiumStatus } from "@/lib/premium";
 
@@ -64,11 +65,6 @@ export default function ConfiguracoesPage() {
   const [retryAvailable, setRetryAvailable] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [premiumStatus, setPremiumStatus] = useState<PremiumStatus | null>(null);
-  const [claimEmail, setClaimEmail] = useState("");
-  const [claimCode, setClaimCode] = useState("");
-  const [claimCodeSent, setClaimCodeSent] = useState(false);
-  const [claimMsg, setClaimMsg] = useState("");
-  const [claimLoading, setClaimLoading] = useState(false);
   const [testNotificationMessage, setTestNotificationMessage] = useState("");
   const [permissionVersion, setPermissionVersion] = useState(0);
   const [activeSection, setActiveSection] = useState("appearance");
@@ -668,71 +664,16 @@ export default function ConfiguracoesPage() {
                       )}
                     </div>
                   )}
-                  <div className="mb-3 rounded-xl border border-white/[.07] bg-white/[.02] p-4">
+                  <div className="mb-3">
                     <p className="text-sm font-semibold text-white">Já comprou com outro e-mail?</p>
-                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    <p className="mt-1 mb-3 text-xs text-[var(--text-muted)]">
                       Enviaremos um código de confirmação para o e-mail usado na compra para vincular o Premium à sua conta.
                     </p>
-                    <form
-                      className="mt-3 flex flex-col gap-2 sm:flex-row"
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        if (claimLoading) return;
-                        setClaimLoading(true);
-                        setClaimMsg("");
-                        try {
-                          if (!claimCodeSent) {
-                            const res = await api.linkPremium({ action: "request", email: claimEmail });
-                            setClaimCodeSent(true);
-                            setClaimMsg(res.message ?? "Código enviado. Verifique seu e-mail.");
-                          } else {
-                            const res = await api.linkPremium({ action: "verify", email: claimEmail, code: claimCode });
-                            if (res.claimed) {
-                              setClaimMsg("Premium vinculado à sua conta!");
-                              setClaimCodeSent(false);
-                              setClaimCode("");
-                              api.getPremiumStatus().then(setPremiumStatus).catch(() => {});
-                            } else {
-                              setClaimMsg("Não foi possível vincular. Tente novamente.");
-                            }
-                          }
-                        } catch (err) {
-                          setClaimMsg(err instanceof Error ? err.message : "Não foi possível concluir.");
-                        } finally {
-                          setClaimLoading(false);
-                        }
+                    <PurchaseEmailLink
+                      onLinked={() => {
+                        api.getPremiumStatus().then(setPremiumStatus).catch(() => {});
                       }}
-                    >
-                      <input
-                        type="email"
-                        required
-                        value={claimEmail}
-                        onChange={(e) => setClaimEmail(e.target.value)}
-                        placeholder="E-mail usado na compra"
-                        className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[.04] px-3 py-2 text-sm text-white placeholder:text-[var(--text-faint)] focus:border-violet-400/60 focus:outline-none"
-                      />
-                      {claimCodeSent && (
-                        <input
-                          type="text"
-                          required
-                          inputMode="numeric"
-                          pattern="\d{8}"
-                          maxLength={8}
-                          value={claimCode}
-                          onChange={(e) => setClaimCode(e.target.value)}
-                          placeholder="Código de 8 dígitos"
-                          className="w-full rounded-lg border border-white/10 bg-white/[.04] px-3 py-2 text-sm text-white placeholder:text-[var(--text-faint)] focus:border-violet-400/60 focus:outline-none sm:w-40"
-                        />
-                      )}
-                      <button
-                        type="submit"
-                        disabled={claimLoading || !claimEmail.trim() || (claimCodeSent && claimCode.trim().length !== 8)}
-                        className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
-                      >
-                        {claimLoading ? "..." : claimCodeSent ? "Confirmar" : "Enviar código"}
-                      </button>
-                    </form>
-                    {claimMsg && <p className="mt-2 text-xs text-cyan-200" role="status">{claimMsg}</p>}
+                    />
                   </div>
                   <Link
                     href="/premium"

@@ -4,6 +4,7 @@ import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
 import { getProfile, upsertAndGetProfile, updateDisplayName, updatePhotoUrl, updateFeaturedAchievements, updateSeenRankTier } from "@/lib/db/profiles";
 import { assertObject, parseTitle, ValidationError } from "@/lib/db/validation";
+import type { UpdateFeaturedAchievementsInput } from "@/lib/profile-highlights";
 
 export async function GET(request: NextRequest) {
   return handleRoute(async () => {
@@ -28,7 +29,8 @@ export async function PATCH(request: NextRequest) {
       if (!Array.isArray(body.featuredAchievements) || body.featuredAchievements.some((id) => typeof id !== "string")) {
         throw new ValidationError("Destaques inválidos.");
       }
-      return jsonOk({ user: await updateFeaturedAchievements(profileId, body.featuredAchievements) });
+      const input: UpdateFeaturedAchievementsInput = { achievementIds: body.featuredAchievements };
+      return jsonOk({ ok: true, user: await updateFeaturedAchievements(profileId, input.achievementIds) });
     }
     if (typeof body.seenRankTier === "number") {
       return jsonOk({ user: await updateSeenRankTier(profileId, body.seenRankTier) });

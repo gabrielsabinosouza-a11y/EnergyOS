@@ -2,13 +2,20 @@
 // All tunables for the 2x XP booster live here so they can be adjusted without
 // hunting through the codebase. Keep everything read-only / pure in this file.
 
+import { XP_BOOST_SLOTS_FREE, xpBoostMaxSlots } from "@/config/premium";
+
 export const XP_BOOST_ITEM_TYPE = "xp_boost_2x";
 
 /** Purchase price, in coins. */
 export const XP_BOOST_COST = 250;
 
-/** Hard cap on unused potions a user may hold at any time. */
-export const XP_BOOST_MAX_HELD = 2;
+/**
+ * Baseline cap on unused potions (free plan). The per-user cap is
+ * xpBoostMaxSlots(isPremium) — enforced server-side via entitlements.
+ */
+export const XP_BOOST_MAX_HELD = XP_BOOST_SLOTS_FREE;
+
+export { xpBoostMaxSlots };
 
 /** Duration of a single boost once activated, in milliseconds (60 minutes). */
 export const XP_BOOST_DURATION_MS = 60 * 60 * 1000;

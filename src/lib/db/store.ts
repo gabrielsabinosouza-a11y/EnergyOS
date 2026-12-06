@@ -384,6 +384,8 @@ export interface StoreState {
   shieldCount: number;
   /** Teto de espaços de escudo do plano (3 free / 5 premium). */
   maxShieldSlots: number;
+  /** Teto de poções de XP em dobro do plano (2 free / 3 premium). */
+  maxXpBoostSlots: number;
   ownedAuras: string[];
   /** Seasonal aura ids visible to this user right now (active season + owned). */
   seasonalAuraIds: string[];
@@ -485,6 +487,7 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
     },
     shieldCount: Number(profile?.streak_shield_count ?? 0),
     maxShieldSlots: entitlements.maxShieldSlots,
+    maxXpBoostSlots: entitlements.maxXpBoostSlots,
     ownedAuras: auras.rows.map((row) => row.aura_type),
     seasonalAuraIds,
     season,

@@ -7,7 +7,7 @@ import {
   Shield,
   Palmtree,
   Wrench,
-  Music,
+  FlaskConical,
   CalendarSync,
   Sparkles,
   Loader2,
@@ -19,6 +19,7 @@ import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
 import { PremiumIcon } from "@/components/premium-icon";
+import { PurchaseEmailLink } from "@/components/premium/purchase-email-link";
 import { PREMIUM_LIMITS, type PremiumStatus } from "@/lib/premium";
 
 const UNLOCKED_PERKS = [
@@ -26,7 +27,7 @@ const UNLOCKED_PERKS = [
   { icon: Shield, label: `${PREMIUM_LIMITS.SHIELD_SLOTS_PREMIUM} escudos` },
   { icon: Palmtree, label: "Modo férias" },
   { icon: Wrench, label: "Reparo de sequência" },
-  { icon: Music, label: "Música própria" },
+  { icon: FlaskConical, label: `+${PREMIUM_LIMITS.XP_BOOST_SLOTS_PREMIUM - PREMIUM_LIMITS.XP_BOOST_SLOTS_FREE} slot de poção XP` },
   { icon: Sparkles, label: "Temas exclusivos" },
   { icon: CalendarSync, label: "Google Calendar" },
   { icon: Zap, label: "Sem anúncios" },
@@ -275,14 +276,18 @@ export default function ThankYouPage() {
               </Link>
             </div>
 
-            <div className="mt-8 rounded-xl border border-cyan-400/20 bg-cyan-500/[.08] p-4">
-              <p className="text-sm font-semibold text-cyan-200">Comprou com outro e-mail?</p>
-              <p className="mt-1 text-xs text-cyan-300/80">
-                Você pode vincular a compra em{" "}
-                <Link href="/premium" className="underline hover:text-cyan-100">
-                  /premium
-                </Link>
-              </p>
+            <div className="mt-8">
+              <PurchaseEmailLink
+                onLinked={async () => {
+                  try {
+                    const result = await api.getPremiumStatus();
+                    setStatus(result);
+                    if (result.entitlements.isPremium) setState("success");
+                  } catch {
+                    /* mantém o estado de timeout */
+                  }
+                }}
+              />
             </div>
           </motion.div>
         )}

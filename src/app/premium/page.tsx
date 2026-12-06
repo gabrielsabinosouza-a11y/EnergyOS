@@ -13,7 +13,6 @@ import {
   Shield,
   Palmtree,
   Wrench,
-  Music,
   CalendarSync,
   Sparkles,
   Check,
@@ -23,6 +22,7 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
+  FlaskConical,
   Infinity as InfinityIcon,
   Zap,
   AlertTriangle,
@@ -33,6 +33,7 @@ import { api } from "@/lib/api-client";
 import { PremiumBadge } from "@/components/premium-badge";
 import { PremiumIcon } from "@/components/premium-icon";
 import { PremiumFaqTerminal } from "@/components/premium-faq-terminal";
+import { PurchaseEmailLink } from "@/components/premium/purchase-email-link";
 import { getKiwifyCheckoutUrl } from "@/lib/kiwify-checkout";
 import {
   PREMIUM_PRICES,
@@ -78,9 +79,9 @@ const BENEFITS = [
     desc: `Recupere uma sequência perdida em até ${PREMIUM_LIMITS.STREAK_REPAIR_WINDOW_HOURS}h — ${PREMIUM_LIMITS.STREAK_REPAIR_LIMIT_PER_PERIOD}x por semana.`,
   },
   {
-    icon: Music,
-    title: "Sua própria música no foco",
-    desc: `Envie sua playlist (até ${PREMIUM_LIMITS.MUSIC_MAX_FILE_MB} MB) — os arquivos ficam só no seu dispositivo.`,
+    icon: FlaskConical,
+    title: "Slot extra de poção XP em dobro",
+    desc: "Guarde mais uma poção de XP em dobro no inventário e ative quando quiser.",
   },
   {
     icon: InfinityIcon,
@@ -99,7 +100,7 @@ const COMPARISON: { label: string; free: string | boolean; premium: string | boo
   { label: "Espaços de escudo", free: `${PREMIUM_LIMITS.SHIELD_SLOTS_FREE}`, premium: `${PREMIUM_LIMITS.SHIELD_SLOTS_PREMIUM}` },
   { label: "Modo férias", free: false, premium: true },
   { label: "Reparo de sequência", free: false, premium: true },
-  { label: "Música própria no timer", free: false, premium: true },
+  { label: "Slots de poção XP em dobro", free: `${PREMIUM_LIMITS.XP_BOOST_SLOTS_FREE}`, premium: `${PREMIUM_LIMITS.XP_BOOST_SLOTS_PREMIUM}` },
   { label: "Temas exclusivos", free: false, premium: true },
   { label: "Google Calendar sync", free: false, premium: true },
   { label: "Anúncios", free: "Com anúncios", premium: "Sem anúncios" },
@@ -280,11 +281,6 @@ export default function PremiumPage() {
   const [claimMsg, setClaimMsg] = useState("");
   const [checkoutError, setCheckoutError] = useState("");
   const [linkOpen, setLinkOpen] = useState(false);
-  const [linkEmail, setLinkEmail] = useState("");
-  const [linkCode, setLinkCode] = useState("");
-  const [linkCodeSent, setLinkCodeSent] = useState(false);
-  const [linkMessage, setLinkMessage] = useState("");
-  const [linkLoading, setLinkLoading] = useState(false);
   const [showSticky, setShowSticky] = useState(false);
   const heroRef = useRef<HTMLDivElement>(null);
   const { scrollY } = useScroll();
@@ -343,28 +339,11 @@ export default function PremiumPage() {
     }
   }
 
-  async function handlePremiumLink() {
-    setLinkLoading(true);
-    setLinkMessage("");
+  async function refreshStatus() {
     try {
-      if (!linkCodeSent) {
-        await api.linkPremium({ action: "request", email: linkEmail });
-        setLinkCodeSent(true);
-        setLinkMessage("Se houver uma compra elegível para esse e-mail, enviaremos um código.");
-      } else {
-        await api.linkPremium({ action: "verify", email: linkEmail, code: linkCode });
-        const refreshed = await api.getPremiumStatus();
-        setStatus(refreshed);
-        setLinkMessage(refreshed.entitlements.isPremium
-          ? "Assinatura vinculada e Premium ativado."
-          : "Código confirmado, mas não há período Premium ativo.");
-        setLinkCodeSent(false);
-        setLinkCode("");
-      }
-    } catch (error) {
-      setLinkMessage(error instanceof Error ? error.message : "Não foi possível vincular a compra agora.");
-    } finally {
-      setLinkLoading(false);
+      setStatus(await api.getPremiumStatus());
+    } catch {
+      /* mantém o status atual */
     }
   }
 
@@ -419,8 +398,8 @@ export default function PremiumPage() {
               </span>
             </h1>
             <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-[var(--text-muted)] sm:text-base">
-              Selo exclusivo, mais escudos, modo férias, reparo de sequência, música própria
-              no timer e sincronização com Google Calendar.
+              Selo exclusivo, mais escudos, slot extra de poção de XP, modo férias, reparo de
+              sequência e sincronização com Google Calendar.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               {isPremium ? (
@@ -490,7 +469,7 @@ export default function PremiumPage() {
                 { href: "/configuracoes", label: "Temas premium", icon: Sparkles },
                 { href: "/configuracoes", label: "Modo férias", icon: Palmtree },
                 { href: "/configuracoes", label: "Google Calendar", icon: CalendarSync },
-                { href: "/loja", label: "Música no foco", icon: Music },
+                { href: "/loja", label: "Poções de XP", icon: FlaskConical },
               ].map(({ href, label, icon: Icon }) => (
                 <Link
                   key={label}
@@ -553,50 +532,7 @@ export default function PremiumPage() {
                 Comprou com outro e-mail?
               </button>
               {linkOpen && (
-                <form
-                  className="glass-card w-full max-w-lg space-y-3 p-4 text-left"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void handlePremiumLink();
-                  }}
-                >
-                  <label className="block text-xs text-[var(--text-muted)]">
-                    E-mail usado na compra
-                    <input
-                      type="email"
-                      required
-                      autoComplete="email"
-                      value={linkEmail}
-                      onChange={(event) => setLinkEmail(event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm text-white"
-                    />
-                  </label>
-                  {linkCodeSent && (
-                    <label className="block text-xs text-[var(--text-muted)]">
-                      Código enviado para esse e-mail
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]{8}"
-                        maxLength={8}
-                        required
-                        value={linkCode}
-                        onChange={(event) => setLinkCode(event.target.value)}
-                        className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm tracking-[0.3em] text-white"
-                      />
-                    </label>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={linkLoading}
-                    className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                  >
-                    {linkLoading ? "Verificando..." : linkCodeSent ? "Vincular compra" : "Enviar código seguro"}
-                  </button>
-                  <p role="status" aria-live="polite" className="text-xs text-[var(--text-muted)]">
-                    {linkMessage || "O código comprova o acesso à caixa de e-mail usada na compra. Ele expira em 10 minutos."}
-                  </p>
-                </form>
+                <PurchaseEmailLink onLinked={refreshStatus} />
               )}
               <p className="text-xs text-[var(--text-faint)]">O pagamento é concluído no checkout seguro da Kiwify. Preços e opções finais são exibidos antes da confirmação.</p>
             </div>

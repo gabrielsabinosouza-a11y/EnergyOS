@@ -4,8 +4,7 @@ import { useMemo } from "react";
 import Image from "next/image";
 import { motion, useReducedMotion } from "framer-motion";
 import { levelFromXP } from "@/lib/xp-levels";
-import { rankByTier, rankForLevel, type RankTier, type UserXP } from "@/lib/ranks";
-import { levelIconSrc } from "@/components/level-badge";
+import { getRank, getRankAsset, rankByTier, type RankTier, type UserXP } from "@/lib/ranks";
 import { XpProgressBar, xpProgress } from "@/components/xp-progress-bar";
 import { RankBadgeFromData } from "@/components/rank-badge";
 
@@ -17,6 +16,7 @@ interface LevelCardProps {
   maxRankTier?: RankTier;
   seenRankTier?: RankTier;
   markSeen?: (tier: RankTier) => void | Promise<void>;
+  showCelebration?: boolean;
 }
 
 /**
@@ -34,16 +34,20 @@ export function LevelCard({
   maxRankTier,
   seenRankTier,
   markSeen,
+  showCelebration = true,
 }: LevelCardProps) {
   const reduced = useReducedMotion() ?? false;
   const totalXP = xp?.totalXP ?? 0;
   const info = useMemo(() => levelFromXP(totalXP), [totalXP]);
   const progress = useMemo(() => xpProgress(totalXP), [totalXP]);
-  const tier = rankForLevel(info.level);
+  const calculatedTier = getRank({
+    level: info.level,
+    unlockedAchievements,
+    totalAchievements,
+  }).tier;
+  const tier = (maxRankTier ? Math.max(calculatedTier, maxRankTier) : calculatedTier) as RankTier;
   const rank = rankByTier(tier);
-  const nextRank = progress.nextRankName
-    ? rankByTier(rankForLevel(info.level + 1))
-    : null;
+  const nextRank = tier < 4 ? rankByTier((tier + 1) as RankTier) : null;
 
   if (loading && !xp) {
     return (
@@ -54,22 +58,24 @@ export function LevelCard({
   return (
     <div data-level-card className="relative flex h-full w-full min-w-0 flex-col">
       {/* celebration engine — visually clipped, overlay still renders */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute h-px w-px overflow-hidden"
-        style={{ clip: "rect(0 0 0 0)", clipPath: "inset(50%)" }}
-      >
-        <RankBadgeFromData
-          xp={xp}
-          unlockedAchievements={unlockedAchievements}
-          totalAchievements={totalAchievements}
-          size="sm"
-          loading={loading}
-          maxRankTier={maxRankTier}
-          seenRankTier={seenRankTier}
-          markSeen={markSeen}
-        />
-      </div>
+      {showCelebration && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute h-px w-px overflow-hidden"
+          style={{ clip: "rect(0 0 0 0)", clipPath: "inset(50%)" }}
+        >
+          <RankBadgeFromData
+            xp={xp}
+            unlockedAchievements={unlockedAchievements}
+            totalAchievements={totalAchievements}
+            size="sm"
+            loading={loading}
+            maxRankTier={maxRankTier}
+            seenRankTier={seenRankTier}
+            markSeen={markSeen}
+          />
+        </div>
+      )}
 
       <motion.div
         initial={reduced ? false : { opacity: 0, y: 14, scale: 0.97 }}
@@ -124,7 +130,7 @@ export function LevelCard({
               }}
             >
               <Image
-                src={levelIconSrc(info.level, 64)}
+                src={getRankAsset(rank.id)}
                 alt={`Ícone do nível ${rank.name}`}
                 width={40}
                 height={40}

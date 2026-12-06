@@ -4,10 +4,15 @@ import type { PoolClient } from "pg";
 import pool from "../db";
 import { AppError } from "../errors";
 import { purchaseXpBoost } from "./xp-boost";
+import { XP_BOOST_SLOTS_FREE, XP_BOOST_SLOTS_PREMIUM } from "@/config/premium";
 
 const PROFILE_ID = "0e719da0-f486-469c-b27f-9b3b5612fb50";
 const FIRST_KEY = "12c0c318-66e7-4f70-9364-756d0c461713";
 const SECOND_KEY = "bfcf21b8-3ec4-4d05-a528-9707b1fab431";
+const THIRD_KEY = "f64f9772-7df8-4a10-8624-c82ee238f9bd";
+
+/** When true, the stubbed entitlements query reports an active Premium subscription. */
+let premiumUser = false;
 
 interface PurchaseState {
   coins: number;
@@ -17,6 +22,7 @@ interface PurchaseState {
 }
 
 let originalConnect: PropertyDescriptor | undefined;
+let originalQuery: PropertyDescriptor | undefined;
 
 afterEach(() => {
   if (originalConnect) {
@@ -25,6 +31,13 @@ afterEach(() => {
     Reflect.deleteProperty(pool, "connect");
   }
   originalConnect = undefined;
+  if (originalQuery) {
+    Object.defineProperty(pool, "query", originalQuery);
+  } else {
+    Reflect.deleteProperty(pool, "query");
+  }
+  originalQuery = undefined;
+  premiumUser = false;
 });
 
 function usePurchaseState(state: PurchaseState) {
@@ -79,6 +92,40 @@ function usePurchaseState(state: PurchaseState) {
     configurable: true,
     value: async () => client as unknown as PoolClient,
   });
+
+  // purchaseXpBoost resolves the plan's potion cap via getEntitlements, which
+  // reads through pool.query (outside the mocked transaction client).
+  originalQuery = Object.getOwnPropertyDescriptor(pool, "query");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const originalQueryFn = (originalQuery?.value as any)?.bind(pool);
+  Object.defineProperty(pool, "query", {
+    configurable: true,
+    value: (sql: string, params: unknown[] = []) => {
+      const statement = sql.replace(/\s+/g, " ").trim().toLowerCase();
+      if (statement.includes("from subscriptions")) {
+        const row = premiumUser
+          ? {
+              profile_id: PROFILE_ID,
+              provider: "dev",
+              provider_subscription_id: "sub-test",
+              provider_order_id: null,
+              buyer_email: null,
+              plan: "monthly",
+              status: "active",
+              access_until: new Date(Date.now() + 86_400_000),
+              started_at: null,
+              next_billing_at: null,
+              payment_status: null,
+            }
+          : null;
+        return Promise.resolve({ rows: row ? [row] : [] });
+      }
+      if (statement.includes("show_premium_badge")) {
+        return Promise.resolve({ rows: [{ show_premium_badge: true }] });
+      }
+      return originalQueryFn(sql, params);
+    },
+  });
 }
 
 function state(coins: number, potionQuantity = 0): PurchaseState {
@@ -104,7 +151,7 @@ describe("purchaseXpBoost", () => {
     assert.deepEqual(await purchaseXpBoost(PROFILE_ID, 1, FIRST_KEY), { balance: 750, quantity: 1 });
     assert.deepEqual(await purchaseXpBoost(PROFILE_ID, 1, SECOND_KEY), { balance: 500, quantity: 2 });
     await assert.rejects(
-      purchaseXpBoost(PROFILE_ID, 1, "f64f9772-7df8-4a10-8624-c82ee238f9bd"),
+      purchaseXpBoost(PROFILE_ID, 1, THIRD_KEY),
       (error: unknown) => error instanceof AppError
         && error.status === 409
         && error.message === "Você já possui o máximo de poções.",
@@ -157,5 +204,53 @@ describe("purchaseXpBoost", () => {
     assert.deepEqual(retry, first);
     assert.equal(db.coins, 250);
     assert.equal(db.potionQuantity, 1);
+  });
+
+  it(`usuário grátis não pode comprar acima de ${XP_BOOST_SLOTS_FREE} poções de uma vez`, async () => {
+    const db = state(5000);
+    usePurchaseState(db);
+
+    await assert.rejects(
+      purchaseXpBoost(PROFILE_ID, XP_BOOST_SLOTS_FREE + 1, FIRST_KEY),
+      (error: unknown) => error instanceof AppError && error.status === 400,
+    );
+
+    assert.equal(db.coins, 5000);
+    assert.equal(db.potionQuantity, 0);
+  });
+
+  it(`usuário Premium guarda até ${XP_BOOST_SLOTS_PREMIUM} poções (free + 1)`, async () => {
+    const db = state(2000);
+    premiumUser = true;
+    usePurchaseState(db);
+
+    assert.deepEqual(await purchaseXpBoost(PROFILE_ID, 1, FIRST_KEY), { balance: 1750, quantity: 1 });
+    assert.deepEqual(await purchaseXpBoost(PROFILE_ID, 1, SECOND_KEY), { balance: 1500, quantity: 2 });
+    assert.deepEqual(await purchaseXpBoost(PROFILE_ID, 1, THIRD_KEY), { balance: 1250, quantity: 3 });
+
+    assert.equal(db.potionQuantity, XP_BOOST_SLOTS_PREMIUM);
+
+    await assert.rejects(
+      purchaseXpBoost(PROFILE_ID, 1, "a1b2c3d4-66e7-4f70-9364-756d0c461713"),
+      (error: unknown) => error instanceof AppError
+        && error.status === 409
+        && error.message === "Você já possui o máximo de poções.",
+    );
+    assert.equal(db.potionQuantity, XP_BOOST_SLOTS_PREMIUM);
+  });
+
+  it("downgrade: quem perdeu o Premium mantém as poções extras, mas não compra mais", async () => {
+    const db = state(1000, XP_BOOST_SLOTS_PREMIUM);
+    usePurchaseState(db);
+
+    await assert.rejects(
+      purchaseXpBoost(PROFILE_ID, 1, FIRST_KEY),
+      (error: unknown) => error instanceof AppError
+        && error.status === 409
+        && error.message === "Você já possui o máximo de poções.",
+    );
+
+    assert.equal(db.coins, 1000);
+    assert.equal(db.potionQuantity, XP_BOOST_SLOTS_PREMIUM);
   });
 });

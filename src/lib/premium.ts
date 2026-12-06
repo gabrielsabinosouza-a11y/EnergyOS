@@ -4,7 +4,8 @@ import {
   VACATION_MAX_DAYS_PER_YEAR,
   STREAK_REPAIR_WINDOW_HOURS,
   STREAK_REPAIR_LIMIT_PER_PERIOD,
-  MUSIC_MAX_FILE_MB,
+  XP_BOOST_SLOTS_FREE,
+  XP_BOOST_SLOTS_PREMIUM,
   type SubscriptionStatus,
 } from "@/config/premium";
 
@@ -18,11 +19,12 @@ export interface PremiumEntitlements {
   isPremium: boolean;
   /** Máximo de escudos de streak que o usuário pode possuir/comprar. */
   maxShieldSlots: number;
+  /** Máximo de poções de XP em dobro que o usuário pode guardar. */
+  maxXpBoostSlots: number;
   canUseVacationMode: boolean;
   canRepairStreak: boolean;
   canSyncGoogleCalendar: boolean;
   canUsePremiumThemes: boolean;
-  canUploadMusic: boolean;
   showPremiumBadge: boolean;
 }
 
@@ -44,22 +46,22 @@ export interface PremiumStatus {
 const FREE_ENTITLEMENTS: PremiumEntitlements = {
   isPremium: false,
   maxShieldSlots: SHIELD_SLOTS_FREE,
+  maxXpBoostSlots: XP_BOOST_SLOTS_FREE,
   canUseVacationMode: false,
   canRepairStreak: false,
   canSyncGoogleCalendar: false,
   canUsePremiumThemes: false,
-  canUploadMusic: false,
   showPremiumBadge: true,
 };
 
 const PREMIUM_ENTITLEMENTS: PremiumEntitlements = {
   isPremium: true,
   maxShieldSlots: SHIELD_SLOTS_PREMIUM,
+  maxXpBoostSlots: XP_BOOST_SLOTS_PREMIUM,
   canUseVacationMode: true,
   canRepairStreak: true,
   canSyncGoogleCalendar: true,
   canUsePremiumThemes: true,
-  canUploadMusic: true,
   showPremiumBadge: true,
 };
 
@@ -75,8 +77,9 @@ export function freeEntitlements(): PremiumEntitlements {
 export const PREMIUM_LIMITS = {
   SHIELD_SLOTS_FREE,
   SHIELD_SLOTS_PREMIUM,
+  XP_BOOST_SLOTS_FREE,
+  XP_BOOST_SLOTS_PREMIUM,
   VACATION_MAX_DAYS_PER_YEAR,
   STREAK_REPAIR_WINDOW_HOURS,
   STREAK_REPAIR_LIMIT_PER_PERIOD,
-  MUSIC_MAX_FILE_MB,
 } as const;

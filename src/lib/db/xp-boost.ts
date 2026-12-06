@@ -9,6 +9,7 @@ import {
 } from "@/lib/xp-boost";
 import { BadRequestError, ConflictError, NotFoundError } from "../errors";
 import { parseProfileId } from "./validation";
+import { getEntitlements } from "./subscriptions";
 
 export interface UserPotionInventory {
   userId: string;
@@ -46,7 +47,10 @@ export async function purchaseXpBoost(
   idempotencyKey: string,
 ): Promise<{ balance: number; quantity: number }> {
   parseProfileId(profileId);
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > XP_BOOST_MAX_HELD) {
+  // Server-side entitlement: Premium unlocks +1 potion slot. The cap is always
+  // resolved from entitlements here — never trusted from the client.
+  const maxSlots = (await getEntitlements(profileId)).maxXpBoostSlots;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > maxSlots) {
     throw new BadRequestError("Quantidade de poções inválida.");
   }
   if (
@@ -95,10 +99,12 @@ export async function purchaseXpBoost(
     );
     const currentQuantity = inventory.rows[0]?.quantity ?? 0;
 
-    // Reject when the requested purchase would exceed the cap. Both branches
-    // use the exact message/status the UI and tests rely on.
-    if (currentQuantity >= XP_BOOST_MAX_HELD || currentQuantity + quantity > XP_BOOST_MAX_HELD) {
-      console.log("[xp-boost] Cap check failed:", { currentQuantity, quantity, XP_BOOST_MAX_HELD });
+    // Reject when the requested purchase would exceed the plan's cap. Users
+    // who lost Premium and hold more potions than the free limit keep them —
+    // they just cannot buy more until under the cap again. Both branches use
+    // the exact message/status the UI and tests rely on.
+    if (currentQuantity >= maxSlots || currentQuantity + quantity > maxSlots) {
+      console.log("[xp-boost] Cap check failed:", { currentQuantity, quantity, maxSlots });
       throw new ConflictError("Você já possui o máximo de poções.");
     }
 

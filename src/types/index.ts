@@ -34,6 +34,7 @@ export interface User {
   streakShieldCount?: number;
   equippedShieldDesignId?: string;
   featuredAchievementIds?: string[];
+  timesTop1Global?: number;
   role?: UserRole;
   /** Rank mais alto já alcançado (1-4). Nunca diminui. Usado para o rank exibido nunca descer. */
   maxRankTier?: number;
@@ -108,7 +109,7 @@ export interface CohortMember {
   sessionStartTime: string;
 }
 
-export interface PublicProfile {
+export interface ProfileData {
   id: string;
   displayName: string;
   username?: string;
@@ -118,18 +119,24 @@ export interface PublicProfile {
   lastActiveAt?: string;
   currentStreak: number;
   longestStreak: number;
-  weeklyFocusMinutes: number;
+  lifetimeFocusMinutes: number;
   equippedDecorationId?: string;
   timesTop1Global?: number;
   hasCustomBanner?: boolean;
   bannerImageUrl?: string;
   achievements: AchievementProgress[];
+  featuredAchievementIds: string[];
   featuredAchievements: AchievementProgress[];
-  /** Nível/XP do usuário (para o rank badge no perfil público). */
+  /** Nível/XP do usuário. */
   xp?: UserXP;
+  maxRankTier?: number;
+  seenRankTier?: number;
+  isPremium?: boolean;
+}
+
+export interface PublicProfile extends ProfileData {
   isFriend?: boolean;
   isOwner?: boolean;
-  isPremium?: boolean;
 }
 
 export interface FriendSummary {

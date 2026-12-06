@@ -6,6 +6,7 @@ import Image from "next/image";
 import { Check, X, Crown } from "lucide-react";
 import {
   getRank,
+  getRankAsset,
   rankByTier,
   type GetRankResult,
   type RankDef,
@@ -244,9 +245,9 @@ export function RankBadge({
             style={{ transform: "translateX(-120%)", opacity: 0 }}
             aria-hidden
           />
-          {displayRank.emblemPath && emblemLoaded ? (
+          {emblemLoaded ? (
             <Image
-              src={displayRank.emblemPath}
+              src={getRankAsset(displayRank.id)}
               alt={`${displayRank.name} emblem`}
               width={cfg.emblem}
               height={cfg.emblem}
@@ -257,7 +258,7 @@ export function RankBadge({
               onError={() => setEmblemLoaded(false)}
             />
           ) : null}
-          {!displayRank.emblemPath || !emblemLoaded ? (
+          {!emblemLoaded ? (
             <RankEmblemFallback rank={displayRank} size={cfg.emblem} className="block w-full h-full" />
           ) : null}
           <motion.div

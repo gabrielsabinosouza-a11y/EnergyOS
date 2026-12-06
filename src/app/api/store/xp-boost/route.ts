@@ -3,22 +3,26 @@ import { requireAuth } from "@/lib/server-auth";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { AppError, BadRequestError } from "@/lib/errors";
 import { getActiveBoost, getUserPotionInventory, purchaseXpBoost } from "@/lib/db/xp-boost";
-import { XP_BOOST_ITEM_TYPE, XP_BOOST_MAX_HELD } from "@/lib/xp-boost";
+import { XP_BOOST_ITEM_TYPE } from "@/lib/xp-boost";
+import { getEntitlements } from "@/lib/db/subscriptions";
 import { assertObject, parseNumber, ValidationError } from "@/lib/db/validation";
 import { tryCreateNotification } from "@/lib/db/notifications";
+import { XP_BOOST_SLOTS_PREMIUM } from "@/config/premium";
 
 export async function GET(request: NextRequest) {
   try {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    const [inventory, boost] = await Promise.all([
+    const [inventory, boost, entitlements] = await Promise.all([
       getUserPotionInventory(profileId),
       getActiveBoost(profileId),
+      getEntitlements(profileId),
     ]);
     return NextResponse.json({
       quantity: inventory?.quantity ?? 0,
       itemType: XP_BOOST_ITEM_TYPE,
       boost,
+      maxSlots: entitlements.maxXpBoostSlots,
     });
   } catch (error) {
     if (error instanceof AppError) {
@@ -49,9 +53,11 @@ export async function POST(request: NextRequest) {
       throw error;
     }
     const payload = assertObject(body);
+    // Absolute range check (free + premium bound). The per-user cap is
+    // enforced inside purchaseXpBoost from the user's entitlements.
     const quantity = parseNumber(payload.quantity, "Quantidade", {
       min: 1,
-      max: XP_BOOST_MAX_HELD,
+      max: XP_BOOST_SLOTS_PREMIUM,
       integer: true,
     });
     if (typeof payload.idempotencyKey !== "string") {

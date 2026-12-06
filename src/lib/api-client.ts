@@ -1,4 +1,5 @@
-import type { AchievementProgress, Category, DailyCheckin, DailyQuest, DirectMessage, FocusSession, FriendRequest, FriendSummary, GroupDetail, GroupInvite, GroupMessage, GroupPinnedMessage, GroupSummary, Insight, KanbanLabel, KanbanTask, LeagueSnapshot, Metric, PinDurationDays, PublicProfile, QuestProgressWithQuest, StreakDayStatus, Task, User, DailyCheckin as _DailyCheckin, UserDailyTask, UserSearchResult, UserSettings, UserXP, WeeklyPlan, WeeklyPlanItem, WeeklyPlanSeries } from "@/types";
+import type { AchievementProgress, Category, DailyCheckin, DailyQuest, DirectMessage, FocusSession, FriendRequest, FriendSummary, GroupDetail, GroupInvite, GroupMessage, GroupPinnedMessage, GroupSummary, Insight, KanbanLabel, KanbanTask, LeagueSnapshot, Metric, PinDurationDays, ProfileData, PublicProfile, QuestProgressWithQuest, StreakDayStatus, Task, User, DailyCheckin as _DailyCheckin, UserDailyTask, UserSearchResult, UserSettings, UserXP, WeeklyPlan, WeeklyPlanItem, WeeklyPlanSeries } from "@/types";
+import type { UpdateFeaturedAchievementsInput, UpdateFeaturedAchievementsResult } from "@/lib/profile-highlights";
 import type { GoalFrequency } from "@/lib/db/goals";
 import type { GoalLogAction, GoalLogEntry } from "@/lib/db/goal-logs";
 import type { HabitFrequency, HabitWithCompletion } from "@/lib/db/habits";
@@ -227,12 +228,30 @@ export const api = {
 
   // Perfil
   getProfile: () => request<{ user: User }>("/api/profile"),
+  getProfileData: () => request<{ profile: ProfileData }>("/api/profile/data"),
   updateDisplayName: (displayName: string) =>
     request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ displayName }) }),
   updatePhotoUrl: (photoUrl: string) =>
     request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ photoUrl }) }),
-  updateFeaturedAchievements: (achievementIds: string[]) =>
-    request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ featuredAchievements: achievementIds }) }),
+  updateFeaturedAchievements: async (
+    input: UpdateFeaturedAchievementsInput,
+  ): Promise<UpdateFeaturedAchievementsResult> => {
+    try {
+      const result = await request<{ ok: true; user: User }>("/api/profile", {
+        method: "PATCH",
+        body: JSON.stringify({ featuredAchievements: input.achievementIds }),
+      });
+      return {
+        ok: true,
+        featuredAchievementIds: result.user.featuredAchievementIds ?? input.achievementIds,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : "Não foi possível salvar os destaques.",
+      };
+    }
+  },
   updateSeenRankTier: (seenRankTier: number) =>
     request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ seenRankTier }) }),
 
@@ -322,10 +341,26 @@ export const api = {
     request<import("@/lib/premium").PremiumStatus & { claimed: number }>("/api/premium/claim", {
       method: "POST",
     }),
-  linkPremium: (input: { action: "request"; email: string } | { action: "verify"; email: string; code: string }) =>
-    request<{ message?: string; claimed?: number }>("/api/premium/link", {
+  /** Etapa 1 do vínculo de compra: envia código de 6 dígitos para o e-mail usado na compra. */
+  requestPurchaseLinkCode: (email: string) =>
+    request<{ message?: string }>("/api/premium/claim/request", {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify({ email }),
+    }),
+  /** Etapa 2: verifica o código e vincula a compra ao perfil. */
+  verifyPurchaseLinkCode: (email: string, code: string) =>
+    request<{
+      ok: boolean;
+      claimed: number;
+      hasPurchase: boolean;
+      alreadyLinked: boolean;
+      premiumActive: boolean;
+      message?: string;
+      entitlements: import("@/lib/premium").PremiumEntitlements;
+      subscription: import("@/lib/premium").SubscriptionInfo | null;
+    }>("/api/premium/claim/verify", {
+      method: "POST",
+      body: JSON.stringify({ email, code }),
     }),
   /** Registra o início do checkout antes do redirect para a Kiwify (audit-only). */
   premiumCheckoutStarted: (plan: "monthly" | "annual") =>
@@ -698,7 +733,7 @@ export const api = {
     request<{ isFeatured: boolean; featuredOrder?: number }>("/api/achievements", { method: "PATCH", body: JSON.stringify({ achievementId }) }),
 
   // Store
-  getStore: () => request<{ items: import("@/types").StoreItem[]; balance: number; banner: { hasCustomBanner: boolean; bannerImageUrl: string | null; unlocked: boolean }; shieldCount: number; maxShieldSlots?: number; ownedAuras: string[]; seasonalAuraIds?: string[]; season: { id: string; name: string; endsAt: string } | null }>("/api/store", { cache: "no-store" }),
+  getStore: () => request<{ items: import("@/types").StoreItem[]; balance: number; banner: { hasCustomBanner: boolean; bannerImageUrl: string | null; unlocked: boolean }; shieldCount: number; maxShieldSlots?: number; maxXpBoostSlots?: number; ownedAuras: string[]; seasonalAuraIds?: string[]; season: { id: string; name: string; endsAt: string } | null }>("/api/store", { cache: "no-store" }),
   purchaseDecoration: (decorationId: string) =>
     request<{ balance: number }>("/api/store/decorations", { method: "POST", body: JSON.stringify({ decorationId }) }),
   equipDecoration: (decorationId: string | null) =>
@@ -718,7 +753,7 @@ export const api = {
   equipStreakShieldDesign: (shieldDesignId: string) =>
     request<{ success: boolean }>("/api/store/shield-designs", { method: "PATCH", body: JSON.stringify({ shieldDesignId }) }),
   getXpBoost: () =>
-    request<{ quantity: number; itemType: string; boost: import("@/types").ActiveXPBoost | null }>("/api/store/xp-boost"),
+    request<{ quantity: number; itemType: string; boost: import("@/types").ActiveXPBoost | null; maxSlots?: number }>("/api/store/xp-boost"),
   purchaseXpBoost: () => {
     if (xpBoostPurchaseInFlight) return xpBoostPurchaseInFlight;
     const idempotencyKey = globalThis.crypto.randomUUID();

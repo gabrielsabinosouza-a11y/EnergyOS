@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { parkPendingSubscription, recordSubscriptionEvent } from "@/lib/db/subscriptions";
+import {
+  getPurchaseEmailLinkOwner,
+  parkPendingSubscription,
+  recordSubscriptionEvent,
+} from "@/lib/db/subscriptions";
 import { normalizeKiwifyEvent, verifyKiwifySignature } from "@/lib/kiwify-webhook";
 import pool from "@/lib/db";
 
@@ -60,7 +64,9 @@ export async function POST(request: NextRequest) {
     // Vínculo do pedido ao usuário, em ordem de confiança:
     // 1) tracking param (s1 = profileId enviado no checkout);
     // 2) assinatura já conhecida (renovações/cancelamentos);
-    // 3) e-mail do comprador (case-insensitive).
+    // 3) e-mail da conta EnergyOS;
+    // 4) e-mail de compra verificado via código (purchase_email_links);
+    // 5) sem vínculo → pending_subscriptions.
     let profileId: string | undefined;
     if (event.trackingProfileId) {
       const found = await pool.query<{ id: string }>(
@@ -84,6 +90,9 @@ export async function POST(request: NextRequest) {
         [event.buyerEmail],
       );
       profileId = found.rows[0]?.id;
+    }
+    if (!profileId && event.buyerEmail) {
+      profileId = (await getPurchaseEmailLinkOwner(event.buyerEmail)) ?? undefined;
     }
     const subscriptionEvent = {
       ...event,

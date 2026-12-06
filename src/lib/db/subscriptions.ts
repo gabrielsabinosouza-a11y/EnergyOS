@@ -1,7 +1,15 @@
 import pool from "../db";
 import { parseProfileId, ValidationError } from "./validation";
 import { ACCESS_GRANTING_STATUSES, type PremiumPlan, type SubscriptionStatus } from "@/config/premium";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { AppError } from "@/lib/errors";
+import {
+  CLAIM_MAX_ATTEMPTS,
+  claimCodeMatches,
+  claimRateLimitMessage,
+  evaluateClaimRateLimits,
+  hashClaimCode,
+  isValidClaimCodeFormat,
+} from "@/lib/premium-claim";
 import {
   entitlementsFor,
   freeEntitlements,
@@ -449,11 +457,58 @@ export async function claimPendingSubscriptions(
 }
 
 export function hashPremiumLinkCode(profileId: string, buyerEmail: string, code: string): string {
-  return createHash("sha256")
-    .update(`${profileId}:${buyerEmail.trim().toLowerCase()}:${code}`)
-    .digest("hex");
+  return hashClaimCode(profileId, buyerEmail, code);
 }
 
+/**
+ * Registra um pedido de código de vínculo e aplica os rate limits
+ * (3/user/hora, 5/e-mail/hora). Lança AppError 429 quando estourado.
+ * A linha em premium_link_requests é o contador — nunca guarda o código.
+ */
+export async function recordPremiumLinkRequest(
+  profileId: string,
+  buyerEmail: string,
+): Promise<void> {
+  parseProfileId(profileId);
+  const email = buyerEmail.trim().toLowerCase();
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query(
+      `insert into premium_link_requests (profile_id, buyer_email) values ($1, $2)`,
+      [profileId, email],
+    );
+    const counts = await client.query<{ user_last_hour: string; email_last_hour: string }>(
+      `select
+         (select count(*) from premium_link_requests
+          where profile_id = $1 and created_at > now() - interval '1 hour') as user_last_hour,
+         (select count(*) from premium_link_requests
+          where buyer_email = $2 and created_at > now() - interval '1 hour') as email_last_hour`,
+      [profileId, email],
+    );
+    const verdict = evaluateClaimRateLimits({
+      userLastHour: Number(counts.rows[0]?.user_last_hour ?? 0),
+      emailLastHour: Number(counts.rows[0]?.email_last_hour ?? 0),
+    });
+    if (!verdict.ok) {
+      await client.query("rollback");
+      throw new AppError(429, claimRateLimitMessage(verdict.scope));
+    }
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Cria/sobrescreve o desafio de vínculo (código hasheado, 10 min, 1 por
+ * profile). Retorna false quando o cooldown de reenvio de 60s está ativo.
+ * O desafio é criado MESMO sem compra pendente — o vínculo é mantido para
+ * webhooks futuros (Pix/boleto) ativarem o Premium automaticamente.
+ */
 export async function createPremiumLinkChallenge(
   profileId: string,
   buyerEmail: string,
@@ -464,12 +519,7 @@ export async function createPremiumLinkChallenge(
   const codeHash = hashPremiumLinkCode(profileId, email, code);
   const result = await pool.query(
     `insert into premium_link_challenges (profile_id, buyer_email, code_hash, expires_at)
-     select $1, $2, $3, now() + interval '10 minutes'
-     where exists (
-       select 1 from pending_subscriptions
-       where claimed_by is null and lower(buyer_email) = $2
-         and status = any($4::text[]) and access_until > now()
-     )
+     values ($1, $2, $3, now() + interval '10 minutes')
      on conflict (profile_id)
      do update set buyer_email = excluded.buyer_email,
                    code_hash = excluded.code_hash,
@@ -478,51 +528,120 @@ export async function createPremiumLinkChallenge(
                    created_at = now()
      where premium_link_challenges.created_at < now() - interval '60 seconds'
      returning profile_id`,
-    [profileId, email, codeHash, [...ACCESS_GRANTING_STATUSES]],
+    [profileId, email, codeHash],
   );
   return result.rows.length > 0;
 }
 
+export type VerifyLinkResult =
+  | { ok: true; claimed: number; hasPurchase: boolean; alreadyLinked: boolean }
+  | { ok: false; reason: "invalid" | "expired" | "too_many_attempts" | "linked_elsewhere" };
+
+/**
+ * Verifica o código e, em caso de sucesso:
+ *  1. marca o e-mail de compra como vinculado (um e-mail → uma conta);
+ *  2. reprocessa as compras pendentes daquele e-mail pelo mesmo caminho do
+ *     webhook (claimPendingSubscriptions → subscriptions).
+ * O código é de uso único: o desafio é apagado após a verificação.
+ */
 export async function verifyPremiumLinkChallenge(
   profileId: string,
   buyerEmail: string,
   code: string,
-): Promise<number> {
+): Promise<VerifyLinkResult> {
   parseProfileId(profileId);
   const email = buyerEmail.trim().toLowerCase();
-  const expected = Buffer.from(hashPremiumLinkCode(profileId, email, code), "hex");
+  if (!isValidClaimCodeFormat(code)) return { ok: false, reason: "invalid" };
+
   const client = await pool.connect();
   try {
     await client.query("begin");
-    const result = await client.query<{ code_hash: string; attempts: number }>(
-      `select code_hash, attempts from premium_link_challenges
-       where profile_id = $1 and lower(buyer_email) = $2 and expires_at > now()
+    const result = await client.query<{ code_hash: string; attempts: number; expires_at: Date | string }>(
+      `select code_hash, attempts, expires_at from premium_link_challenges
+       where profile_id = $1 and lower(buyer_email) = $2
        for update`,
       [profileId, email],
     );
     const challenge = result.rows[0];
-    if (!challenge || challenge.attempts >= 5) {
+    if (!challenge) {
       await client.query("rollback");
-      return 0;
+      return { ok: false, reason: "expired" };
+    }
+    if (new Date(challenge.expires_at).getTime() <= Date.now()) {
+      await client.query(`delete from premium_link_challenges where profile_id = $1`, [profileId]);
+      await client.query("commit");
+      return { ok: false, reason: "expired" };
+    }
+    if (challenge.attempts >= CLAIM_MAX_ATTEMPTS) {
+      await client.query(`delete from premium_link_challenges where profile_id = $1`, [profileId]);
+      await client.query("commit");
+      return { ok: false, reason: "too_many_attempts" };
     }
 
-    const actual = Buffer.from(challenge.code_hash, "hex");
-    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    if (!claimCodeMatches(challenge.code_hash, profileId, email, code.trim())) {
       await client.query(
         `update premium_link_challenges set attempts = attempts + 1 where profile_id = $1`,
         [profileId],
       );
       await client.query("commit");
-      return 0;
+      return { ok: false, reason: "invalid" };
     }
 
     await client.query(`delete from premium_link_challenges where profile_id = $1`, [profileId]);
+
+    // Um e-mail de compra pertence a UMA conta. Idempotente para o mesmo
+    // profile; conflita quando já vinculado a outro.
+    const linkInsert = await client.query<{ profile_id: string }>(
+      `insert into purchase_email_links (profile_id, buyer_email)
+       values ($1, $2)
+       on conflict (buyer_email) do nothing
+       returning profile_id`,
+      [profileId, email],
+    );
+    let alreadyLinked = false;
+    if (linkInsert.rows.length === 0) {
+      const owner = await client.query<{ profile_id: string }>(
+        `select profile_id from purchase_email_links where buyer_email = $1`,
+        [email],
+      );
+      if (owner.rows[0]?.profile_id !== profileId) {
+        await client.query("rollback");
+        return { ok: false, reason: "linked_elsewhere" };
+      }
+      alreadyLinked = true;
+    }
     await client.query("commit");
-    return await claimPendingSubscriptions(profileId, email);
+
+    // Reprocessa compras pendentes do e-mail — fora da transação do desafio,
+    // pois claimPendingSubscriptions abre a sua própria.
+    const claimed = await claimPendingSubscriptions(profileId, email);
+    const hasPurchase = await hasPendingPurchaseForEmail(email);
+    return { ok: true, claimed, hasPurchase, alreadyLinked };
   } catch (error) {
     await client.query("rollback");
     throw error;
   } finally {
     client.release();
   }
+}
+
+/** Existe compra pendente (ainda não reivindicada) para o e-mail? */
+export async function hasPendingPurchaseForEmail(email: string): Promise<boolean> {
+  const result = await pool.query<{ ok: boolean }>(
+    `select exists(
+       select 1 from pending_subscriptions
+       where claimed_by is null and lower(buyer_email) = $1
+     ) as ok`,
+    [email.trim().toLowerCase()],
+  );
+  return result.rows[0]?.ok === true;
+}
+
+/** profile_id dono de um e-mail de compra já verificado, ou null. */
+export async function getPurchaseEmailLinkOwner(email: string): Promise<string | null> {
+  const result = await pool.query<{ profile_id: string }>(
+    `select profile_id from purchase_email_links where buyer_email = $1 limit 1`,
+    [email.trim().toLowerCase()],
+  );
+  return result.rows[0]?.profile_id ?? null;
 }

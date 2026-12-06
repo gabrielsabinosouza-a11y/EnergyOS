@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { rankByTier, rankForLevel } from "@/lib/ranks";
+import { getRankAsset, rankByTier, rankForLevel } from "@/lib/ranks";
 import { levelFromXP } from "@/lib/xp-levels";
 
 export type LevelBadgeSize = "xs" | "sm" | "md" | "lg" | "xl";
@@ -64,7 +64,7 @@ export function LevelBadge({ level, xp, size = "md", glow, className }: LevelBad
         />
       )}
       <Image
-        src={levelIconSrc(resolved, px)}
+        src={getRankAsset(rank.id)}
         alt={`Ícone do nível ${rank.name}`}
         width={px}
         height={px}

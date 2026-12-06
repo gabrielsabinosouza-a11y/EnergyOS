@@ -33,6 +33,10 @@ export const RANK_IDS = {
 export type RankId = (typeof RANK_IDS)[keyof typeof RANK_IDS];
 export type RankTier = 1 | 2 | 3 | 4;
 
+export function getRankAsset(rank: RankId): string {
+  return `/ranks/${rank}.svg`;
+}
+
 /** Configuração de identidade de cada rank (emblema, cor, brilho, glifo de fallback). */
 export interface RankDef {
   id: RankId;
@@ -42,8 +46,6 @@ export interface RankDef {
   color: string;
   /** Cor de brilho (box-shadow / glow). */
   glow: string;
-  /** Caminho do emblema (PNG) em public/ranks/<id>.png. */
-  emblemPath: string;
   /** Glifo do emblema de fallback (SVG inline) quando o PNG ainda não existe. */
   fallbackGlyph: string;
   /** Nome do próximo rank (vazio no Mestre). */
@@ -58,7 +60,6 @@ export const RANKS: Record<RankId, RankDef> = {
     name: "Explorador",
     color: "#4ade80",
     glow: "rgba(74,222,128,0.45)",
-    emblemPath: "/Niveis/derivatives/nivel1-256.webp",
     fallbackGlyph: "🧭",
     nextRankId: RANK_IDS.aprendiz,
   },
@@ -67,8 +68,7 @@ export const RANKS: Record<RankId, RankDef> = {
     name: "Aprendiz",
     color: "#71d4ff",
     glow: "rgba(113,212,255,0.45)",
-    emblemPath: "/Niveis/derivatives/nivel2-256.webp",
-    fallbackGlyph: "📖",
+    fallbackGlyph: "✦",
     nextRankId: RANK_IDS.veterano,
   },
   veterano: {
@@ -76,7 +76,6 @@ export const RANKS: Record<RankId, RankDef> = {
     name: "Veterano",
     color: "#b69cff",
     glow: "rgba(182,156,255,0.45)",
-    emblemPath: "/Niveis/derivatives/nivel3-256.webp",
     fallbackGlyph: "🏅",
     nextRankId: RANK_IDS.mestre,
   },
@@ -85,7 +84,6 @@ export const RANKS: Record<RankId, RankDef> = {
     name: "Mestre",
     color: "#ffb86b",
     glow: "rgba(255,184,107,0.5)",
-    emblemPath: "/Niveis/derivatives/nivel4-256.webp",
     fallbackGlyph: "👑",
   },
 } as const;

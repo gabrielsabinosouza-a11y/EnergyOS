@@ -3,6 +3,7 @@ import type { User } from "@/types";
 import { NotFoundError } from "../errors";
 import { parseProfileId, parseTitle, ValidationError } from "./validation";
 import { isPremiumUser } from "./subscriptions";
+import { MAX_FEATURED_ACHIEVEMENTS } from "@/lib/profile-highlights";
 
 interface ProfileRow {
   id: string;
@@ -20,11 +21,12 @@ interface ProfileRow {
   has_custom_banner: boolean | null;
   banner_image_url: string | null;
   featured_achievements: string[] | null;
+  times_top_1_global: number | null;
   max_rank_tier: number | null;
   seen_rank_tier: number | null;
 }
 
-const PROFILE_COLUMNS = `id, display_name, email, username, photo_url, created_at, last_active_at, current_streak, longest_streak, role, equipped_decoration_id, equipped_shield_design_id, has_custom_banner, banner_image_url, featured_achievements, max_rank_tier, seen_rank_tier`;
+const PROFILE_COLUMNS = `id, display_name, email, username, photo_url, created_at, last_active_at, current_streak, longest_streak, role, equipped_decoration_id, equipped_shield_design_id, has_custom_banner, banner_image_url, featured_achievements, times_top_1_global, max_rank_tier, seen_rank_tier`;
 
 function mapToUser(row: ProfileRow): User {
   return {
@@ -43,6 +45,7 @@ function mapToUser(row: ProfileRow): User {
     hasCustomBanner: row.has_custom_banner ?? false,
     bannerImageUrl: row.banner_image_url ?? undefined,
     featuredAchievementIds: row.featured_achievements ?? undefined,
+    timesTop1Global: Number(row.times_top_1_global ?? 0),
     maxRankTier: row.max_rank_tier ?? 1,
     seenRankTier: row.seen_rank_tier ?? 1,
   };
@@ -51,7 +54,9 @@ function mapToUser(row: ProfileRow): User {
 export async function updateFeaturedAchievements(profileId: string, achievementIds: string[]): Promise<User> {
   parseProfileId(profileId);
   const ids = [...new Set(achievementIds.map((id) => id.trim()).filter(Boolean))];
-  if (ids.length > 6) throw new ValidationError("Você pode destacar no máximo 6 conquistas.");
+  if (ids.length > MAX_FEATURED_ACHIEVEMENTS) {
+    throw new ValidationError(`Você pode destacar no máximo ${MAX_FEATURED_ACHIEVEMENTS} conquistas.`);
+  }
   const client = await pool.connect();
   try {
     await client.query("begin");

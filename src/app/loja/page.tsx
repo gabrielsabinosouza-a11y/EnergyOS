@@ -990,6 +990,7 @@ export default function LojaPage() {
     banner: { hasCustomBanner: boolean; bannerImageUrl: string | null; unlocked: boolean };
     shieldCount: number;
     maxShieldSlots?: number;
+    maxXpBoostSlots?: number;
     xpBoostQuantity: number;
     xpBoost: ActiveXPBoost | null;
     ownedAuras?: string[];
@@ -1041,13 +1042,14 @@ export default function LojaPage() {
     try {
       const [data, boost, shieldDesignData] = await Promise.all([
         api.getStore(),
-        api.getXpBoost().catch(() => ({ quantity: 0, itemType: "xp_boost_2x", boost: null })),
+        api.getXpBoost().catch(() => ({ quantity: 0, itemType: "xp_boost_2x", boost: null, maxSlots: undefined })),
         api.getStreakShieldDesigns().catch(() => ({ designs: [], owned: [], equipped: null })),
       ]);
       setStore({
         ...data,
         xpBoostQuantity: boost.quantity,
         xpBoost: boost.boost,
+        xpBoostMaxSlots: boost.maxSlots,
       });
       if (data.ownedAuras) setOwnedAuras(data.ownedAuras);
       setSeasonalSeen(getSeasonalSeen());
@@ -1812,7 +1814,7 @@ export default function LojaPage() {
                 {/* Owned count + active boost */}
                 <div className="mb-3 flex items-center gap-3">
                   <span className="text-xs text-[var(--text-secondary)]">
-                    Você possui: <strong className="text-[#b69cff]">{store.xpBoostQuantity} / {XP_BOOST_MAX_HELD}</strong>
+                    Você possui: <strong className="text-[#b69cff]">{store.xpBoostQuantity} / {store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD}</strong>
                   </span>
                   {xpBoostActive && (
                     <motion.span
@@ -1862,10 +1864,10 @@ export default function LojaPage() {
                     )}
                   </button>
 
-                  {/* Buy button — cap-aware */}
-                  {store.xpBoostQuantity >= XP_BOOST_MAX_HELD ? (
+                  {/* Buy button — cap-aware (per-plan slots) */}
+                  {store.xpBoostQuantity >= (store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD) ? (
                     <span className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-[var(--text-faint)]">
-                      <Lock size={13} /> Inventário cheio ({XP_BOOST_MAX_HELD}/{XP_BOOST_MAX_HELD})
+                      <Lock size={13} /> Inventário cheio ({store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD}/{store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD})
                     </span>
                   ) : (
                     <div className="min-w-0 flex-1">

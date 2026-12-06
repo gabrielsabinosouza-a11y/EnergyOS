@@ -31,6 +31,7 @@ export function XPBadge({
 }: XPBadgeProps) {
   const [open, setOpen] = useState(false);
   const [potionQuantity, setPotionQuantity] = useState(0);
+  const [maxSlots, setMaxSlots] = useState(XP_BOOST_MAX_HELD);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [processing, setProcessing] = useState<"buy" | "use" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +41,7 @@ export function XPBadge({
 
   const levelInfo = levelFromXP(xp);
   const boostActive = remainingSeconds > 0;
-  const atMaxHeld = potionQuantity >= XP_BOOST_MAX_HELD;
+  const atMaxHeld = potionQuantity >= maxSlots;
   const useDisabled = boostActive || potionQuantity <= 0 || processing === "use";
   const buyDisabled = atMaxHeld || processing === "buy";
   const { notifyReward } = useRewardNotifications();
@@ -49,6 +50,7 @@ export function XPBadge({
     try {
       const data = await api.getXpBoost();
       setPotionQuantity(data.quantity ?? 0);
+      setMaxSlots(data.maxSlots ?? XP_BOOST_MAX_HELD);
       const expiresAt = data.boost?.expiresAt ?? null;
       onBoostChange(expiresAt);
       boostRef.current = expiresAt;
@@ -237,7 +239,7 @@ export function XPBadge({
               <FlaskConical size={13} className="mt-1 shrink-0 text-[#b69cff]" />
               <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
                 <span>Você possui:</span>
-                <strong className="text-[#b69cff]">{potionQuantity} / {XP_BOOST_MAX_HELD}</strong>
+                <strong className="text-[#b69cff]">{potionQuantity} / {maxSlots}</strong>
                 <span className="text-[var(--text-faint)]">· {XP_BOOST_ITEM.price} moedas cada</span>
               </div>
             </div>

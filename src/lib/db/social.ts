@@ -1,12 +1,8 @@
 import pool from "../db";
-import type { AchievementProgress, FriendRequest, FriendSummary, PublicProfile, UserSearchResult } from "@/types";
+import type { FriendRequest, FriendSummary, PublicProfile, UserSearchResult } from "@/types";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { parseProfileId, parseTitle, ValidationError } from "./validation";
-import { getStreakInfo } from "./tasks";
-import { getWeeklyFocusMinutesForProfiles } from "./focus";
-import { sundayWeekStartIso, todayIso } from "./dates";
-import { listAchievementProgress } from "./achievements";
-import { getUserXP } from "./xp";
+import { getProfileData } from "./profile-data";
 import { tryCreateNotification } from "./notifications";
 import { getPremiumProfileIds, isPremiumUser } from "./subscriptions";
 
@@ -339,96 +335,11 @@ export async function assertFriends(profileId: string, otherId: string): Promise
   }
 }
 
-type PublicProfileRow = ProfileLiteRow & {
-  longest_streak: number | null;
-  created_at: Date | string | null;
-  role: string | null;
-  equipped_decoration_id: string | null;
-  has_custom_banner: boolean | null;
-  banner_image_url: string | null;
-  times_top_1_global: number | null;
-  featured_achievements: string[] | null;
-};
-
-const PUBLIC_PROFILE_SELECT = `select id, display_name, username, photo_url, last_active_at, current_streak, longest_streak, created_at, role, equipped_decoration_id, has_custom_banner, banner_image_url, times_top_1_global, featured_achievements
-     from profiles where id = $1`;
-
-/**
- * Single source of truth for "Destaques": `profiles.featured_achievements`
- * (the user's explicit selection, same as Meu perfil) wins; the legacy
- * `user_achievement_progress.is_featured` flags are only a fallback so the
- * two views can never diverge.
- */
-function resolveFeaturedAchievements(
-  achievements: AchievementProgress[],
-  featuredIds: string[] | null | undefined,
-): AchievementProgress[] {
-  if (featuredIds?.length) {
-    const byId = new Map(achievements.map((a) => [a.id, a]));
-    return featuredIds
-      .map((id) => byId.get(id))
-      .filter((a): a is AchievementProgress => Boolean(a?.unlockedTier));
-  }
-  return achievements
-    .filter((item) => item.isFeatured && item.unlockedTier > 0)
-    .sort((a, b) => (a.featuredOrder ?? 99) - (b.featuredOrder ?? 99));
-}
-
 export async function getBasicPublicProfile(viewerId: string, targetId: string): Promise<PublicProfile> {
   parseProfileId(viewerId);
   const otherId = parseProfileId(targetId);
   if (viewerId === otherId) return getPublicProfile(viewerId, otherId);
-
-  // Check the profile exists before running expensive queries
-  const result = await pool.query<PublicProfileRow>(PUBLIC_PROFILE_SELECT, [otherId]);
-  if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
-
-  const row = result.rows[0];
-  const weekStart = sundayWeekStartIso(todayIso());
-  // Run queries in parallel with error isolation: one failing query must not
-  // crash the entire profile endpoint. Each failure logs the error and falls
-  // back to safe defaults so the page still renders.
-  const [minutesResult, achievementsResult, xpResult, premiumResult] = await Promise.allSettled([
-    getWeeklyFocusMinutesForProfiles([otherId], weekStart),
-    listAchievementProgress(otherId),
-    getUserXP(otherId),
-    isPremiumUser(otherId),
-  ]);
-  if (minutesResult.status === "rejected") {
-    console.error("[profile] getWeeklyFocusMinutesForProfiles failed for", otherId, minutesResult.reason);
-  }
-  if (achievementsResult.status === "rejected") {
-    console.error("[profile] listAchievementProgress failed for", otherId, achievementsResult.reason);
-  }
-  if (xpResult.status === "rejected") {
-    console.error("[profile] getUserXP failed for", otherId, xpResult.reason);
-  }
-  const minutesMap = minutesResult.status === "fulfilled" ? minutesResult.value : new Map<string, number>();
-  const achievements = achievementsResult.status === "fulfilled" ? achievementsResult.value : [];
-  const featured = resolveFeaturedAchievements(achievements, row.featured_achievements);
-
-  return {
-    id: row.id,
-    displayName: row.display_name,
-    username: row.username ?? undefined,
-    photoUrl: row.photo_url ?? undefined,
-    role: (row.role as "user" | "admin" | null) ?? "user",
-    createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
-    lastActiveAt: row.last_active_at ? new Date(row.last_active_at).toISOString() : undefined,
-    currentStreak: row.current_streak ?? 0,
-    longestStreak: row.longest_streak ?? 0,
-    weeklyFocusMinutes: minutesMap.get(otherId) ?? 0,
-    equippedDecorationId: row.equipped_decoration_id ?? undefined,
-    timesTop1Global: Number(row.times_top_1_global ?? 0),
-    hasCustomBanner: row.has_custom_banner ?? false,
-    bannerImageUrl: row.banner_image_url ?? undefined,
-    achievements,
-    featuredAchievements: featured,
-    xp: xpResult.status === "fulfilled" ? xpResult.value : undefined,
-    isFriend: false,
-    isOwner: false,
-    isPremium: premiumResult.status === "fulfilled" ? premiumResult.value : false,
-  };
+  return { ...(await getProfileData(otherId)), isFriend: false, isOwner: false };
 }
 
 export async function getPublicProfile(viewerId: string, targetId: string): Promise<PublicProfile> {
@@ -436,72 +347,10 @@ export async function getPublicProfile(viewerId: string, targetId: string): Prom
   const otherId = parseProfileId(targetId);
   const isOwner = viewerId === otherId;
   if (!isOwner) await assertFriends(viewerId, otherId);
-
-  // Check the profile exists before running expensive queries
-  const result = await pool.query<PublicProfileRow>(PUBLIC_PROFILE_SELECT, [otherId]);
-  if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
-
-  // Run all expensive queries in parallel with error isolation.
-  // Previously these ran sequentially (6-7s total), then switched to Promise.all
-  // which reduced latency but meant one failure crashed the entire endpoint.
-  // Now each query is independently caught: a failed sub-query logs the error
-  // and falls back to safe defaults so the profile page always renders.
-  const today = todayIso();
-  const weekStart = sundayWeekStartIso(today);
-  const [streakResult, minutesResult, achievementsResult, xpResult, premiumResult] = await Promise.allSettled([
-    getStreakInfo(otherId, today),
-    getWeeklyFocusMinutesForProfiles([otherId], weekStart),
-    listAchievementProgress(otherId),
-    getUserXP(otherId),
-    isPremiumUser(otherId),
-  ]);
-
-  // Log failures with context so the root cause is visible in server logs.
-  if (streakResult.status === "rejected") {
-    console.error("[profile] getStreakInfo failed for", otherId, streakResult.reason);
-  }
-  if (minutesResult.status === "rejected") {
-    console.error("[profile] getWeeklyFocusMinutesForProfiles failed for", otherId, minutesResult.reason);
-  }
-  if (achievementsResult.status === "rejected") {
-    console.error("[profile] listAchievementProgress failed for", otherId, achievementsResult.reason);
-  }
-  if (xpResult.status === "rejected") {
-    console.error("[profile] getUserXP failed for", otherId, xpResult.reason);
-  }
-
-  // Extract values with safe fallbacks.
-  const streak = streakResult.status === "fulfilled"
-    ? streakResult.value
-    : { currentStreak: 0, longestStreak: 0, todayQualified: false, todayTotal: 0, shieldCount: 0 };
-  const minutesMap = minutesResult.status === "fulfilled" ? minutesResult.value : new Map<string, number>();
-  const achievements = achievementsResult.status === "fulfilled" ? achievementsResult.value : [];
-
-  const isFriend = isOwner ? undefined : true;
-  const row = result.rows[0];
-  const featured = resolveFeaturedAchievements(achievements, row.featured_achievements);
-
   return {
-    id: row.id,
-    displayName: row.display_name,
-    username: row.username ?? undefined,
-    photoUrl: row.photo_url ?? undefined,
-    role: (row.role as "user" | "admin" | null) ?? "user",
-    createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
-    lastActiveAt: row.last_active_at ? new Date(row.last_active_at).toISOString() : undefined,
-    currentStreak: streak.currentStreak ?? 0,
-    longestStreak: Math.max(streak.longestStreak ?? 0, row.longest_streak ?? 0),
-    weeklyFocusMinutes: minutesMap.get(otherId) ?? 0,
-    equippedDecorationId: row.equipped_decoration_id ?? undefined,
-    timesTop1Global: Number(row.times_top_1_global ?? 0),
-    hasCustomBanner: row.has_custom_banner ?? false,
-    bannerImageUrl: row.banner_image_url ?? undefined,
-    achievements,
-    featuredAchievements: featured,
-    xp: xpResult.status === "fulfilled" ? xpResult.value : undefined,
-    isFriend,
+    ...(await getProfileData(otherId)),
+    isFriend: isOwner ? undefined : true,
     isOwner,
-    isPremium: premiumResult.status === "fulfilled" ? premiumResult.value : false,
   };
 }
 
