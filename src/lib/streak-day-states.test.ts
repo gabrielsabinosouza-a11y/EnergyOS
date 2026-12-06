@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   computeMonthFocusCounts,
+  computeMonthStreakCounts,
   computeStreakDayStates,
   type StreakCalendarDayState,
 } from "./streak-day-states";
@@ -120,4 +121,82 @@ test("computeMonthFocusCounts ignora duplicatas e meses inválidos", () => {
   ]);
   assert.equal(counts[11], 1);
   assert.equal(counts[10], 1);
+});
+
+/* ------------------------------------------------------------------ */
+/*  Caso real: streak cruzando a virada de mês (30/nov → 05/dez)       */
+/* ------------------------------------------------------------------ */
+
+test("virada de mês: streak 6, badge DEZ=5, NOV=1, hoje pending", () => {
+  // Foco: 30/nov e 1,2,4,5/dez. 3/dez protegido por escudo. Hoje 6/dez
+  // ainda sem foco → pending (slot vazio, não conta).
+  const focusDays = [
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-04",
+    "2026-12-05",
+  ];
+  const protectedDays = ["2026-12-03"];
+  const today = "2026-12-06";
+
+  const november = statesForMonth(2026, 10, focusDays, protectedDays, today);
+  const december = statesForMonth(2026, 11, focusDays, protectedDays, today);
+
+  // Anel de dias: 30/nov aparece em novembro, não em dezembro.
+  assert.equal(november["2026-11-30"], "alive");
+  assert.equal(december["2026-11-30"], undefined);
+  assert.equal(december["2026-12-03"], "protected");
+  assert.equal(december["2026-12-06"], "pending");
+
+  // Badge do mês = dias que contam para a sequência (foco ∪ escudo):
+  // dezembro = 1,2,3(protegido),4,5 → 5; novembro = só o dia 30 → 1.
+  const counts = computeMonthStreakCounts(focusDays, protectedDays);
+  assert.equal(counts[11], 5);
+  assert.equal(counts[10], 1);
+
+  // Streak corrente: 30/nov + 1,2,(3 protegido),4,5/dez = 6 dias seguidos.
+  // (O contador em si vive em streak-reconcile; aqui validamos que os
+  // conjuntos de dias são contíguos sem buraco.)
+  const streakDays = new Set([...focusDays, ...protectedDays]);
+  let streak = 0;
+  let cursor = today;
+  // hoje ainda pending → streak termina ontem (5/dez)
+  cursor = "2026-12-05";
+  while (streakDays.has(cursor)) {
+    streak += 1;
+    const [y, m, d] = cursor.split("-").map(Number);
+    const prev = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+    cursor = prev;
+  }
+  assert.equal(streak, 6);
+});
+
+test("hoje com foco feito vira alive e incrementa o badge (5 → 6)", () => {
+  const focusDays = [
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-04",
+    "2026-12-05",
+    "2026-12-06", // hoje completou o foco
+  ];
+  const protectedDays = ["2026-12-03"];
+
+  const december = statesForMonth(2026, 11, focusDays, protectedDays, "2026-12-06");
+  assert.equal(december["2026-12-06"], "alive");
+
+  const counts = computeMonthStreakCounts(focusDays, protectedDays);
+  assert.equal(counts[11], 6);
+});
+
+test("mês de 31 dias gera 31 slots; fevereiro bissexto gera 29", () => {
+  const january = statesForMonth(2026, 0, [], [], "2026-12-06");
+  assert.equal(Object.keys(january).length, 31);
+
+  const feb2024 = statesForMonth(2024, 1, [], [], "2026-12-06");
+  assert.equal(Object.keys(feb2024).length, 29);
+
+  const feb2026 = statesForMonth(2026, 1, [], [], "2026-12-06");
+  assert.equal(Object.keys(feb2026).length, 28);
 });

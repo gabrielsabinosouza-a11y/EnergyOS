@@ -182,8 +182,15 @@ function PolarItem({
 
 /* ─────────────────────────── Relógio central ─────────────────────────── */
 
-function StreakClock() {
+function StreakClock({ photoUrl, userName }: { photoUrl?: string | null; userName?: string | null }) {
   const reduced = useReducedMotion() ?? false;
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const initials = (userName ?? "?")
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
   const hourRaw = useMotionValue(0);
   const minuteRaw = useMotionValue(0);
   const secondRaw = useMotionValue(0);
@@ -245,6 +252,33 @@ function StreakClock() {
       role="img"
       aria-label="Relógio"
     >
+      {/* Foto do usuário ao fundo do dial (atrás dos ponteiros), com véu
+          escuro para contraste. Se a foto falhar/não existir, o dial fica
+          como antes (ou mostra iniciais discretas). */}
+      <div
+        aria-hidden
+        className="absolute inset-0 rounded-full"
+        style={{ background: "rgba(0,0,0,.38)" }}
+      />
+      {photoUrl && !photoFailed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={photoUrl}
+          alt=""
+          draggable={false}
+          onError={() => setPhotoFailed(true)}
+          className="absolute inset-0 h-full w-full rounded-full object-cover"
+          style={{ opacity: 0.56 }}
+        />
+      ) : (
+        <span
+          aria-hidden
+          className="absolute inset-0 flex items-center justify-center font-bold text-white/70"
+          style={{ fontSize: CLOCK_SIZE * 0.34, opacity: 0.56 }}
+        >
+          {initials}
+        </span>
+      )}
       {hand(hourHand, 34, 10, "#FFF", 5)}
       {hand(minuteHand, 50, 10, "#CCC", 5)}
       {hand(secondHand, 58, 2, "#AAA", 1)}
@@ -277,6 +311,10 @@ export interface CircularStreakCalendarProps {
   days: Record<string, StreakCalendarDayState>;
   monthCounts: number[] | null;
   onMonthChange: (delta: number) => void;
+  /** Foto do perfil exibida ao fundo do relógio central (opacidade 56%). */
+  avatarUrl?: string | null;
+  /** Nome usado no fallback de iniciais quando não há foto. */
+  userName?: string | null;
 }
 
 const KIND_LABEL: Record<StreakCalendarDayState, string> = {
@@ -310,6 +348,8 @@ export function CircularStreakCalendar({
   days,
   monthCounts,
   onMonthChange,
+  avatarUrl,
+  userName,
 }: CircularStreakCalendarProps) {
   const reduced = useReducedMotion() ?? false;
   const todayStr = useMemo(() => {
@@ -502,7 +542,7 @@ export function CircularStreakCalendar({
           {...fade(3)}
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
         >
-          <StreakClock />
+          <StreakClock photoUrl={avatarUrl} userName={userName} />
         </motion.div>
       </div>
 
@@ -522,7 +562,8 @@ export function CircularStreakCalendar({
         <button
           type="button"
           onClick={() => onMonthChange(1)}
-          className="icon-button small"
+          disabled={isCurrentMonth}
+          className="icon-button small disabled:cursor-not-allowed disabled:opacity-40"
           aria-label="Próximo mês"
         >
           <ChevronRight size={16} />

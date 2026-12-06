@@ -11,7 +11,7 @@ import { assertCategoryForProfile, resolveDefaultCategoryId } from "./categories
 import { recordMissionProgress } from "./daily-quests";
 import { createNotification } from "./notifications";
 import {
-  computeMonthFocusCounts,
+  computeMonthStreakCounts,
   computeStreakDayStates,
   type StreakCalendarDayState,
 } from "@/lib/streak-day-states";
@@ -439,10 +439,9 @@ export async function getStreakCalendar(
 }
 
 /**
- * Número de DIAS DISTINTOS com foco completo por mês do ano (para o anel de
- * meses do calendário circular), lido da MESMA fonte do contador de streak
- * (focus_sessions, mesma regra de "dia com foco"). Streak quebrada não
- * reduz a contagem; escudo sem foco real não conta.
+ * Dias que contam para a sequência em cada mês do ano (anel de meses do
+ * calendário circular): foco completo ∪ escudo consumido, distintos —
+ * mesma fonte de verdade do contador de streak e do calendário de dias.
  */
 export async function getStreakMonthCounts(
   profileId: string,
@@ -450,12 +449,11 @@ export async function getStreakMonthCounts(
 ): Promise<number[]> {
   parseProfileId(profileId);
 
-  const focusDays = await getFocusDaysBetween(
-    profileId,
-    `${year}-01-01`,
-    `${year + 1}-01-01`,
-  );
-  return computeMonthFocusCounts(focusDays);
+  const [focusDays, protectedDays] = await Promise.all([
+    getFocusDaysBetween(profileId, `${year}-01-01`, `${year + 1}-01-01`),
+    getProtectedDaysBetween(profileId, `${year}-01-01`, `${year + 1}-01-01`),
+  ]);
+  return computeMonthStreakCounts(focusDays, protectedDays);
 }
 
 /** Dias com foco (regra única do streak) no intervalo [from, toExclusive). */

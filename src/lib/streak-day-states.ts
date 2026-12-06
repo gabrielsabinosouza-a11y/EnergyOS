@@ -91,6 +91,27 @@ export function computeMonthFocusCounts(
   return counts;
 }
 
+/**
+ * Contagem de dias que CONTAM PARA A SEQUÊNCIA em cada mês: foco completo
+ * (alive) ∪ dia protegido por escudo (protected). Um dia com foco e escudo
+ * conta uma única vez. É a fonte do badge numérico do anel de meses —
+ * deve ser computada dos mesmos conjuntos que computeStreakDayStates usa.
+ */
+export function computeMonthStreakCounts(
+  focusDays: readonly string[],
+  protectedDays: readonly string[],
+): number[] {
+  const counts = Array.from({ length: 12 }, () => 0);
+  const seen = new Set<string>();
+  for (const day of [...focusDays, ...protectedDays]) {
+    if (seen.has(day)) continue;
+    seen.add(day);
+    const month = Number(day.slice(5, 7)) - 1;
+    if (month >= 0 && month <= 11) counts[month] += 1;
+  }
+  return counts;
+}
+
 /** Dia seguinte a uma data "yyyy-MM-dd" (calendário, sem fuso envolvido). */
 function nextDay(isoDate: string): string {
   const [y, m, d] = isoDate.split("-").map(Number);

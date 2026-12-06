@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import Image from "next/image";
 import { Modal } from "@/components/modal";
 import { api } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-context";
 import { StreakIcon } from "@/components/streak-icon";
 import type { StreakCalendarDayState } from "@/lib/streak-day-states";
 import { todayIso } from "@/lib/db/dates";
@@ -79,6 +80,9 @@ export function StreakCalendarModal({
   onShieldPurchased,
 }: StreakCalendarModalProps) {
   const reduced = useReducedMotion();
+  const { user } = useAuth();
+  const avatarUrl = user?.photoURL ?? null;
+  const userName = user?.displayName ?? null;
   const today = todayIso();
   const [cursorYear, setCursorYear] = useState(Number(today.slice(0, 4)));
   const [cursorMonth, setCursorMonth] = useState(Number(today.slice(5, 7)) - 1);
@@ -132,8 +136,11 @@ export function StreakCalendarModal({
     // Puro (sem setState aninhado em updater): StrictMode invoca updaters
     // duas vezes, o que corrompia o ano nas viradas de mês/ano.
     const total = cursorYear * 12 + cursorMonth + delta;
-    setCursorYear(Math.floor(total / 12));
-    setCursorMonth(((total % 12) + 12) % 12);
+    // Não avança para além do mês corrente (meses futuros não têm dados).
+    const currentTotal = Number(today.slice(0, 4)) * 12 + (Number(today.slice(5, 7)) - 1);
+    const clamped = Math.min(total, currentTotal);
+    setCursorYear(Math.floor(clamped / 12));
+    setCursorMonth(((clamped % 12) + 12) % 12);
   };
 
   // Largura disponível ainda desconhecida no primeiro frame: assume desktop.
@@ -184,6 +191,8 @@ export function StreakCalendarModal({
                       days={days}
                       monthCounts={monthCounts}
                       onMonthChange={changeMonth}
+                      avatarUrl={avatarUrl}
+                      userName={userName}
                     />
                   </div>
                 </ScaledBox>
@@ -207,6 +216,8 @@ export function StreakCalendarModal({
                     days={days}
                     monthCounts={monthCounts}
                     onMonthChange={changeMonth}
+                    avatarUrl={avatarUrl}
+                    userName={userName}
                   />
                   <ShieldSideCircle
                     shieldCount={shieldCount}
