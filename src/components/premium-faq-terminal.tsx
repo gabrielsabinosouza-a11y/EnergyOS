@@ -88,11 +88,7 @@ export function PremiumFaqTerminal({ faqs }: { faqs: Faq[] }) {
   useEffect(() => {
     if (!inView || bootStarted.current) return;
     bootStarted.current = true;
-    if (reduced) {
-      setBootCount(BOOT_TOTAL);
-      setBootDone(true);
-      return;
-    }
+    if (reduced) return;
     bootTyping.current = true;
     let i = 0;
     const step = () => {
@@ -307,6 +303,8 @@ export function PremiumFaqTerminal({ faqs }: { faqs: Faq[] }) {
   };
 
   /* ── Derived render state ───────────────────────────────── */
+  const bootCountShown = reduced && inView ? BOOT_TOTAL : bootCount;
+  const bootDoneShown = bootDone || (reduced && inView === true);
   const statusText =
     status === "idle"
       ? "aguardando comando..."
@@ -320,13 +318,16 @@ export function PremiumFaqTerminal({ faqs }: { faqs: Faq[] }) {
         ? styles.statusDotBusy
         : styles.statusDotDone;
 
-  const bootLine1 = BOOT_LINE_1.slice(0, Math.min(bootCount, BOOT_LINE_1.length));
+  const bootLine1 = BOOT_LINE_1.slice(
+    0,
+    Math.min(bootCountShown, BOOT_LINE_1.length),
+  );
   const bootLine2 = BOOT_LINE_2.slice(
     0,
-    Math.max(0, bootCount - BOOT_LINE_1.length),
+    Math.max(0, bootCountShown - BOOT_LINE_1.length),
   );
-  const bootCursorOnLine1 = !bootDone && bootCount <= BOOT_LINE_1.length;
-  const bootCursorOnLine2 = !bootDone && bootCount > BOOT_LINE_1.length;
+  const bootCursorOnLine1 = !bootDoneShown && bootCountShown <= BOOT_LINE_1.length;
+  const bootCursorOnLine2 = !bootDoneShown && bootCountShown > BOOT_LINE_1.length;
 
   return (
     <div
@@ -432,7 +433,7 @@ export function PremiumFaqTerminal({ faqs }: { faqs: Faq[] }) {
           className={styles.gridWrap}
           variants={gridVariants}
           initial="hidden"
-          animate={bootDone ? "show" : "hidden"}
+          animate={bootDoneShown ? "show" : "hidden"}
           onKeyDown={handleGridKeyDown}
           role="group"
           aria-label="Perguntas frequentes"
