@@ -1049,7 +1049,7 @@ export default function LojaPage() {
         ...data,
         xpBoostQuantity: boost.quantity,
         xpBoost: boost.boost,
-        xpBoostMaxSlots: boost.maxSlots,
+        maxXpBoostSlots: boost.maxSlots ?? data.maxXpBoostSlots,
       });
       if (data.ownedAuras) setOwnedAuras(data.ownedAuras);
       setSeasonalSeen(getSeasonalSeen());

@@ -34,6 +34,7 @@ import { PremiumBadge } from "@/components/premium-badge";
 import { PremiumIcon } from "@/components/premium-icon";
 import { PremiumFaqTerminal } from "@/components/premium-faq-terminal";
 import { PurchaseEmailLink } from "@/components/premium/purchase-email-link";
+import { GlassCard, GlowBar, LedButton, TiltCard } from "@/components/prime/primitives";
 import { getKiwifyCheckoutUrl } from "@/lib/kiwify-checkout";
 import {
   PREMIUM_PRICES,
@@ -62,6 +63,11 @@ const BENEFITS = [
     icon: Sparkles,
     title: "Temas exclusivos para o app",
     desc: "Visuais premium para o energyOS, sazonais e colecionáveis.",
+  },
+  {
+    icon: Sparkles,
+    title: "Tema Prime: visual premium com efeitos 3D, vidro e LED",
+    desc: "Personalize o EnergyOS com superfícies de vidro, profundidade e detalhes luminosos.",
   },
   {
     icon: Shield,
@@ -102,6 +108,7 @@ const COMPARISON: { label: string; free: string | boolean; premium: string | boo
   { label: "Reparo de sequência", free: false, premium: true },
   { label: "Slots de poção XP em dobro", free: `${PREMIUM_LIMITS.XP_BOOST_SLOTS_FREE}`, premium: `${PREMIUM_LIMITS.XP_BOOST_SLOTS_PREMIUM}` },
   { label: "Temas exclusivos", free: false, premium: true },
+  { label: "Tema Prime", free: false, premium: true },
   { label: "Google Calendar sync", free: false, premium: true },
   { label: "Anúncios", free: "Com anúncios", premium: "Sem anúncios" },
 ];
@@ -296,7 +303,11 @@ export default function PremiumPage() {
     let active = true;
     api
       .getPremiumStatus()
-      .then((s) => active && setStatus(s))
+      .then((s) => {
+        if (!active) return;
+        setStatus(s);
+        window.dispatchEvent(new Event("energyos:premium-changed"));
+      })
       .catch(() => active && setLoadError(true));
     return () => {
       active = false;
@@ -325,6 +336,7 @@ export default function PremiumPage() {
     try {
       const res = await api.claimPremium();
       setStatus({ entitlements: res.entitlements, subscription: res.subscription });
+      window.dispatchEvent(new Event("energyos:premium-changed"));
       setClaimMsg(
         res.claimed > 0
           ? res.entitlements.isPremium
@@ -341,7 +353,9 @@ export default function PremiumPage() {
 
   async function refreshStatus() {
     try {
-      setStatus(await api.getPremiumStatus());
+      const current = await api.getPremiumStatus();
+      setStatus(current);
+      window.dispatchEvent(new Event("energyos:premium-changed"));
     } catch {
       /* mantém o status atual */
     }
@@ -542,6 +556,24 @@ export default function PremiumPage() {
         {/* ── BENEFÍCIOS ───────────────────────────────────── */}
         <section id="beneficios" className="mt-20 scroll-mt-24">
           <h2 className="text-center text-2xl font-bold tracking-tight text-white">Tudo que o Premium libera</h2>
+          <TiltCard className="mx-auto mt-8 max-w-3xl">
+            <GlassCard className="prime-preview-card">
+              <div className="prime-preview-scene" aria-hidden="true">
+                <span className="prime-preview-orb prime-preview-orb-blue" />
+                <span className="prime-preview-orb prime-preview-orb-purple" />
+                <div className="prime-preview-window">
+                  <div className="prime-preview-heading"><span>ENERGYOS PRIME</span><strong>Seu ritmo, em foco.</strong></div>
+                  <div className="prime-preview-metrics"><span><small>FOCO HOJE</small><b>02:45</b></span><span><small>SEQUÊNCIA</small><b>12 dias</b></span></div>
+                  <GlowBar value={72} label="Progresso diário" />
+                  <LedButton type="button" onClick={() => document.getElementById("planos")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>Conhecer planos</LedButton>
+                </div>
+              </div>
+              <div className="prime-preview-caption">
+                <Sparkles size={16} aria-hidden="true" />
+                <span><strong>Tema Prime</strong><small>Vidro, efeitos 3D e LED — com leitura confortável.</small></span>
+              </div>
+            </GlassCard>
+          </TiltCard>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {BENEFITS.map(({ icon: Icon, title, desc }, i) => (
               <motion.div

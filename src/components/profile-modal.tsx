@@ -13,6 +13,7 @@ import { Avatar } from "@/components/avatar";
 import { ProfileBanner } from "@/components/profile-banner";
 import { AchievementBadge, Top1GlobalBadge } from "@/lib/achievement-ui";
 import { PremiumBadge } from "@/components/premium-badge";
+import { formatFocusMinutes } from "@/lib/profile-format";
 
 interface ProfileModalProps {
   profileId: string;
@@ -138,9 +139,9 @@ export function ProfileModal({ profileId, onClose }: ProfileModalProps) {
                 <div className="rounded-xl bg-[var(--bg-surface-hover)] p-3 text-center">
                   <div className="flex items-center justify-center gap-1 text-[var(--accent)]">
                     <Timer size={13} />
-                    <span className="font-mono font-bold text-sm">{Math.floor(profile.weeklyFocusMinutes / 60)}h{profile.weeklyFocusMinutes % 60 > 0 ? ` ${profile.weeklyFocusMinutes % 60}` : ""}</span>
+                    <span className="font-mono font-bold text-sm">{formatFocusMinutes(profile.lifetimeFocusMinutes)}</span>
                   </div>
-                  <p className="text-[9px] text-[var(--text-faint)] mt-0.5">h/sem</p>
+                  <p className="text-[9px] text-[var(--text-faint)] mt-0.5">foco na vida</p>
                 </div>
                 <div className="rounded-xl bg-[var(--bg-surface-hover)] p-3 text-center">
                   <div className="flex items-center justify-center gap-1 text-[var(--orange)]">

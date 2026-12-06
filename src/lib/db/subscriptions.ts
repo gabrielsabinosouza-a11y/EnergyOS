@@ -492,7 +492,7 @@ export async function recordPremiumLinkRequest(
     });
     if (!verdict.ok) {
       await client.query("rollback");
-      throw new AppError(429, claimRateLimitMessage(verdict.scope));
+      throw new AppError(claimRateLimitMessage(verdict.scope), 429);
     }
     await client.query("commit");
   } catch (error) {
@@ -501,6 +501,19 @@ export async function recordPremiumLinkRequest(
   } finally {
     client.release();
   }
+}
+
+/** true quando um código foi criado há menos de 60s (cooldown de reenvio). */
+export async function premiumLinkCooldownActive(profileId: string): Promise<boolean> {
+  parseProfileId(profileId);
+  const result = await pool.query<{ active: boolean }>(
+    `select exists(
+       select 1 from premium_link_challenges
+       where profile_id = $1 and created_at > now() - interval '60 seconds'
+     ) as active`,
+    [profileId],
+  );
+  return result.rows[0]?.active === true;
 }
 
 /**
@@ -613,9 +626,10 @@ export async function verifyPremiumLinkChallenge(
     await client.query("commit");
 
     // Reprocessa compras pendentes do e-mail — fora da transação do desafio,
-    // pois claimPendingSubscriptions abre a sua própria.
-    const claimed = await claimPendingSubscriptions(profileId, email);
+    // pois claimPendingSubscriptions abre a sua própria. Consulta a
+    // existência ANTES de reivindicar (depois claimed_by já está preenchido).
     const hasPurchase = await hasPendingPurchaseForEmail(email);
+    const claimed = await claimPendingSubscriptions(profileId, email);
     return { ok: true, claimed, hasPurchase, alreadyLinked };
   } catch (error) {
     await client.query("rollback");

@@ -10,6 +10,7 @@ import {
 } from "@/lib/premium-claim";
 import {
   createPremiumLinkChallenge,
+  premiumLinkCooldownActive,
   recordPremiumLinkRequest,
 } from "@/lib/db/subscriptions";
 
@@ -25,6 +26,14 @@ export async function POST(request: NextRequest) {
     const email = normalizeBuyerEmail(body.email);
     if (!email) {
       return jsonError(400, "Informe um e-mail válido.");
+    }
+
+    // Cooldown de reenvio (60s) antes de consumir a cota horária.
+    if (await premiumLinkCooldownActive(profileId)) {
+      return jsonError(
+        429,
+        "Aguarde um minuto antes de solicitar um novo código.",
+      );
     }
 
     // Rate limits (3/user/hora, 5/e-mail/hora) — lança 429 com msg pt-BR.

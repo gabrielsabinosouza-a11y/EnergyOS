@@ -75,7 +75,7 @@ export function Sidebar({ pathname }: { pathname: string }) {
   const storeSeen = useStoreSeen();
 
   return (
-    <aside className="hidden w-[252px] shrink-0 flex-col border-r border-[var(--border-subtle)] px-6 py-8 lg:fixed lg:inset-y-0 lg:flex lg:h-full">
+    <aside className="prime-sidebar hidden w-[252px] shrink-0 flex-col border-r border-[var(--border-subtle)] px-6 py-8 lg:fixed lg:inset-y-0 lg:flex lg:h-full">
       <Link href="/" className="mb-16 flex items-center gap-3 px-2">
         <span className="relative inline-flex">
           <Image

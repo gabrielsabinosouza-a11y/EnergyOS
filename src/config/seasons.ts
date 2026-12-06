@@ -7,6 +7,8 @@
 
 export type SeasonId = "halloween" | "christmas" | "newyear" | "easter";
 export type SeasonThemeKey = SeasonId;
+export type SavedThemeId = "auto" | "prime" | SeasonId;
+export type ResolvedThemeId = "prime" | SeasonId | null;
 
 export interface SeasonDef {
   id: SeasonId;
@@ -150,6 +152,24 @@ export function getActiveSeason(now: Date = new Date(), override?: SeasonId | nu
     if (now.getTime() >= start.getTime() && now.getTime() <= end.getTime()) return season;
   }
   return null;
+}
+
+/** Free accounts always follow the calendar, regardless of a retained preference. */
+export function resolveTheme({
+  isPremium,
+  savedTheme,
+  date,
+}: {
+  isPremium: boolean;
+  savedTheme?: string | null;
+  date: Date;
+}): ResolvedThemeId {
+  const calendarTheme = getActiveSeason(date)?.id ?? null;
+  if (!isPremium || !savedTheme || savedTheme === "auto") return calendarTheme;
+  if (savedTheme === "prime") return "prime";
+  return SEASONS.some((season) => season.id === savedTheme)
+    ? (savedTheme as SeasonId)
+    : calendarTheme;
 }
 
 /**

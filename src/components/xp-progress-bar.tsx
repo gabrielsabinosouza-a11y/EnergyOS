@@ -104,8 +104,8 @@ export function XpProgressBar({ totalXP, variant = "profile", className, showCap
           className="absolute inset-y-0 left-0 rounded-full"
           style={{
             width: `${p.pct}%`,
-            background: gradient,
-            boxShadow: `0 0 ${nearMax ? 16 : 8}px ${nearMax ? "rgba(250,204,21,.55)" : "rgba(103,232,249,.35)"}`,
+            background: `var(--xp-progress-gradient, ${gradient})`,
+            boxShadow: "var(--xp-progress-glow, 0 0 8px rgba(103,232,249,.35))",
             transition: reduced ? "none" : "width .8s cubic-bezier(.22,1,.36,1)",
           }}
         >

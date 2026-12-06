@@ -5,49 +5,35 @@ import { motion, useReducedMotion } from "framer-motion";
 import { updateProfile } from "firebase/auth";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { auth } from "@/lib/firebase";
-import { streakIconSource } from "@/lib/energy-assets";
 import { AppShell } from "@/components/app-shell";
 import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
 import { api } from "@/lib/api-client";
 import type { DashboardSnapshot } from "@/lib/api-client";
-import type { AchievementProgress, User, UserXP } from "@/types";
-import { AVATAR_UPDATED_EVENT, AvatarUploader } from "@/components/avatar";
+import type { AchievementProgress, ProfileData, User } from "@/types";
+import { AVATAR_UPDATED_EVENT } from "@/components/avatar";
 import { CoinIcon } from "@/components/coin-icon";
 import { XpIcon } from "@/components/xp-icon";
-import { ProfileBanner } from "@/components/profile-banner";
-import { LevelCard } from "@/components/profile/level-card";
-import { ProfileRoleBadge } from "@/components/profile/role-badge";
-import { PremiumBadge } from "@/components/premium-badge";
-import { DestaquesCard } from "@/components/profile/destaques-card";
 import { uploadToCloudinary } from "@/lib/media";
-import type { RankTier } from "@/lib/ranks";
-import Image from "next/image";
 import {
   BedDouble,
   Lock,
   X,
-  Pencil,
   Check,
   Loader2,
-  Trophy,
-  Timer,
   Sparkles,
-  Camera,
   Mail,
   CalendarDays,
 } from "lucide-react";
 import {
   CATEGORY_COLORS,
   AchievementIcon,
-  AchievementTile,
-  AchievementAddSlot,
   achievementThresholds,
-  Top1GlobalBadge,
 } from "@/lib/achievement-ui";
+import { AchievementsGrid, HighlightedAchievements, ProfileHeader, ProfileStats } from "@/components/profile/shared-profile";
+import { toggleFeaturedAchievement } from "@/lib/profile-highlights";
+import { APP_TOAST_EVENT } from "@/lib/focus-conflict";
 import { MonthlyRecapPremium } from "@/components/dashboard/monthly-recap-premium";
-// Keep the old import for fallback if needed
-import { MonthlyRecap } from "@/components/dashboard/monthly-recap";
 import type { MonthlyRecap as MonthlyRecapType } from "@/types";
 import { formatStat } from "@/lib/format";
 import { todayIso } from "@/lib/db/dates";
@@ -76,19 +62,6 @@ async function fileToDataUrl(file: File): Promise<string> {
 /*  Animation variants                                                */
 /* ------------------------------------------------------------------ */
 
-const stagger = {
-  hidden: {},
-  visible: { transition: { staggerChildren: 0.05 } },
-};
-const fadeUp = {
-  hidden: { opacity: 0, y: 12 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.35, ease: "easeOut" as const } },
-};
-
-const FEATURED_SIZE = 92;
-const GRID_SIZE = 104;
-const MAX_FEATURED_ACHIEVEMENTS = 6;
-
 /* ------------------------------------------------------------------ */
 /*  Achievement detail modal                                          */
 /* ------------------------------------------------------------------ */
@@ -98,11 +71,13 @@ function AchievementModal({
   onClose,
   isOwn,
   onToggleFeatured,
+  saving,
 }: {
   achievement: AchievementProgress;
   onClose: () => void;
   isOwn: boolean;
-  onToggleFeatured?: () => void;
+  onToggleFeatured?: () => void | Promise<boolean>;
+  saving?: boolean;
 }) {
   const colors = CATEGORY_COLORS[achievement.category] ?? { primary: "#71d4ff", bg: "rgba(113,212,255,0.12)", glow: "rgba(113,212,255,0.4)" };
   const isEarned = achievement.unlockedTier > 0;
@@ -201,8 +176,9 @@ function AchievementModal({
 
         {isOwn && isEarned && onToggleFeatured && (
           <button
-            onClick={onToggleFeatured}
-            className="w-full rounded-xl py-2.5 text-xs font-semibold transition"
+            onClick={() => void onToggleFeatured()}
+            disabled={saving}
+            className="w-full rounded-xl py-2.5 text-xs font-semibold transition disabled:opacity-50"
             style={{
               background: achievement.isFeatured ? "rgba(248,113,113,0.12)" : colors.bg,
               color: achievement.isFeatured ? "var(--red)" : colors.primary,
@@ -242,63 +218,41 @@ export default function PerfilPage() {
   const [equippedDecorationId, setEquippedDecorationId] = useState<string | undefined>();
   const [dashboard, setDashboard] = useState<DashboardSnapshot | null>(null);
   const [dbUser, setDbUser] = useState<User | null>(null);
+  const [profileData, setProfileData] = useState<ProfileData | null>(null);
   const [settingsCoins, setSettingsCoins] = useState<number | null>(null);
   const [showPremiumBadge, setShowPremiumBadge] = useState(true);
-  const [profileStreak, setProfileStreak] = useState<{ current: number; longest: number } | null>(null);
-  const [lifetimeFocusMinutes, setLifetimeFocusMinutes] = useState(0);
-  const [achievements, setAchievements] = useState<AchievementProgress[]>([]);
   const [featuredAchievementIds, setFeaturedAchievementIds] = useState<string[]>([]);
-  const [savedFeaturedAchievementIds, setSavedFeaturedAchievementIds] = useState<string[]>([]);
   const [featuredSaving, setFeaturedSaving] = useState(false);
-  const [featuredError, setFeaturedError] = useState("");
   const [selectedAchievement, setSelectedAchievement] = useState<AchievementProgress | null>(null);
-  const [showPicker, setShowPicker] = useState(false);
   const [recaps, setRecaps] = useState<MonthlyRecapType[]>([]);
   const [generatingRecap, setGeneratingRecap] = useState(false);
   const [recapError, setRecapError] = useState("");
   const [recapSuccess, setRecapSuccess] = useState("");
-  const [xp, setXp] = useState<UserXP | null>(null);
-  const [xpLoaded, setXpLoaded] = useState(false);
   const [bannerSaving, setBannerSaving] = useState(false);
   const [bannerError, setBannerError] = useState("");
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const reduced = useReducedMotion();
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?.uid) return;
     let active = true;
     Promise.all([
       api.getDashboard().catch((e) => { console.error("[perfil] falha ao carregar dashboard:", e); return null; }),
-      api.getAchievements().catch((e) => { console.error("[perfil] falha ao carregar conquistas:", e); return null; }),
       api.getRecaps().catch((e) => { console.error("[perfil] falha ao carregar recaps:", e); return null; }),
       api.getProfile().catch((e) => { console.error("[perfil] falha ao carregar perfil:", e); return null; }),
-      api.getFocusData().catch((e) => { console.error("[perfil] falha ao carregar foco:", e); return null; }),
+      api.getProfileData().catch((e) => { console.error("[perfil] falha ao carregar dados do perfil:", e); return null; }),
       api.getSettings().catch((e) => { console.error("[perfil] falha ao carregar configurações:", e); return null; }),
-    ]).then(([dash, ach, recapResult, profileResult, focusResult, settingsResult]) => {
+    ]).then(([dash, recapResult, profileResult, profileDataResult, settingsResult]) => {
       if (!active) return;
       if (dash) setDashboard(dash);
-      if (ach) setAchievements(ach.achievements);
-      if (ach) {
-        const persistedIds = profileResult?.user?.featuredAchievementIds;
-        const initialIds = persistedIds?.length
-          ? persistedIds
-          : ach.achievements
-              .filter((achievement) => achievement.isFeatured && achievement.unlockedTier > 0)
-              .sort((a, b) => (a.featuredOrder ?? 0) - (b.featuredOrder ?? 0))
-              .map((achievement) => achievement.id);
-        setFeaturedAchievementIds(initialIds.slice(0, MAX_FEATURED_ACHIEVEMENTS));
-        setSavedFeaturedAchievementIds(initialIds.slice(0, MAX_FEATURED_ACHIEVEMENTS));
+      if (profileDataResult?.profile) {
+        setProfileData(profileDataResult.profile);
+        setFeaturedAchievementIds(profileDataResult.profile.featuredAchievementIds);
       }
       if (recapResult?.recaps) setRecaps(recapResult.recaps);
       if (profileResult?.user?.photoUrl) setPhotoUrl(profileResult.user.photoUrl);
-      
-      if (focusResult) {
-        setLifetimeFocusMinutes(focusResult.lifetimeFocusMinutes);
-        setXp(focusResult.xp ?? null);
-        setXpLoaded(true);
-      }
       if (profileResult?.user) setDbUser(profileResult.user);
-      if (profileResult?.user?.equippedDecorationId) setEquippedDecorationId(profileResult.user.equippedDecorationId);
+      setEquippedDecorationId(profileDataResult?.profile.equippedDecorationId ?? profileResult?.user?.equippedDecorationId);
       if (settingsResult) {
         setSettingsCoins(settingsResult.coins);
         setShowPremiumBadge(settingsResult.showPremiumBadge !== false);
@@ -317,40 +271,27 @@ export default function PerfilPage() {
     );
   }
 
-  const displayName = user.displayName ?? "Usuário";
+  const displayName = profileData?.displayName ?? user.displayName ?? "Usuário";
   const currentRecapMonth = `${todayIso().slice(0, 7)}-01`;
-  const avatarSrc = photoUrl ?? user.photoURL ?? undefined;
-  const createdRaw = (dbUser?.createdAt || user.metadata.creationTime) || undefined;
+  const avatarSrc = profileData?.photoUrl ?? photoUrl ?? user.photoURL ?? undefined;
+  const createdRaw = profileData?.createdAt ?? dbUser?.createdAt ?? user.metadata.creationTime ?? undefined;
   const createdAt = createdRaw
     ? new Date(createdRaw).toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })
     : "—";
-  const username = dbUser?.username ?? (user as { username?: string }).username;
+  const username = profileData?.username ?? dbUser?.username ?? (user as { username?: string }).username;
   const email = dbUser?.email ?? user.email;
-  const hasBanner = dbUser?.hasCustomBanner === true;
-  const bannerImageUrl = dbUser?.bannerImageUrl ?? null;
+  const hasBanner = profileData?.hasCustomBanner ?? dbUser?.hasCustomBanner ?? false;
+  const bannerImageUrl = profileData?.bannerImageUrl ?? dbUser?.bannerImageUrl ?? null;
   const coinBalance = settingsCoins ?? dashboard?.user?.coinBalance;
 
-  const streak = profileStreak?.current
-    ?? dashboard?.streak?.currentStreak
-    ?? dashboard?.user?.currentStreak
-    ?? 0;
-  const longestStreak = Math.max(
-    profileStreak?.longest ?? 0,
-    dashboard?.streak?.longestStreak ?? 0,
-    dashboard?.user?.longestStreak ?? 0,
-    streak,
-  );
-  // Lifetime focus is sourced from completed focus sessions, not XP.
-  const lifetimeFocusH = Math.floor(lifetimeFocusMinutes / 60);
+  const achievements = profileData?.achievements ?? [];
+  const xp = profileData?.xp ?? null;
+  const streak = profileData?.currentStreak ?? 0;
+  const longestStreak = profileData?.longestStreak ?? streak;
+  const lifetimeFocusMinutes = profileData?.lifetimeFocusMinutes ?? 0;
 
-  const featured = featuredAchievementIds
-    .map((id) => achievements.find((achievement) => achievement.id === id))
-    .filter((achievement): achievement is AchievementProgress => Boolean(achievement?.unlockedTier));
-  const featuredIds = new Set(featuredAchievementIds);
   const unlocked = achievements.filter((a) => a.unlockedTier > 0);
-  const locked = achievements.filter((a) => a.unlockedTier === 0);
-  const top1GlobalCount = achievements.find((a) => a.id === "top_1_global")?.currentValue ?? 0;
-  const sorted = [...unlocked, ...locked];
+  const top1GlobalCount = profileData?.timesTop1Global ?? 0;
 
   function startEdit() {
     setName(displayName);
@@ -366,6 +307,7 @@ export default function PerfilPage() {
     try {
       await updateProfile(auth.currentUser, { displayName: name.trim() });
       await api.updateDisplayName(name.trim());
+      setProfileData((current) => current ? { ...current, displayName: name.trim() } : current);
       setSaved(true);
       setEditingName(false);
       setTimeout(() => setSaved(false), 2000);
@@ -383,6 +325,7 @@ export default function PerfilPage() {
       try { await updateProfile(auth.currentUser, { photoURL: nextPhotoUrl }); } catch { /* best-effort */ }
     }
     setPhotoUrl(nextPhotoUrl);
+    setProfileData((current) => current ? { ...current, photoUrl: nextPhotoUrl } : current);
     window.dispatchEvent(new CustomEvent(AVATAR_UPDATED_EVENT, { detail: { photoUrl: nextPhotoUrl } }));
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -401,6 +344,7 @@ export default function PerfilPage() {
       const { secureUrl } = await uploadToCloudinary(file);
       await api.updateBannerImage(secureUrl);
       setDbUser((u) => (u ? { ...u, bannerImageUrl: secureUrl, hasCustomBanner: true } : u));
+      setProfileData((current) => current ? { ...current, bannerImageUrl: secureUrl, hasCustomBanner: true } : current);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch {
@@ -411,33 +355,62 @@ export default function PerfilPage() {
     }
   }
 
-  async function handleToggleFeatured(achievementId: string) {
-    setFeaturedError("");
-    setFeaturedAchievementIds((current) => {
-      if (current.includes(achievementId)) return current.filter((id) => id !== achievementId);
-      if (current.length >= MAX_FEATURED_ACHIEVEMENTS) {
-        setFeaturedError("Você pode destacar no máximo 6 conquistas.");
-        return current;
-      }
-      return [...current, achievementId];
-    });
-    setSelectedAchievement((current) =>
-      current?.id === achievementId ? { ...current, isFeatured: !current.isFeatured } : current,
+  async function handleToggleFeatured(achievementId: string): Promise<boolean> {
+    if (featuredSaving) return false;
+    const update = toggleFeaturedAchievement(
+      featuredAchievementIds,
+      achievementId,
+      new Set(unlocked.map((achievement) => achievement.id)),
     );
-  }
+    if (!update.ok) {
+      window.dispatchEvent(new CustomEvent(APP_TOAST_EVENT, {
+        detail: { title: "Destaques não atualizados", description: update.error, variant: "error" },
+      }));
+      return false;
+    }
 
-  async function saveFeaturedAchievements() {
     setFeaturedSaving(true);
-    setFeaturedError("");
     try {
-      const result = await api.updateFeaturedAchievements(featuredAchievementIds);
-      const savedIds = result.user.featuredAchievementIds ?? featuredAchievementIds;
+      const result = await api.updateFeaturedAchievements({ achievementIds: update.achievementIds });
+      if (!result.ok) {
+        window.dispatchEvent(new CustomEvent(APP_TOAST_EVENT, {
+          detail: { title: "Destaques não salvos", description: result.error, variant: "error" },
+        }));
+        return false;
+      }
+
+      const savedIds = result.featuredAchievementIds;
       setFeaturedAchievementIds(savedIds);
-      setSavedFeaturedAchievementIds(savedIds);
-      setSaved(true);
-      window.setTimeout(() => setSaved(false), 2000);
+      setProfileData((current) => {
+        if (!current) return current;
+        const selected = new Set(savedIds);
+        const nextAchievements: AchievementProgress[] = current.achievements.map((achievement) => ({
+          ...achievement,
+          isFeatured: selected.has(achievement.id),
+          featuredOrder: savedIds.indexOf(achievement.id) + 1 || undefined,
+        }));
+        return {
+          ...current,
+          achievements: nextAchievements,
+          featuredAchievementIds: savedIds,
+          featuredAchievements: savedIds
+            .map((id) => nextAchievements.find((achievement) => achievement.id === id))
+            .filter((achievement): achievement is AchievementProgress => Boolean(achievement)),
+        };
+      });
+      setSelectedAchievement((current) => current
+        ? { ...current, isFeatured: savedIds.includes(current.id) }
+        : current);
+      return true;
     } catch (error) {
-      setFeaturedError(error instanceof Error ? error.message : "Não foi possível salvar os destaques.");
+      window.dispatchEvent(new CustomEvent(APP_TOAST_EVENT, {
+        detail: {
+          title: "Destaques não salvos",
+          description: error instanceof Error ? error.message : "Não foi possível salvar os destaques.",
+          variant: "error",
+        },
+      }));
+      return false;
     } finally {
       setFeaturedSaving(false);
     }
@@ -468,47 +441,29 @@ export default function PerfilPage() {
     }
   }
 
-  function handlePickerSelect(id: string) {
-    if (!featuredIds.has(id)) {
-      handleToggleFeatured(id);
-    }
-    setShowPicker(false);
-  }
-
   const metrics = [
     { icon: "bed", color: "#71d4ff", label: "Sono", kind: "sleep" as const, unit: "h" },
   ];
-
-  const heroStats = [
-    {
-      label: "Streak atual",
-      color: "var(--orange)",
-      value: `${streak} dias`,
-      icon: <Image src={streakIconSource(streak)} alt="streak" width={16} height={16} style={{ objectFit: "contain" }} unoptimized />,
-      glow: "0 0 22px -8px rgba(255,184,107,0.16)",
-    },
-    {
-      label: "Maior sequência",
-      color: "var(--orange)",
-      value: `${longestStreak} dias`,
-      icon: <Image src={streakIconSource(longestStreak)} alt="streak" width={16} height={16} style={{ objectFit: "contain" }} unoptimized />,
-      glow: "0 0 22px -8px rgba(255,184,107,0.12)",
-    },
-    {
-      label: "Conquistas",
-      color: "var(--accent)",
-      value: `${unlocked.length}/${achievements.length}`,
-      icon: <Trophy size={16} />,
-      glow: "0 0 22px -8px rgba(113,212,255,0.16)",
-    },
-    {
-      label: "Foco na vida",
-      color: "var(--purple)",
-      value: `${lifetimeFocusH}h`,
-      icon: <Timer size={16} />,
-      glow: "0 0 22px -8px rgba(182,156,255,0.16)",
-    },
-  ];
+  const nameEditor = editingName ? (
+    <div className="flex items-center justify-center gap-2 sm:justify-start">
+      <input
+        autoFocus
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") void saveName();
+          if (event.key === "Escape") setEditingName(false);
+        }}
+        className="auth-input !py-1.5 !text-base flex-1"
+      />
+      <button onClick={() => void saveName()} disabled={saving} className="icon-button small">
+        {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+      </button>
+      <button onClick={() => setEditingName(false)} className="icon-button small">
+        <X size={13} />
+      </button>
+    </div>
+  ) : undefined;
 
   return (
     <AppShell>
@@ -525,236 +480,61 @@ export default function PerfilPage() {
             disabled={bannerSaving}
           />
 
-          {/* ─── Hero header ───────────────────────────────────── */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-            className="glass-card relative mb-6 overflow-hidden"
-          >
-            {/* subtle ambient tint matching equipped frame rarity */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background: "radial-gradient(ellipse at 30% -10%, rgba(182,156,255,0.10), transparent 55%), radial-gradient(ellipse at 100% 0%, rgba(255,184,107,0.08), transparent 50%)",
-              }}
-            />
-
-            {hasBanner && (
-              <div className="relative">
-                <ProfileBanner imageUrl={bannerImageUrl} alt={`Banner de ${displayName}`} />
-                <button
-                  type="button"
-                  onClick={() => bannerFileRef.current?.click()}
-                  disabled={bannerSaving}
-                  aria-label="Trocar banner"
-                  className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white backdrop-blur-sm transition hover:bg-black/70 disabled:opacity-60"
-                >
-                  {bannerSaving ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />}
-                </button>
-              </div>
-            )}
-
-            <div className={`relative z-[1] p-6 sm:p-8 ${hasBanner ? "pt-0" : ""}`}>
-              <div
-                className={`grid grid-cols-1 gap-6 text-center md:grid-cols-[minmax(0,1fr)_clamp(280px,30%,360px)] md:items-stretch md:gap-8 md:text-left ${
-                  hasBanner ? "-mt-11 pt-5 md:-mt-12 md:pt-6" : ""
-                }`}
-              >
-                <div className="flex min-w-0 flex-col items-center gap-4 md:flex-row md:items-start md:gap-5">
-                <div data-perfil-avatar className="relative z-10 shrink-0 self-start">
-                  <AvatarUploader
-                    photoUrl={avatarSrc}
-                    name={displayName}
-                    size={84}
-                    equippedDecorationId={equippedDecorationId}
-                    onUpload={uploadPhoto}
-                  />
-                </div>
-
-                <div data-perfil-identity className="min-w-0 flex-1">
-                  {editingName ? (
-                    <div className="flex items-center justify-center gap-2 sm:justify-start">
-                      <input
-                        autoFocus
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") saveName();
-                          if (e.key === "Escape") setEditingName(false);
-                        }}
-                        className="auth-input !py-1.5 !text-base flex-1"
-                      />
-                      <button onClick={saveName} disabled={saving} className="icon-button small">
-                        {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-                      </button>
-                      <button onClick={() => setEditingName(false)} className="icon-button small">
-                        <X size={13} />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 sm:justify-start">
-                      <h2 className="min-w-0 font-display text-2xl tracking-[-0.03em] [overflow-wrap:anywhere]">{displayName}</h2>
-                      {top1GlobalCount > 0 && <Top1GlobalBadge count={top1GlobalCount} compact />}
-                      <ProfileRoleBadge role={dbUser?.role ?? dashboard?.user?.role} username={username} />
-                      {dbUser?.isPremium && showPremiumBadge && <PremiumBadge />}
-                      <button onClick={startEdit} className="icon-button small !h-7 !w-7">
-                        <Pencil size={12} />
-                      </button>
-                    </div>
-                  )}
-                  {username && (
-                    <p className="mt-0.5 max-w-full truncate text-xs text-[var(--text-muted)]">@{username}</p>
-                  )}
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {createdAt}</p>
-                  {saved && <p className="mt-1 text-xs text-[var(--accent)]">Salvo!</p>}
-                  {nameError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{nameError}</p>}
-                  {bannerError && <p className="mt-1 text-xs text-[var(--red)]">{bannerError}</p>}
-                </div>
-                </div>
-
-                {/* Level card — emblema 3D + progresso real (celebração de rank preservada dentro) */}
-                <LevelCard
-                  xp={xp}
-                  unlockedAchievements={unlocked.length}
-                  totalAchievements={achievements.length}
-                  loading={!xpLoaded}
-                  maxRankTier={(dbUser?.maxRankTier ?? 1) as RankTier}
-                  seenRankTier={(dbUser?.seenRankTier ?? 1) as RankTier}
-                  markSeen={async (tier) => {
-                    const result = await api.updateSeenRankTier(tier);
-                    setDbUser(result.user);
-                  }}
-                />
-              </div>
-
-              {/* ─── Stats strip ──────────────────────────────── */}
-              <div data-perfil-stats className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {heroStats.map((s) => (
-                  <motion.div
-                    key={s.label}
-                    whileHover={reduced ? undefined : { y: -2 }}
-                    transition={{ duration: 0.15 }}
-                    className="metric-card"
-                    style={{ boxShadow: s.glow }}
-                  >
-                    <div className="metric-caption mb-1" style={{ color: s.color }}>{s.label}</div>
-                    <div className="flex items-center gap-1.5" style={{ color: s.color }}>
-                      {s.icon}
-                      <span className="font-display text-base">{s.value}</span>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-          </motion.div>
-
-          {/* ─── Featured Achievements (Destaques) ─────────────── */}
-          <DestaquesCard
-            delay={0.1}
-            action={
-              <span className="ml-auto flex items-center gap-2">
-                {JSON.stringify(featuredAchievementIds) !== JSON.stringify(savedFeaturedAchievementIds) && (
-                  <button
-                    type="button"
-                    onClick={() => void saveFeaturedAchievements()}
-                    disabled={featuredSaving}
-                    className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[11px] font-semibold text-black disabled:opacity-50"
-                  >
-                    {featuredSaving ? "Salvando..." : "Salvar"}
-                  </button>
-                )}
-              </span>
-            }
-          >
-            {featuredError && <p className="relative mb-3 text-xs text-[var(--red)]">{featuredError}</p>}
-
-            <div className="relative flex flex-wrap justify-center gap-4">
-              {Array.from({ length: MAX_FEATURED_ACHIEVEMENTS }, (_, slot) => {
-                const ach = featured[slot];
-                if (!ach) {
-                  return (
-                    <div key={slot} className="flex shrink-0 flex-col items-center gap-2" style={{ width: FEATURED_SIZE }}>
-                      <AchievementAddSlot
-                        size={FEATURED_SIZE}
-                        onClick={() => setShowPicker(true)}
-                        reduced={!!reduced}
-                      />
-                    </div>
-                  );
-                }
-                return (
-                  <div key={slot} className="flex shrink-0 flex-col items-center gap-2" style={{ width: FEATURED_SIZE }}>
-                    <AchievementTile
-                      achievement={ach}
-                      size={FEATURED_SIZE}
-                      onClick={() => setSelectedAchievement(ach)}
-                      showRemove
-                      onRemove={(e) => {
-                        e.stopPropagation();
-                        handleToggleFeatured(ach.id);
-                      }}
-                      reduced={!!reduced}
-                      feature
-                      showProgress={false}
-                    />
-                    <span className="max-w-full truncate text-center text-[10px] text-[var(--text-muted)]">
-                      {ach.title}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </DestaquesCard>
-
-          {/* ─── Full Achievements Grid ─────────────────────────── */}
-          <motion.section
-            id="conquistas"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.2 }}
-            className="glass-card relative mb-6 overflow-hidden p-6 sm:p-8"
-          >
-            <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 10% 100%, rgba(113,212,255,0.05), transparent 55%)" }} />
-            <div className="relative mb-5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Trophy size={16} className="text-[var(--accent)]" />
-                <span className="text-xs uppercase tracking-[0.15em] text-[var(--accent)]">Conquistas</span>
-              </div>
-              <span className="text-xs text-[var(--text-faint)]">
-                {unlocked.length} de {achievements.length} desbloqueadas
-              </span>
-            </div>
-
-            {achievements.length === 0 ? (
-              <p className="py-6 text-center text-sm text-[var(--text-muted)]">
-                Nenhuma conquista disponível ainda.
-              </p>
-            ) : (
-              <motion.div
-                variants={reduced ? {} : stagger}
-                initial="hidden"
-                animate="visible"
-                className="relative grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4"
-              >
-                {sorted.map((ach) => (
-                  <motion.div key={ach.id} variants={reduced ? {} : fadeUp} className="flex flex-col items-center justify-between gap-2">
-                    <AchievementTile
-                      achievement={ach}
-                      size={GRID_SIZE}
-                      onClick={() => setSelectedAchievement(ach)}
-                      reduced={!!reduced}
-                      feature={featuredIds.has(ach.id)}
-                    />
-                    <span className="line-clamp-2 text-center text-[10px] leading-tight text-[var(--text-secondary)]">
-                      {ach.title}
-                    </span>
-                  </motion.div>
-                ))}
-              </motion.div>
-            )}
-          </motion.section>
+          <ProfileHeader
+            isOwner
+            displayName={displayName}
+            username={username}
+            createdAt={createdRaw}
+            photoUrl={avatarSrc}
+            equippedDecorationId={profileData?.equippedDecorationId ?? equippedDecorationId}
+            hasCustomBanner={hasBanner}
+            bannerImageUrl={bannerImageUrl}
+            role={profileData?.role ?? dbUser?.role ?? dashboard?.user?.role}
+            isPremium={Boolean((profileData?.isPremium ?? dbUser?.isPremium) && showPremiumBadge)}
+            top1GlobalCount={top1GlobalCount}
+            xp={xp}
+            unlockedAchievements={unlocked.length}
+            totalAchievements={achievements.length}
+            maxRankTier={profileData?.maxRankTier ?? dbUser?.maxRankTier}
+            seenRankTier={profileData?.seenRankTier ?? dbUser?.seenRankTier}
+            loadingRank={!profileData}
+            onMarkRankSeen={async (tier) => {
+              const result = await api.updateSeenRankTier(tier);
+              setDbUser(result.user);
+              setProfileData((current) => current ? { ...current, seenRankTier: result.user.seenRankTier } : current);
+            }}
+            onAvatarUpload={uploadPhoto}
+            onEditBanner={() => bannerFileRef.current?.click()}
+            bannerSaving={bannerSaving}
+            nameEditor={nameEditor}
+            onStartEditName={startEdit}
+            savedMessage={saved ? "Salvo!" : undefined}
+            nameError={nameError}
+            bannerError={bannerError}
+          />
+          <ProfileStats
+            currentStreak={streak}
+            longestStreak={longestStreak}
+            unlockedAchievements={unlocked.length}
+            totalAchievements={achievements.length}
+            lifetimeFocusMinutes={lifetimeFocusMinutes}
+            reduced={!!reduced}
+          />
+          <HighlightedAchievements
+            isOwner
+            achievements={achievements}
+            featuredAchievementIds={featuredAchievementIds}
+            saving={featuredSaving}
+            reduced={!!reduced}
+            onToggle={handleToggleFeatured}
+            onSelect={setSelectedAchievement}
+          />
+          <AchievementsGrid
+            achievements={achievements}
+            featuredAchievementIds={featuredAchievementIds}
+            reduced={!!reduced}
+            onSelect={setSelectedAchievement}
+          />
 
           {/* ─── Monthly Recaps ─────────────────────────────────── */}
           <motion.section
@@ -948,61 +728,11 @@ export default function PerfilPage() {
           achievement={selectedAchievement}
           onClose={() => setSelectedAchievement(null)}
           isOwn
+          saving={featuredSaving}
           onToggleFeatured={() => handleToggleFeatured(selectedAchievement.id)}
         />
       )}
 
-      {/* ─── Picker Modal ────────────────────────────────────────── */}
-      {showPicker && (
-        <Modal onClose={() => setShowPicker(false)}>
-          <div className="glass-card w-full max-w-sm overflow-hidden p-6">
-              <div className="mb-4 flex items-center justify-between">
-                <h3 className="font-display text-lg">Escolha uma conquista</h3>
-                <button
-                  onClick={() => setShowPicker(false)}
-                  className="rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--accent-bg)] hover:text-[var(--accent)]"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
-                {unlocked.map((ach) => {
-                  const alreadyFeatured = featuredIds.has(ach.id);
-                  const colors = CATEGORY_COLORS[ach.category] ?? { primary: "#71d4ff", bg: "rgba(113,212,255,0.12)" };
-                  return (
-                    <button
-                      key={ach.id}
-                      onClick={() => handlePickerSelect(ach.id)}
-                      disabled={alreadyFeatured}
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
-                        alreadyFeatured
-                          ? "opacity-40"
-                          : "hover:bg-white/[0.05]"
-                      }`}
-                    >
-                      <div
-                        className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full"
-                        style={{
-                          background: `radial-gradient(circle at 30% 30%, ${colors.primary}, ${colors.bg})`,
-                        }}
-                      >
-                        <AchievementIcon id={ach.id} tier={ach.unlockedTier} size={40} color="#000" fill />
-                      </div>
-                      <span className="text-[var(--text)]">{ach.title}</span>
-                      {alreadyFeatured && <span className="ml-auto text-[10px] text-[var(--text-faint)]">Já destacada</span>}
-                    </button>
-                  );
-                })}
-                {unlocked.length === 0 && (
-                  <p className="py-6 text-center text-sm text-[var(--text-muted)]">
-                    Nenhuma conquista desbloqueada ainda.
-                  </p>
-                )}
-              </div>
-          </div>
-        </Modal>
-      )}
     </AppShell>
   );
 }

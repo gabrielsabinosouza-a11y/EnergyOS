@@ -21,7 +21,7 @@ interface LevelCardProps {
 
 /**
  * Premium level/rank card for the profile header.
- * 3D emblem medallion (PNG artwork from /Niveis), rank name, level,
+ * Rank emblem, rank name, level,
  * real XP progress bar and next-rank milestone. The legacy RankBadge stays
  * mounted inside a clipped wrapper purely for the rank-up celebration
  * overlay — it renders no visible UI.

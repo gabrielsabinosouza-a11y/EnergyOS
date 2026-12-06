@@ -17,6 +17,7 @@ export function useTilt<T extends HTMLElement = HTMLDivElement>(enabled = true) 
     if (!enabled || typeof window === "undefined") return false;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
     if (window.matchMedia("(pointer: coarse)").matches) return false;
+    if ((navigator.hardwareConcurrency || 8) <= 4) return false;
     return true;
   }, [enabled]);
 
@@ -26,6 +27,8 @@ export function useTilt<T extends HTMLElement = HTMLDivElement>(enabled = true) 
     const rect = el.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width - 0.5;
     const py = (e.clientY - rect.top) / rect.height - 0.5;
+    el.style.setProperty("--prime-specular-x", `${(px + 0.5) * 100}%`);
+    el.style.setProperty("--prime-specular-y", `${(py + 0.5) * 100}%`);
     if (frame.current) cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       setStyle({
@@ -36,6 +39,8 @@ export function useTilt<T extends HTMLElement = HTMLDivElement>(enabled = true) 
   }, [canTilt]);
 
   const onMouseLeave = useCallback(() => {
+    ref.current?.style.removeProperty("--prime-specular-x");
+    ref.current?.style.removeProperty("--prime-specular-y");
     setStyle({
       transform: "perspective(900px) rotateX(0deg) rotateY(0deg) scale(1)",
       transition: "transform 500ms cubic-bezier(0.16,1,0.3,1)",
@@ -61,7 +66,7 @@ export function TiltCard({
   return (
     <div
       ref={ref}
-      className={className}
+      className={`prime-tilt-card ${className ?? ""}`}
       style={{ ...style, ...tiltStyle, transformStyle: "preserve-3d" }}
       onMouseMove={onMouseMove}
       onMouseLeave={onMouseLeave}

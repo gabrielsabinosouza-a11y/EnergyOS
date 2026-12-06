@@ -14,16 +14,6 @@ const SIZE_PX: Record<LevelBadgeSize, number> = {
   xl: 88,
 };
 
-/** Derivative bucket per display size (keeps downloads tiny). */
-function derivativeFor(px: number): 64 | 128 | 256 {
-  return px <= 20 ? 64 : px <= 48 ? 128 : 256;
-}
-
-export function levelIconSrc(level: number, px: number): string {
-  const tier = Math.min(Math.max(Math.floor(level) || 1, 1), 4);
-  return `/Niveis/derivatives/nivel${tier}-${derivativeFor(px)}.webp`;
-}
-
 export function levelTitleFor(levelOrXP: number, isXP = false): string {
   const level = isXP ? levelFromXP(levelOrXP).level : Math.min(Math.max(Math.floor(levelOrXP) || 1, 1), 4);
   return rankByTier(rankForLevel(level)).name;

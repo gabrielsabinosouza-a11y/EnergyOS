@@ -13,6 +13,7 @@ import {
   isSeasonPurchasable,
   isSeasonPurchasableNow,
   nextSeasonBoundaryMs,
+  resolveTheme,
   seasonWindowForYear,
   spDateKey,
   type SeasonDef,
@@ -22,6 +23,17 @@ const season = (id: string) => SEASONS.find((s) => s.id === id) as SeasonDef;
 
 /* SP = UTC-3 (no DST). A SP wall-clock date D at 00:00 is D 03:00 UTC. */
 const sp = (iso: string) => new Date(`${iso}-03:00`);
+
+test("resolveTheme applies manual themes only for Premium users", () => {
+  const halloween = sp("2026-10-15T12:00:00");
+  const quietDay = sp("2026-06-15T12:00:00");
+  assert.equal(resolveTheme({ isPremium: false, savedTheme: "christmas", date: quietDay }), null);
+  assert.equal(resolveTheme({ isPremium: false, savedTheme: "prime", date: halloween }), "halloween");
+  assert.equal(resolveTheme({ isPremium: true, savedTheme: "auto", date: halloween }), "halloween");
+  assert.equal(resolveTheme({ isPremium: true, savedTheme: "christmas", date: quietDay }), "christmas");
+  assert.equal(resolveTheme({ isPremium: true, savedTheme: "prime", date: quietDay }), "prime");
+  assert.equal(resolveTheme({ isPremium: true, savedTheme: "unknown", date: quietDay }), null);
+});
 
 test("Halloween window: Oct 1 → Oct 31 23:59:59 SP", () => {
   const hw = season("halloween");

@@ -1,9 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { Camera, Timer, Trophy } from "lucide-react";
+import { Camera, Pencil, Timer, Trophy } from "lucide-react";
 import { AvatarUploader, AvatarWithFrame } from "@/components/avatar";
 import { ProfileBanner } from "@/components/profile-banner";
 import { LevelCard } from "@/components/profile/level-card";
@@ -12,22 +12,16 @@ import { PremiumBadge } from "@/components/premium-badge";
 import { DestaquesCard } from "@/components/profile/destaques-card";
 import { Modal } from "@/components/modal";
 import { streakIconSource } from "@/lib/energy-assets";
-import { AchievementAddSlot, AchievementIcon, AchievementTile, CATEGORY_COLORS } from "@/lib/achievement-ui";
+import { AchievementAddSlot, AchievementIcon, AchievementTile, CATEGORY_COLORS, Top1GlobalBadge } from "@/lib/achievement-ui";
 import { MAX_FEATURED_ACHIEVEMENTS } from "@/lib/profile-highlights";
+import { formatFocusMinutes } from "@/lib/profile-format";
 import type { AchievementProgress, UserXP } from "@/types";
 import type { RankTier } from "@/lib/ranks";
 
 const FEATURED_SIZE = 92;
 const GRID_SIZE = 104;
 
-export function formatFocusMinutes(minutes: number): string {
-  const safeMinutes = Math.max(0, Math.floor(Number.isFinite(minutes) ? minutes : 0));
-  const hours = Math.floor(safeMinutes / 60);
-  const remainder = safeMinutes % 60;
-  if (remainder === 0) return `${hours}h`;
-  if (hours === 0) return `${remainder}min`;
-  return `${hours}h ${remainder}min`;
-}
+export { formatFocusMinutes };
 
 export function formatMemberSince(value?: string): string {
   if (!value) return "—";
@@ -148,7 +142,7 @@ export function ProfileHeader({
                 />
               ) : (
                 <AvatarWithFrame
-                  photoUrl={photoUrl}
+                  photoUrl={photoUrl ?? undefined}
                   name={displayName}
                   size={84}
                   equippedDecorationId={equippedDecorationId}
@@ -163,7 +157,6 @@ export function ProfileHeader({
                     {displayName}
                   </h2>
                 )}
-                {top1GlobalCount > 0 && <span className="inline-flex"><Trophy size={0} className="hidden" /><span className="sr-only">Top 1 Global</span></span>}
                 {top1GlobalCount > 0 && <Top1Badge count={top1GlobalCount} />}
                 <ProfileRoleBadge role={role} username={username} />
                 {isPremium && <PremiumBadge />}
@@ -174,7 +167,7 @@ export function ProfileHeader({
                     className="icon-button small !h-7 !w-7"
                     aria-label="Editar nome"
                   >
-                    <span aria-hidden>✎</span>
+                    <Pencil size={12} />
                   </button>
                 )}
               </div>
@@ -186,15 +179,15 @@ export function ProfileHeader({
             </div>
           </div>
 
-          <LevelCard
+          <RankBadge
+            isOwner={isOwner}
             xp={xp}
             unlockedAchievements={unlockedAchievements}
             totalAchievements={totalAchievements}
             loading={loadingRank}
-            maxRankTier={maxRankTier as RankTier | undefined}
-            seenRankTier={isOwner ? seenRankTier as RankTier | undefined : undefined}
-            markSeen={isOwner ? onMarkRankSeen : undefined}
-            showCelebration={isOwner}
+            maxRankTier={maxRankTier}
+            seenRankTier={seenRankTier}
+            onMarkRankSeen={onMarkRankSeen}
           />
         </div>
       </div>
@@ -203,14 +196,39 @@ export function ProfileHeader({
 }
 
 function Top1Badge({ count }: { count: number }) {
+  return <Top1GlobalBadge count={count} compact />;
+}
+
+export function RankBadge({
+  isOwner,
+  xp,
+  unlockedAchievements,
+  totalAchievements,
+  loading,
+  maxRankTier,
+  seenRankTier,
+  onMarkRankSeen,
+}: {
+  isOwner: boolean;
+  xp: UserXP | null;
+  unlockedAchievements: number;
+  totalAchievements: number;
+  loading?: boolean;
+  maxRankTier?: number;
+  seenRankTier?: number;
+  onMarkRankSeen?: (tier: RankTier) => void | Promise<void>;
+}) {
   return (
-    <span
-      title={`Top 1 Global: ${count} vez(es)`}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300/35 bg-amber-300/10 px-2 py-0.5 text-[9px] font-bold text-amber-300"
-    >
-      <span aria-hidden>♛</span>
-      TOP 1
-    </span>
+    <LevelCard
+      xp={xp}
+      unlockedAchievements={unlockedAchievements}
+      totalAchievements={totalAchievements}
+      loading={loading}
+      maxRankTier={maxRankTier as RankTier | undefined}
+      seenRankTier={isOwner ? seenRankTier as RankTier | undefined : undefined}
+      markSeen={isOwner ? onMarkRankSeen : undefined}
+      showCelebration={isOwner}
+    />
   );
 }
 
@@ -321,7 +339,7 @@ export function HighlightedAchievements({
         )}
         <div className="relative flex flex-wrap justify-center gap-4">
           {(isOwner ? Array.from({ length: MAX_FEATURED_ACHIEVEMENTS }) : featured).map((_, slot) => {
-            const achievement = isOwner ? featured[slot] : featured[slot];
+            const achievement = featured[slot];
             if (!achievement) {
               return (
                 <div key={slot} className="flex shrink-0 flex-col items-center gap-2" style={{ width: FEATURED_SIZE }}>

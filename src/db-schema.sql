@@ -119,6 +119,7 @@ alter table user_settings add column if not exists reminder_checkin_enabled bool
 alter table user_settings add column if not exists reminder_focus_enabled boolean not null default false;
 alter table user_settings add column if not exists reminder_sleep_enabled boolean not null default false;
 alter table user_settings add column if not exists seasonal_themes_enabled boolean not null default true;
+alter table user_settings add column if not exists prime_effects_enabled boolean not null default true;
 
 -- Fuso horário local do usuário (atribuição de dia; default produto).
 alter table user_settings add column if not exists timezone text not null default 'America/Sao_Paulo';

@@ -245,19 +245,17 @@ export function RankBadge({
             style={{ transform: "translateX(-120%)", opacity: 0 }}
             aria-hidden
           />
-          {emblemLoaded ? (
-            <Image
-              src={getRankAsset(displayRank.id)}
-              alt={`${displayRank.name} emblem`}
-              width={cfg.emblem}
-              height={cfg.emblem}
-              priority={size === "lg"}
-              loading={size === "lg" ? "eager" : "lazy"}
-              className="block w-full h-full object-contain drop-shadow-[0_0_14px_rgba(0,0,0,0.45)]"
-              onLoad={() => setEmblemLoaded(true)}
-              onError={() => setEmblemLoaded(false)}
-            />
-          ) : null}
+          <Image
+            src={getRankAsset(displayRank.id)}
+            alt={`${displayRank.name} emblem`}
+            width={cfg.emblem}
+            height={cfg.emblem}
+            priority={size === "lg"}
+            loading={size === "lg" ? "eager" : "lazy"}
+            className={`block h-full w-full object-contain drop-shadow-[0_0_14px_rgba(0,0,0,0.45)] ${emblemLoaded ? "opacity-100" : "opacity-0"}`}
+            onLoad={() => setEmblemLoaded(true)}
+            onError={() => setEmblemLoaded(false)}
+          />
           {!emblemLoaded ? (
             <RankEmblemFallback rank={displayRank} size={cfg.emblem} className="block w-full h-full" />
           ) : null}

@@ -224,7 +224,7 @@ export function Modal({
             role="dialog"
             aria-modal="true"
             tabIndex={-1}
-            className={`relative ${structured ? panelSurfaceClass : panelDefaultClass} ${panelClassName}`}
+            className={`prime-modal-panel relative ${structured ? panelSurfaceClass : panelDefaultClass} ${panelClassName}`}
             initial={panelStart}
             animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
             exit={panelStart}

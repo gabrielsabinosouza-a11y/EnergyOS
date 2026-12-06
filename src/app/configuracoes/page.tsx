@@ -44,6 +44,7 @@ const defaultSettings: SettingsForm = {
   reminderSleepEnabled: false,
   seasonalThemesEnabled: true,
   seasonalTheme: "auto",
+  primeEffectsEnabled: true,
   dailyFocusRankingVisible: true,
   showPremiumBadge: true,
 };
@@ -70,6 +71,7 @@ export default function ConfiguracoesPage() {
   const [activeSection, setActiveSection] = useState("appearance");
   const notificationPermissionState = notificationPermission();
   const reduceMotion = useReducedMotion() ?? false;
+  const isPremium = premiumStatus?.entitlements.isPremium === true;
 
   // Password change state
   const [pwdCurrent, setPwdCurrent] = useState("");
@@ -141,7 +143,11 @@ export default function ConfiguracoesPage() {
     let active = true;
     if (userId) {
       api.getPremiumStatus()
-        .then((current) => active && setPremiumStatus(current))
+        .then((current) => {
+          if (!active) return;
+          setPremiumStatus(current);
+          window.dispatchEvent(new Event("energyos:premium-changed"));
+        })
         .catch(() => active && setPremiumStatus(null));
     }
     return () => {
@@ -431,11 +437,12 @@ export default function ConfiguracoesPage() {
                     status={saveStates.seasonalThemesEnabled}
                     onChange={(value) => persistField("seasonalThemesEnabled", value)}
                   />
+                  {isPremium ? (
                   <div className="settings-control-group">
                     <div className="settings-control-heading">
                       <div>
                         <h3>Tema sazonal</h3>
-                        <p>Automático segue o calendário. Uma escolha manual muda a decoração e a prévia — sem liberar compras fora da temporada.</p>
+                        <p>Automático acompanha o calendário. Temas manuais mudam a decoração e a prévia, sem liberar compras fora da temporada.</p>
                       </div>
                     </div>
                     <div className="season-cards">
@@ -448,6 +455,13 @@ export default function ConfiguracoesPage() {
                           icon: <span aria-hidden="true">{season.id === "christmas" ? "🎄" : season.id === "halloween" ? "🎃" : season.id === "newyear" ? "✨" : "🐣"}</span>,
                           description: `Prévia ${season.name}`,
                         })),
+                        {
+                          id: "prime",
+                          label: "EnergyOS Prime",
+                          colors: ["var(--prime-electric-blue)", "var(--prime-purple)"],
+                          icon: <Sparkles size={18} />,
+                          description: "Vidro, profundidade e LED",
+                        },
                       ].map((season) => (
                         <SeasonCard
                           key={season.id}
@@ -456,13 +470,32 @@ export default function ConfiguracoesPage() {
                           colors={season.colors}
                           icon={season.icon}
                           selected={(form.seasonalTheme ?? "auto") === season.id}
-                          disabled={form.seasonalThemesEnabled === false}
+                          disabled={season.id !== "auto" && season.id !== "prime" && form.seasonalThemesEnabled === false}
                           onClick={() => persistField("seasonalTheme", season.id)}
                         />
                       ))}
                     </div>
                     <SaveStatus state={saveStates.seasonalTheme} />
                   </div>
+                  ) : (
+                    <Link href="/premium" className="prime-locked-card">
+                      <ShieldCheck size={17} aria-hidden="true" />
+                      <span>
+                        <strong>Temas personalizados · Premium</strong>
+                        <small>O tema automático segue o calendário para você.</small>
+                      </span>
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </Link>
+                  )}
+                  {isPremium && (
+                    <ToggleRow
+                      label="Efeitos avançados"
+                      description="Ative ou reduza os efeitos de profundidade, parallax e LED do EnergyOS Prime."
+                      checked={form.primeEffectsEnabled !== false}
+                      status={saveStates.primeEffectsEnabled}
+                      onChange={(value) => persistField("primeEffectsEnabled", value)}
+                    />
+                  )}
                   <div className="settings-control-group">
                     <div className="settings-control-heading">
                       <div><h3>Tema da interface</h3><p>Aplicado imediatamente em todas as telas.</p></div>

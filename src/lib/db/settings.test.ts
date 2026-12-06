@@ -19,3 +19,14 @@ test("partial settings updates only write submitted keys and normalize legacy ti
 test("an empty partial update does not produce an upsert", () => {
   assert.equal(buildSettingsUpsert("profile-1", {}), null);
 });
+
+test("Prime theme and effects are saved as user-scoped settings", () => {
+  const prime = buildSettingsUpsert("profile-1", {
+    seasonalTheme: "prime",
+    primeEffectsEnabled: false,
+  });
+  assert.ok(prime);
+  assert.match(prime.query, /prime_effects_enabled, seasonal_theme/);
+  assert.match(prime.query, /prime_effects_enabled = excluded\.prime_effects_enabled/);
+  assert.deepEqual(prime.values, ["profile-1", false, "prime"]);
+});

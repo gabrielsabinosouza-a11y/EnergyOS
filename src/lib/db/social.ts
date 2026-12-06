@@ -4,7 +4,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { parseProfileId, parseTitle, ValidationError } from "./validation";
 import { getProfileData } from "./profile-data";
 import { tryCreateNotification } from "./notifications";
-import { getPremiumProfileIds, isPremiumUser } from "./subscriptions";
+import { getPremiumProfileIds } from "./subscriptions";
 
 interface ProfileLiteRow {
   id: string;

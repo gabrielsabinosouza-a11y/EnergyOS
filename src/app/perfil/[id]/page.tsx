@@ -2,48 +2,23 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
 import { AppShell } from "@/components/app-shell";
 import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
-import { AvatarWithFrame } from "@/components/avatar";
-import { ProfileBanner } from "@/components/profile-banner";
-import { RankBadgeFromData } from "@/components/rank-badge";
-import { ProfileRoleBadge } from "@/components/profile/role-badge";
-import { PremiumBadge } from "@/components/premium-badge";
-import { DestaquesCard } from "@/components/profile/destaques-card";
 import { useAuthRedirect } from "@/lib/auth-context";
-import { streakIconSource } from "@/lib/energy-assets";
 import { api } from "@/lib/api-client";
 import type { PublicProfile, AchievementProgress } from "@/types";
-import Image from "next/image";
 import {
   Lock,
   X,
-  Trophy,
   Loader2,
   ArrowLeft,
   UserPlus,
   MessageCircle,
 } from "lucide-react";
 import Link from "next/link";
-import { CATEGORY_COLORS, AchievementIcon, AchievementTile, achievementThresholds, Top1GlobalBadge } from "@/lib/achievement-ui";
-
-/* ------------------------------------------------------------------ */
-/*  Animation variants                                                */
-/* ------------------------------------------------------------------ */
-
-const stagger = {
-  hidden: {},
-  visible: { transition: { staggerChildren: 0.06 } },
-};
-const fadeUp = {
-  hidden: { opacity: 0, y: 12 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.35, ease: "easeOut" as const } },
-};
-
-const FEATURED_SIZE = 96;
-const GRID_SIZE = 76;
+import { CATEGORY_COLORS, AchievementIcon, achievementThresholds } from "@/lib/achievement-ui";
+import { AchievementsGrid, HighlightedAchievements, ProfileHeader, ProfileStats } from "@/components/profile/shared-profile";
 
 /* ------------------------------------------------------------------ */
 /*  Achievement Modal (read-only)                                     */
@@ -160,7 +135,6 @@ export default function FriendProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { user, loading: authLoading } = useAuthRedirect({ ifGuest: "/" });
-  const reduced = useReducedMotion();
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -171,7 +145,7 @@ export default function FriendProfilePage() {
   const fetchingRef = useRef(false);
 
   useEffect(() => {
-    if (authLoading || !user || !id) return;
+    if (authLoading || !user?.uid || !id) return;
     if (fetchingRef.current) return;
     fetchingRef.current = true;
     let cancelled = false;
@@ -245,41 +219,9 @@ export default function FriendProfilePage() {
   }
 
   const displayName = profile.displayName;
-  const createdAt = profile.createdAt
-    ? new Date(profile.createdAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })
-    : "—";
-
-  const featured = profile.featuredAchievements ?? [];
-  const sorted = [...(profile.achievements ?? [])];
-  const unlocked = sorted.filter((a) => a.unlockedTier > 0);
-  const locked = sorted.filter((a) => a.unlockedTier === 0);
-  const allSorted = [...unlocked, ...locked];
-
-  const streak = profile.currentStreak;
-  const longestStreak = profile.longestStreak;
-
-  const canView = profile.isFriend || profile.isOwner;
-
-  const heroStats = [
-    {
-      label: "Streak atual",
-      color: "var(--orange)",
-      value: `${streak} dias`,
-      icon: <Image src={streakIconSource(streak)} alt="streak" width={16} height={16} style={{ objectFit: "contain" }} unoptimized />,
-    },
-    {
-      label: "Maior sequência",
-      color: "var(--orange)",
-      value: `${longestStreak} dias`,
-      icon: <Image src={streakIconSource(longestStreak)} alt="streak" width={16} height={16} style={{ objectFit: "contain" }} unoptimized />,
-    },
-    {
-      label: "Foco semanal",
-      color: "var(--purple)",
-      value: `${Math.floor(profile.weeklyFocusMinutes / 60)}h${profile.weeklyFocusMinutes % 60 > 0 ? ` ${profile.weeklyFocusMinutes % 60}min` : ""}`,
-      icon: <Trophy size={16} />,
-    },
-  ];
+  const achievements = profile.achievements ?? [];
+  const featuredAchievementIds = profile.featuredAchievementIds ?? [];
+  const unlocked = achievements.filter((achievement) => achievement.unlockedTier > 0);
 
   return (
     <AppShell>
@@ -321,160 +263,43 @@ export default function FriendProfilePage() {
             </div>
           )}
 
-          {/* ─── Hero header ─────────────────────────────────── */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-            className={`glass-card relative mb-6 overflow-hidden`}
-          >
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background: "radial-gradient(ellipse at 30% -10%, rgba(182,156,255,0.10), transparent 55%), radial-gradient(ellipse at 100% 0%, rgba(255,184,107,0.08), transparent 50%)",
-              }}
-            />
-            {profile.hasCustomBanner && (
-              <ProfileBanner
-                imageUrl={profile.bannerImageUrl}
-                alt={`Banner de ${displayName}`}
-              />
-            )}
-            <div className={`relative z-[1] p-6 sm:p-8 ${profile.hasCustomBanner ? "pt-0" : ""}`}>
-              <div className={`flex items-center gap-5 ${profile.hasCustomBanner ? "-mt-10" : ""} mb-6`}>
-                <div className="relative z-10 shrink-0">
-                  <AvatarWithFrame
-                    photoUrl={profile.photoUrl}
-                    name={displayName}
-                    size={92}
-                    equippedDecorationId={profile.equippedDecorationId}
-                  />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="font-display text-2xl tracking-[-0.03em]">{displayName}</h2>
-                    {(profile.timesTop1Global ?? 0) > 0 && (
-                      <Top1GlobalBadge count={profile.timesTop1Global ?? 0} compact />
-                    )}
-                    <ProfileRoleBadge role={profile.role} username={profile.username} />
-                    {profile.isPremium && <PremiumBadge />}
-                  </div>
-                  {profile.username && <p className="mt-0.5 text-xs text-[var(--text-muted)]">@{profile.username}</p>}
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {createdAt}</p>
-                </div>
-                <div className="ml-auto hidden shrink-0 sm:block">
-                  <RankBadgeFromData
-                    xp={profile.xp ?? null}
-                    unlockedAchievements={unlocked.length}
-                    totalAchievements={allSorted.length}
-                    size="md"
-                    loading={profile.xp === undefined}
-                  />
-                </div>
-              </div>
-
-              {/* ─── Stats strip ─────────────────────────────── */}
-              <div className="grid grid-cols-3 gap-3">
-                {heroStats.map((s) => (
-                  <motion.div
-                    key={s.label}
-                    whileHover={reduced ? undefined : { y: -2 }}
-                    transition={{ duration: 0.15 }}
-                    className="metric-card"
-                    style={{ boxShadow: "0 0 20px -8px rgba(255,184,107,0.12)" }}
-                  >
-                    <div className="metric-caption mb-1" style={{ color: s.color }}>{s.label}</div>
-                    <div className="flex items-center gap-1.5" style={{ color: s.color }}>
-                      {s.icon}
-                      <span className="font-display text-base">{s.value}</span>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-          </motion.div>
-
-          {/* ─── Featured Achievements (read-only) ────────────────── */}
-          {featured.length > 0 && (
-            <DestaquesCard delay={0.1}>
-              <div className="relative flex flex-wrap items-start justify-center gap-4 pb-2">
-                {featured.map((ach) => (
-                  <div key={ach.id} className="flex shrink-0 flex-col items-center gap-2" style={{ width: FEATURED_SIZE }}>
-                    <AchievementTile
-                      achievement={ach}
-                      size={FEATURED_SIZE}
-                      onClick={() => setSelectedAchievement(ach)}
-                      reduced={!!reduced}
-                      feature
-                      showProgress={false}
-                    />
-                    <span className="max-w-full truncate text-center text-[10px] text-[var(--text-muted)]">
-                      {ach.title}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </DestaquesCard>
-          )}
-
-          {/* ─── Achievements Grid ─────────────────────────────── */}
-          <motion.section
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.2 }}
-            className="glass-card relative mb-6 overflow-hidden p-6 sm:p-8"
-          >
-            <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 10% 100%, rgba(113,212,255,0.05), transparent 55%)" }} />
-            <div className="relative mb-5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Trophy size={16} className="text-[var(--accent)]" />
-                <span className="text-xs uppercase tracking-[0.15em] text-[var(--accent)]">Conquistas</span>
-              </div>
-              {canView && (
-                <span className="text-xs text-[var(--text-faint)]">
-                  {unlocked.length} de {allSorted.length} desbloqueadas
-                </span>
-              )}
-            </div>
-
-            {!canView ? (
-              <p className="relative py-6 text-center text-sm text-[var(--text-muted)]">
-                Adicione como amigo para ver as conquistas.
-              </p>
-            ) : allSorted.length === 0 ? (
-              <p className="relative py-6 text-center text-sm text-[var(--text-muted)]">
-                Nenhuma conquista disponível.
-              </p>
-            ) : (
-              <motion.div
-                variants={reduced ? {} : stagger}
-                initial="hidden"
-                animate="visible"
-                className="relative grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-5"
-              >
-                {allSorted.map((ach) => (
-                  <motion.div
-                    key={ach.id}
-                    variants={reduced ? {} : fadeUp}
-                    className="flex flex-col items-center justify-between gap-2"
-                  >
-                    <AchievementTile
-                      achievement={ach}
-                      size={GRID_SIZE}
-                      onClick={() => setSelectedAchievement(ach)}
-                      reduced={!!reduced}
-                      feature={ach.isFeatured}
-                      showProgress={false}
-                    />
-                    <span className="line-clamp-2 text-center text-[10px] leading-tight text-[var(--text-secondary)]">
-                      {ach.title}
-                    </span>
-                  </motion.div>
-                ))}
-              </motion.div>
-            )}
-          </motion.section>
+          <ProfileHeader
+            isOwner={false}
+            displayName={displayName}
+            username={profile.username}
+            createdAt={profile.createdAt}
+            photoUrl={profile.photoUrl}
+            equippedDecorationId={profile.equippedDecorationId}
+            hasCustomBanner={profile.hasCustomBanner}
+            bannerImageUrl={profile.bannerImageUrl}
+            role={profile.role}
+            isPremium={profile.isPremium}
+            top1GlobalCount={profile.timesTop1Global ?? 0}
+            xp={profile.xp ?? null}
+            unlockedAchievements={unlocked.length}
+            totalAchievements={achievements.length}
+            maxRankTier={profile.maxRankTier}
+            loadingRank={profile.xp === undefined}
+          />
+          <ProfileStats
+            currentStreak={profile.currentStreak}
+            longestStreak={profile.longestStreak}
+            unlockedAchievements={unlocked.length}
+            totalAchievements={achievements.length}
+            lifetimeFocusMinutes={profile.lifetimeFocusMinutes}
+            reduced={false}
+          />
+          <HighlightedAchievements
+            isOwner={false}
+            achievements={achievements}
+            featuredAchievementIds={featuredAchievementIds}
+            onSelect={setSelectedAchievement}
+          />
+          <AchievementsGrid
+            achievements={achievements}
+            featuredAchievementIds={featuredAchievementIds}
+            onSelect={setSelectedAchievement}
+          />
         </div>
       </main>
 

@@ -566,8 +566,10 @@ export interface UserSettings {
   reminderFocusEnabled: boolean;
   reminderSleepEnabled: boolean;
   seasonalThemesEnabled?: boolean;
-  /** 'auto' | SeasonId — manual seasonal theme override (preview). */
+  /** 'auto' | SeasonId | 'prime' — Premium theme preference. */
   seasonalTheme?: string | null;
+  /** User preference for animated Prime effects. */
+  primeEffectsEnabled?: boolean;
   /** True once the user has visited /loja — hides the seasonal dot forever. */
   storeNotificationSeen?: boolean | null;
   dailyFocusRankingVisible?: boolean;
