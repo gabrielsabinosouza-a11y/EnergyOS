@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -38,17 +38,29 @@ export default function ThankYouPage() {
   const { user, loading } = useAuthRedirect({ ifGuest: "/auth/login?redirect=/premium/obrigado" });
   const [state, setState] = useState<State>("confirming");
   const [status, setStatus] = useState<PremiumStatus | null>(null);
-  const [pollCount, setPollCount] = useState(0);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [error, setError] = useState("");
 
   const MAX_POLLS = 30; // ~90 seconds at 3s intervals
   const POLL_INTERVAL = 3000;
+
+  const particles = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, i) => ({
+        id: i,
+        x: `${50 + (Math.sin(i * 12.9898) * 100) * 2}%`,
+        y: `${50 + (Math.cos(i * 78.233) * 100) * 2}%`,
+        delay: (i % 6) * 0.05,
+      })),
+    []
+  );
 
   useEffect(() => {
     if (!user?.uid) return;
 
     let active = true;
     let pollTimer: NodeJS.Timeout | null = null;
+    let polls = 0;
 
     async function poll() {
       try {
@@ -62,15 +74,12 @@ export default function ThankYouPage() {
           return;
         }
 
-        setPollCount((c) => {
-          const next = c + 1;
-          if (next >= MAX_POLLS) {
-            setState("timeout");
-            return next;
-          }
-          pollTimer = setTimeout(poll, POLL_INTERVAL);
-          return next;
-        });
+        polls += 1;
+        if (polls >= MAX_POLLS) {
+          setState("timeout");
+          return;
+        }
+        pollTimer = setTimeout(poll, POLL_INTERVAL);
       } catch (err) {
         if (!active) return;
         setError(err instanceof Error ? err.message : "Erro ao verificar status");
@@ -78,13 +87,34 @@ export default function ThankYouPage() {
       }
     }
 
+    // Tauri: o pagamento acontece no browser do sistema — ao voltar para o
+    // app, a janela recebe focus/visibilitychange e reconsultamos o status.
+    async function refetchOnFocus() {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const result = await api.getPremiumStatus();
+        if (!active) return;
+        setStatus(result);
+        if (result.entitlements.isPremium) {
+          setState("success");
+          if (pollTimer) clearTimeout(pollTimer);
+        }
+      } catch {
+        /* mantém o polling normal */
+      }
+    }
+    window.addEventListener("focus", refetchOnFocus);
+    document.addEventListener("visibilitychange", refetchOnFocus);
+
     poll();
 
     return () => {
       active = false;
       if (pollTimer) clearTimeout(pollTimer);
+      window.removeEventListener("focus", refetchOnFocus);
+      document.removeEventListener("visibilitychange", refetchOnFocus);
     };
-  }, [user?.uid]);
+  }, [user?.uid, retryNonce]);
 
   if (loading || !user) {
     return (
@@ -141,24 +171,13 @@ export default function ThankYouPage() {
             className="text-center"
           >
             {/* Confetti-like animation */}
-            {[...Array(12)].map((_, i) => (
+            {particles.map((p) => (
               <motion.div
-                key={i}
+                key={p.id}
                 className="pointer-events-none absolute h-2 w-2 rounded-full bg-violet-400"
-                initial={{
-                  x: "50%",
-                  y: "50%",
-                  opacity: 1,
-                }}
-                animate={{
-                  x: `${50 + (Math.random() - 0.5) * 200}%`,
-                  y: `${50 + (Math.random() - 0.5) * 200}%`,
-                  opacity: 0,
-                }}
-                transition={{
-                  duration: 1.5,
-                  ease: "easeOut",
-                }}
+                initial={{ x: "50%", y: "50%", opacity: 1 }}
+                animate={{ x: p.x, y: p.y, opacity: 0 }}
+                transition={{ duration: 1.5, ease: "easeOut", delay: p.delay }}
               />
             ))}
 
@@ -173,16 +192,24 @@ export default function ThankYouPage() {
 
             <h1 className="text-4xl font-bold text-white">Premium ativado!</h1>
             <p className="mt-2 text-lg text-emerald-300">Bem-vindo ao próximo nível</p>
+            {status?.subscription && (
+              <p className="mt-1 text-sm text-[var(--text-muted)]">
+                Plano {status.subscription.plan === "annual" ? "anual" : "mensal"} —{" "}
+                {status.subscription.status === "active"
+                  ? `renova em ${new Date(status.subscription.accessUntil).toLocaleDateString("pt-BR")}`
+                  : `ativo até ${new Date(status.subscription.accessUntil).toLocaleDateString("pt-BR")}`}
+              </p>
+            )}
 
             <div className="mt-8 rounded-xl border border-white/[.07] bg-white/[.02] p-6">
               <h2 className="mb-4 text-lg font-bold text-white">Você desbloqueou:</h2>
               <div className="grid gap-3 sm:grid-cols-2">
-                {UNLOCKED_PERKS.map(({ icon: Icon, label }) => (
+                {UNLOCKED_PERKS.map(({ icon: Icon, label }, i) => (
                   <motion.div
                     key={label}
                     initial={{ opacity: 0, x: -10 }}
                     animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: Math.random() * 0.3 }}
+                    transition={{ delay: i * 0.06 }}
                     className="flex items-center gap-3 rounded-lg border border-violet-400/20 bg-violet-500/[.08] px-3 py-2 text-sm text-[var(--text)]"
                   >
                     <Icon size={16} className="text-violet-300" />
@@ -232,8 +259,9 @@ export default function ThankYouPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setError("");
                   setState("confirming");
-                  setPollCount(0);
+                  setRetryNonce((n) => n + 1);
                 }}
                 className="w-full rounded-xl bg-violet-600 px-6 py-3 font-semibold text-white transition hover:brightness-110 flex items-center justify-center gap-2"
               >
@@ -277,9 +305,9 @@ export default function ThankYouPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setState("confirming");
-                  setPollCount(0);
                   setError("");
+                  setState("confirming");
+                  setRetryNonce((n) => n + 1);
                 }}
                 className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-3 font-semibold text-white transition hover:brightness-110"
               >
