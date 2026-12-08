@@ -1,6 +1,6 @@
 import pool from "../db";
-import { NotFoundError, ForbiddenError, ValidationError, ConflictError } from "../errors";
-import { parseProfileId, parseTitle } from "./validation";
+import { NotFoundError, ForbiddenError, ConflictError } from "../errors";
+import { parseProfileId, parseTitle, ValidationError } from "./validation";
 
 /**
  * Camada de dados do painel de administração.
@@ -547,7 +547,7 @@ export async function listAdminGroups(): Promise<AdminGroupSummary[]> {
     id: g.id,
     name: g.name,
     description: g.description,
-    isPublic: g.is_public,
+    isPublic: g.is_public ?? false,
     createdAt: new Date(g.created_at).toISOString(),
     memberCount: byGroup.get(g.id)?.length ?? 0,
     ownerName: g.owner_name,

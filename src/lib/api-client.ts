@@ -777,3 +777,175 @@ export const api = {
   shareRecap: (recapId: number) =>
     request<{ success: boolean; newBalance: number; wasFirstShare: boolean; coinsAwarded: number }>("/api/recap/share", { method: "POST", body: JSON.stringify({ recapId }) }),
 };
+
+// ── Painel de administração (todas as rotas exigem role admin no servidor) ──
+
+export interface AdminUserSummary {
+  id: string;
+  displayName: string;
+  email: string | null;
+  username: string | null;
+  photoUrl: string | null;
+  role: "user" | "admin";
+  createdAt: string;
+  lastActiveAt: string | null;
+  level: number | null;
+  totalXp: number | null;
+  currentStreak: number;
+  isPremium: boolean;
+  bannedUntil: string | null;
+  banReason: string | null;
+  deletedAt: string | null;
+}
+
+export interface AdminUserDetail extends AdminUserSummary {
+  focusMinutesTotal: number;
+  focusMinutesLast7Days: number;
+  focusSessions: number;
+  checkins: number;
+  completedTasks: number;
+  habitCompletions: number;
+  completedGoals: number;
+  storePurchases: number;
+  coinsSpent: number;
+  xpBySource: Array<{ source: string; total: number }>;
+  groups: Array<{ id: number; name: string; role: string; isBanned: boolean }>;
+}
+
+export interface AdminGroupSummary {
+  id: number;
+  name: string;
+  description: string | null;
+  isPublic: boolean;
+  createdAt: string;
+  memberCount: number;
+  ownerName: string | null;
+  members: Array<{ id: string; displayName: string; role: string; isBanned: boolean }>;
+}
+
+export interface AdminStats {
+  activeUsersDay: number;
+  activeUsersWeek: number;
+  activeUsersMonth: number;
+  newUsersDay: number;
+  newUsersWeek: number;
+  newUsersMonth: number;
+  totalUsers: number;
+  premiumUsers: number;
+  bannedUsers: number;
+  focusMinutesTotal: number;
+  focusMinutesLast7Days: number;
+  totalCheckins: number;
+  totalHabitsCompleted: number;
+  totalGoalsCompleted: number;
+  totalTasksCompleted: number;
+  avgStreak: number;
+  storePurchases: number;
+  retention7Days: number | null;
+  timeline: Array<{ date: string; focusMinutes: number; activeUsers: number }>;
+  topUsers: Array<{ id: string; displayName: string; photoUrl: string | null; focusMinutes: number; xp: number; lastActiveAt: string | null }>;
+  featureUsage: Array<{ feature: string; uses: number }>;
+  segmentationPremium: Array<{ segment: string; count: number }>;
+  segmentationLevel: Array<{ level: string; count: number }>;
+}
+
+export interface AuditEntry {
+  id: number;
+  adminId: string;
+  adminName: string | null;
+  action: string;
+  targetType: "user" | "group";
+  targetId: string;
+  details: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export const adminApi = {
+  getStats: (days: number) =>
+    request<{ stats: AdminStats }>(`/api/admin/stats?days=${days}`),
+
+  listUsers: (params: { search?: string; status?: string; page?: number; pageSize?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.search) qs.set("search", params.search);
+    if (params.status && params.status !== "all") qs.set("status", params.status);
+    if (params.page) qs.set("page", String(params.page));
+    if (params.pageSize) qs.set("pageSize", String(params.pageSize));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<{ users: AdminUserSummary[]; total: number; page: number; pageSize: number }>(`/api/admin/users${suffix}`);
+  },
+
+  getUser: (id: string) => request<{ user: AdminUserDetail }>(`/api/admin/users/${id}`),
+
+  createUser: (input: { displayName: string; email: string; password: string }) =>
+    request<{ user: { id: string; email: string; displayName: string } }>("/api/admin/users", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  renameUser: (id: string, displayName: string) =>
+    request<{ ok: boolean; user: AdminUserDetail }>(`/api/admin/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ displayName }),
+    }),
+
+  restoreUser: (id: string) =>
+    request<{ ok: boolean; user: AdminUserDetail }>(`/api/admin/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ action: "restore" }),
+    }),
+
+  deleteUser: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/users/${id}`, { method: "DELETE" }),
+
+  banUser: (id: string, days: number, reason: string) =>
+    request<{ ok: boolean; user: AdminUserDetail }>(`/api/admin/users/${id}/ban`, {
+      method: "POST",
+      body: JSON.stringify({ days, reason }),
+    }),
+
+  unbanUser: (id: string) =>
+    request<{ ok: boolean; user: AdminUserDetail }>(`/api/admin/users/${id}/ban`, { method: "DELETE" }),
+
+  setUserRole: (id: string, role: "user" | "admin") =>
+    request<{ ok: boolean; user: AdminUserDetail }>(`/api/admin/users/${id}/role`, {
+      method: "POST",
+      body: JSON.stringify({ role }),
+    }),
+
+  listGroups: () => request<{ groups: AdminGroupSummary[] }>("/api/admin/groups"),
+
+  createGroup: (input: { name: string; description?: string; isPublic?: boolean }) =>
+    request<{ group: AdminGroupSummary }>("/api/admin/groups", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  renameGroup: (id: number, name: string) =>
+    request<{ ok: boolean }>(`/api/admin/groups/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+
+  deleteGroup: (id: number) =>
+    request<{ ok: boolean }>(`/api/admin/groups/${id}`, { method: "DELETE" }),
+
+  addGroupMember: (id: number, memberId: string) =>
+    request<{ ok: boolean }>(`/api/admin/groups/${id}/members`, {
+      method: "POST",
+      body: JSON.stringify({ memberId }),
+    }),
+
+  removeGroupMember: (id: number, memberId: string) =>
+    request<{ ok: boolean }>(`/api/admin/groups/${id}/members?memberId=${encodeURIComponent(memberId)}`, {
+      method: "DELETE",
+    }),
+
+  getTeam: () =>
+    request<{ team: Array<AdminUserSummary & { isAdmin: true }>; audit: AuditEntry[] }>("/api/admin/team"),
+};
+
+/** Retorna o papel do usuário logado ("user" ou "admin"). */
+export async function getMyRole(): Promise<"user" | "admin"> {
+  const { user } = await request<{ user: { role?: "user" | "admin" } }>("/api/profile");
+  return user.role ?? "user";
+}
