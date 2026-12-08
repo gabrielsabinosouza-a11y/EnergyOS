@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { memo, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
 import { useAuthRedirect } from "@/lib/auth-context";
 import {
@@ -45,6 +45,14 @@ import {
   FOCUS_DURATION_SNAP_MINUTES,
   formatCountdownMmSs,
 } from "@/lib/focus-duration";
+import {
+  countFocusRoomsByFilter,
+  focusRoomRemainingMs,
+  formatFocusRoomDurationLabel,
+  isExpiredFocusRoom,
+  selectFocusRooms,
+  type FocusRoomListFilter,
+} from "@/lib/focus-room-timer";
 import {
   playCompletionSound,
   primeCompletionSound,
@@ -170,6 +178,178 @@ function RoomAvatar({
   );
 }
 
+// ─── Compact room card (responsive listing grid) ─────────────────────────────
+// Memoized so the listing's 1s clock tick only re-renders cards whose
+// `remainingMs` actually changed (live rooms); waiting/expired cards bail out.
+// All text is truncated with min-w-0 guards so long codes/labels can never
+// stretch a card beyond its grid cell.
+
+const RoomListCard = memo(function RoomListCard({
+  room,
+  isHost,
+  pendingCount,
+  remainingMs,
+  onView,
+  onDeleteRequest,
+}: {
+  room: FocusRoom;
+  isHost: boolean;
+  pendingCount: number;
+  remainingMs: number | null;
+  onView: (room: FocusRoom) => void;
+  onDeleteRequest: (room: FocusRoom) => void;
+}) {
+  const energyCfg = energyConfigFor(room.energyType);
+  const energyLabel = room.energyType ? energyCfg.label : "Foco";
+  const status = ROOM_STATUS_META[room.status] ?? ROOM_STATUS_FALLBACK;
+  const live = room.status === "active" || room.status === "paused";
+  const expired = isExpiredFocusRoom(room);
+  const durationLabel = formatFocusRoomDurationLabel(room.durationMinutes);
+  const totalMs = room.durationMinutes * 60 * 1000;
+  const progress =
+    live && remainingMs != null && totalMs > 0
+      ? Math.max(0, Math.min(100, ((totalMs - remainingMs) / totalMs) * 100))
+      : null;
+  const timeLabel =
+    room.status === "active" && remainingMs != null
+      ? `${formatTime(Math.ceil(remainingMs / 1000))} restantes`
+      : room.status === "paused" && remainingMs != null
+        ? `${formatTime(Math.ceil(remainingMs / 1000))} pausada`
+        : durationLabel;
+  const cardShadow = expired
+    ? "0 14px 36px -16px rgba(0,0,0,0.55)"
+    : `0 16px 44px -16px rgba(0,0,0,0.55), 0 0 24px -10px ${energyCfg.glow}`;
+  const hoverShadow = expired
+    ? "0 22px 48px -18px rgba(0,0,0,0.65)"
+    : `0 24px 56px -18px rgba(0,0,0,0.65), 0 0 34px -8px ${energyCfg.accent}55`;
+
+  return (
+    <motion.div
+      variants={roomCard}
+      exit="exit"
+      whileHover={{ y: -4, boxShadow: hoverShadow }}
+      transition={{ duration: 0.2, ease: "easeOut" }}
+      className="glass-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl"
+      style={{ borderColor: `${energyCfg.accent}30`, boxShadow: cardShadow }}
+    >
+      {/* energy-tinted top hairline + soft corner glow */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${energyCfg.accent}80, transparent)` }} />
+      <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full blur-2xl" style={{ background: energyCfg.accent, opacity: expired ? 0.03 : 0.07 }} />
+
+      <div className="relative flex items-start justify-between gap-2 p-4 pb-0">
+        <span
+          className="inline-block max-w-[10rem] truncate rounded-md border px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.18em]"
+          title={room.code}
+          style={{ color: energyCfg.accent, borderColor: `${energyCfg.accent}28`, background: `${energyCfg.accent}12` }}
+        >
+          {room.code}
+        </span>
+        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium ${status.pill}`}>
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${status.dot} ${live ? "animate-pulse" : ""}`}
+            style={{ boxShadow: live ? `0 0 8px ${energyCfg.accent}` : undefined }}
+          />
+          {status.label}
+        </span>
+      </div>
+
+      <div className="relative flex min-w-0 items-center gap-2 px-4 pt-2.5">
+        <span className="shrink-0">
+          <AuraStageImage
+            auraId={room.energyType ?? "flame"}
+            stage="full"
+            cfg={energyCfg}
+            label={energyLabel}
+            size={22}
+            style={{ filter: `drop-shadow(0 0 8px ${energyCfg.glow})` }}
+          />
+        </span>
+        <p className="min-w-0 flex-1 truncate text-sm font-semibold leading-tight text-[var(--text)]" title={energyLabel}>
+          {energyLabel}
+        </p>
+        <span className="shrink-0 text-xs font-medium text-[var(--text-secondary)]">{durationLabel}</span>
+      </div>
+
+      <div className="relative flex min-w-0 items-center gap-1.5 px-4 pt-1.5 text-[11px] text-[var(--text-faint)]">
+        <Clock size={11} className="shrink-0" />
+        <span className="truncate tabular-nums" title={timeLabel}>{timeLabel}</span>
+      </div>
+
+      {/* Fixed-height slot: live rooms fill it, others keep the groove so
+          every card in a row has the same intrinsic height. */}
+      <div className="relative mx-4 mb-3 mt-3 h-1 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden={progress == null || undefined}>
+        {progress != null && (
+          <div
+            role="progressbar"
+            aria-valuenow={Math.round(progress)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Progresso da sala"
+            className="h-full rounded-full transition-[width] duration-1000 ease-linear"
+            style={{
+              width: `${progress}%`,
+              background: `linear-gradient(90deg, ${energyCfg.accent}80, ${energyCfg.accent})`,
+              boxShadow: `0 0 8px ${energyCfg.glow}`,
+            }}
+          />
+        )}
+      </div>
+
+      <div className="relative mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.04] px-2.5 py-1.5 text-[10px] text-[var(--text-faint)] backdrop-blur-md"
+            title="Participantes"
+            aria-label={`${room.participants.length} participantes`}
+          >
+            <Users size={12} className="shrink-0 text-[var(--text-muted)]" />
+            <span className="tabular-nums">{room.participants.length}</span>
+          </span>
+
+          {isHost && pendingCount > 0 && (
+            <motion.button
+              whileTap={{ scale: 0.97 }}
+              onClick={() => onView(room)}
+              title="Solicitações de entrada pendentes"
+              aria-label={`${pendingCount} solicitações de entrada pendentes`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5 text-[10px] font-medium text-amber-300 backdrop-blur-md transition-colors hover:bg-amber-400/15"
+            >
+              <UserPlus size={12} className="shrink-0" />
+              <span className="tabular-nums">{pendingCount}</span>
+            </motion.button>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Delete — host only, disabled while a session is live */}
+          {isHost && (
+            <motion.button
+              whileTap={{ scale: 0.9 }}
+              onClick={() => onDeleteRequest(room)}
+              disabled={live}
+              title={live ? "Sala em andamento" : "Excluir sala"}
+              aria-label="Excluir sala"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-transparent text-[var(--text-faint)] transition-colors hover:border-red-400/25 hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Trash2 size={14} />
+            </motion.button>
+          )}
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            onClick={() => onView(room)}
+            title="Ver sala"
+            aria-label="Ver sala"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.04] px-2.5 text-[11px] font-medium text-[var(--text-muted)] backdrop-blur-md transition-colors hover:border-[var(--accent)]/30 hover:bg-[var(--accent-bg)] hover:text-[var(--accent)]"
+          >
+            <Eye size={13} className="shrink-0" />
+            Ver
+          </motion.button>
+        </div>
+      </div>
+    </motion.div>
+  );
+});
+
 // ─── Shared focus ring (centerpiece) ─────────────────────────────────────────
 
 const RING_SIZE = 240;
@@ -277,6 +457,7 @@ export default function FocusRoomsPage() {
   const [pendingJoinRequest, setPendingJoinRequest] = useState<import("@/lib/db/focus-rooms").RoomJoinRequest | null>(null);
   const [ownerRequests, setOwnerRequests] = useState<import("@/lib/db/focus-rooms").RoomJoinRequest[]>([]);
   const [pendingCounts, setPendingCounts] = useState<Record<number, number>>({});
+  const [roomFilter, setRoomFilter] = useState<FocusRoomListFilter>("all");
 
   // Countdown clock
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -534,6 +715,18 @@ export default function FocusRoomsPage() {
       window.removeEventListener("focus", resync);
     };
   }, [pageState, currentRoom?.status, currentRoom?.id]);
+
+  // Listing clock: while the list shows a live (active) room, tick every
+  // second so its "remaining" label stays wall-clock accurate. Gated on a
+  // live room existing so an all-waiting/expired list never re-renders.
+  const hasLiveListRoom = rooms.some((room) => room.status === "active");
+  useEffect(() => {
+    if (pageState !== "list" || !hasLiveListRoom) return;
+    const refresh = () => { if (document.visibilityState === "visible") setNowMs(Date.now()); };
+    refresh();
+    const id = setInterval(refresh, 1000);
+    return () => clearInterval(id);
+  }, [pageState, hasLiveListRoom]);
 
   // ── Initialize this participant's focus session when the room goes active ──
   const sessionCreatingRef = useRef(false);
@@ -1021,6 +1214,32 @@ export default function FocusRoomsPage() {
     }
   }, [currentRoom]);
 
+  const handleViewRoom = useCallback((room: FocusRoom) => {
+    setShowCompletion(false);
+    setLastCoins(0);
+    setCurrentRoom(room);
+    setPageState("room");
+  }, []);
+
+  const handleRequestDeleteRoom = useCallback((room: FocusRoom) => {
+    if (room.status === "active" || room.status === "paused") {
+      setError("Não é possível excluir uma sala em andamento");
+      return;
+    }
+    setRoomToDelete(room);
+    setShowDeleteConfirm(true);
+  }, []);
+
+  // Listing derivation: counts per filter bucket + active-first ordering.
+  // Pure and non-mutating — `rooms` state (and server data) is untouched.
+  const roomFilterCounts = useMemo(() => countFocusRoomsByFilter(rooms), [rooms]);
+  const visibleRooms = useMemo(() => selectFocusRooms(rooms, roomFilter), [rooms, roomFilter]);
+  const roomFilterOptions: { value: FocusRoomListFilter; label: string; count: number }[] = [
+    { value: "all", label: "Todas", count: roomFilterCounts.all },
+    { value: "active", label: "Ativas", count: roomFilterCounts.active },
+    { value: "expired", label: "Expiradas", count: roomFilterCounts.expired },
+  ];
+
   // ═══════════════════════ VIEWS ═══════════════════════
   const renderListView = () => (
     <motion.div variants={listStagger} initial="hidden" animate="show" className="space-y-6">
@@ -1044,156 +1263,113 @@ export default function FocusRoomsPage() {
         </motion.button>
       </motion.div>
 
-      <div className="grid gap-4">
-        {loadingRooms ? (
-          <motion.div variants={roomCard} className="flex items-center justify-center py-10">
-            <Loader2 size={22} className="animate-spin text-[var(--accent)]" />
-          </motion.div>
-        ) : rooms.length > 0 ? (
-          <AnimatePresence mode="popLayout" initial={false}>
-            {rooms.map((room) => {
-              const isMyRoomHost = room.hostProfileId === myProfileId;
-              const energyCfg = energyConfigFor(room.energyType);
-              const energyLabel = room.energyType ? energyCfg.label : "Foco";
-              const status = ROOM_STATUS_META[room.status] ?? ROOM_STATUS_FALLBACK;
-              const live = room.status === "active" || room.status === "paused";
-              const durationLabel = `${Math.floor(room.durationMinutes / 60)}h${room.durationMinutes % 60 > 0 ? ` ${room.durationMinutes % 60}min` : ""}`;
-              return (
-                <motion.div
-                  key={room.id}
-                  variants={roomCard}
-                  layout
-                  exit="exit"
-                  whileHover={{ y: -4, boxShadow: `0 24px 56px -18px rgba(0,0,0,0.65), 0 0 34px -8px ${energyCfg.accent}55` }}
-                  transition={{ duration: 0.2, ease: "easeOut" }}
-                  className="glass-card group relative overflow-hidden rounded-2xl shadow-xl shadow-black/40 hover:shadow-2xl hover:shadow-black/50"
-                  style={{
-                    borderColor: `${energyCfg.accent}30`,
-                    boxShadow: `0 16px 44px -16px rgba(0,0,0,0.55), 0 0 24px -10px ${energyCfg.glow}`,
-                  }}
+      {/* Filter tabs — counts follow the loaded rooms; filtering is view-only */}
+      {!loadingRooms && rooms.length > 0 && (
+        <motion.div variants={roomCard} className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar salas">
+          {roomFilterOptions.map((option) => {
+            const selected = roomFilter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setRoomFilter(option.value)}
+                className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-medium backdrop-blur-md transition-[border-color,background-color,box-shadow,color] duration-200 ${
+                  selected
+                    ? "border-[var(--accent)]/40 bg-[var(--accent-bg)] text-[var(--accent)] shadow-[0_0_16px_rgba(113,212,255,0.18)]"
+                    : "border-white/10 bg-white/[0.04] text-[var(--text-muted)] hover:border-white/20 hover:text-[var(--text)]"
+                }`}
+              >
+                {option.label}
+                <span
+                  className={`rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums ${
+                    selected ? "bg-[var(--accent)]/20 text-[var(--accent)]" : "bg-white/[0.06] text-[var(--text-faint)]"
+                  }`}
                 >
-                  {/* energy-tinted top hairline + soft corner glow */}
-                  <div className="pointer-events-none absolute inset-x-0 top-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${energyCfg.accent}80, transparent)` }} />
-                  <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full opacity-[0.07] blur-2xl" style={{ background: energyCfg.accent }} />
+                  {option.count}
+                </span>
+              </button>
+            );
+          })}
+        </motion.div>
+      )}
 
-                  <div className="relative flex items-start justify-between gap-3 p-4 sm:p-5">
-                    <div className="min-w-0">
-                      <span
-                        className="inline-flex items-center rounded-md border px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.18em]"
-                        style={{ color: energyCfg.accent, borderColor: `${energyCfg.accent}28`, background: `${energyCfg.accent}12` }}
-                      >
-                        {room.code}
-                      </span>
-                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                        <AuraStageImage
-                          auraId={room.energyType ?? "flame"}
-                          stage="full"
-                          cfg={energyCfg}
-                          label={energyLabel}
-                          size={24}
-                          style={{ filter: `drop-shadow(0 0 8px ${energyCfg.glow})` }}
-                        />
-                        <p className="text-base font-semibold leading-none text-[var(--text)]">{durationLabel}</p>
-                        <span className="text-sm text-[var(--text-faint)]">·</span>
-                        <span className="text-sm text-[var(--text-secondary)]">{energyLabel}</span>
-                      </div>
-                    </div>
-
-                    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium ${status.pill}`}>
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${status.dot} ${live ? "animate-pulse" : ""}`}
-                        style={{ boxShadow: live ? `0 0 8px ${energyCfg.accent}` : undefined }}
-                      />
-                      {status.label}
-                    </span>
-                  </div>
-
-                  <div className="relative flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-4 py-2.5 sm:px-5">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.04] px-2.5 py-1.5 text-[10px] text-[var(--text-faint)] backdrop-blur-md"
-                        title="Participantes"
-                      >
-                        <Users size={12} className="text-[var(--text-muted)]" />
-                        {room.participants.length}
-                      </span>
-
-                      {isMyRoomHost && (pendingCounts[room.id] ?? 0) > 0 && (
-                        <motion.button
-                          whileTap={{ scale: 0.97 }}
-                          onClick={() => {
-                            setShowCompletion(false);
-                            setLastCoins(0);
-                            setCurrentRoom(room);
-                            setPageState("room");
-                          }}
-                          title="Solicitações de entrada pendentes"
-                          className="flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5 text-[10px] font-medium text-amber-300 backdrop-blur-md transition-colors hover:bg-amber-400/15"
-                        >
-                          <UserPlus size={12} />
-                          Solicitações ({pendingCounts[room.id]})
-                        </motion.button>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {/* Delete — host only, disabled while a session is live */}
-                      {isMyRoomHost && (
-                        <motion.button
-                          whileTap={{ scale: 0.9 }}
-                          onClick={() => {
-                            if (room.status === "active" || room.status === "paused") { setError("Não é possível excluir uma sala em andamento"); return; }
-                            setRoomToDelete(room);
-                            setShowDeleteConfirm(true);
-                          }}
-                          disabled={room.status === "active" || room.status === "paused"}
-                          title={live ? "Sala em andamento" : "Excluir sala"}
-                          aria-label="Excluir sala"
-                          className="grid h-8 w-8 place-items-center rounded-lg border border-transparent text-[var(--text-faint)] transition-colors hover:border-red-400/25 hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <Trash2 size={14} />
-                        </motion.button>
-                      )}
-                      <motion.button
-                        whileTap={{ scale: 0.9 }}
-                        onClick={() => {
-                          setShowCompletion(false);
-                          setLastCoins(0);
-                          setCurrentRoom(room);
-                          setPageState("room");
-                        }}
-                        title="Ver sala"
-                        aria-label="Ver sala"
-                        className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.07] bg-white/[0.04] text-[var(--text-muted)] backdrop-blur-md transition-colors hover:border-[var(--accent)]/30 hover:bg-[var(--accent-bg)] hover:text-[var(--accent)]"
-                      >
-                        <Eye size={14} />
-                      </motion.button>
-                    </div>
-                  </div>
-                </motion.div>
-              );
-            })}
+      <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {loadingRooms ? (
+          <>
+            <span className="sr-only" role="status">Carregando salas…</span>
+            {[0, 1, 2].map((skeleton) => (
+              <div key={skeleton} aria-hidden className="glass-card flex h-full min-h-[148px] flex-col gap-3 rounded-2xl p-4">
+                <div className="h-5 w-16 rounded-md bg-white/[0.07]" />
+                <div className="h-4 w-2/3 rounded bg-white/[0.06]" />
+                <div className="h-3 w-1/3 rounded bg-white/[0.05]" />
+                <div className="mt-auto h-8 rounded-lg bg-white/[0.05]" />
+              </div>
+            ))}
+          </>
+        ) : visibleRooms.length > 0 ? (
+          <AnimatePresence initial={false}>
+            {visibleRooms.map((room) => (
+              <RoomListCard
+                key={room.id}
+                room={room}
+                isHost={room.hostProfileId === myProfileId}
+                pendingCount={pendingCounts[room.id] ?? 0}
+                remainingMs={
+                  room.status === "active" || room.status === "paused"
+                    ? focusRoomRemainingMs(room, nowMs)
+                    : null
+                }
+                onView={handleViewRoom}
+                onDeleteRequest={handleRequestDeleteRoom}
+              />
+            ))}
           </AnimatePresence>
         ) : (
-          <motion.div variants={roomCard} className="glass-card flex flex-col items-center justify-center gap-4 px-6 py-14 text-center">
+          <motion.div variants={roomCard} className="glass-card col-span-full flex flex-col items-center justify-center gap-4 px-6 py-10 text-center">
             <div className="relative">
               <div className="absolute inset-0 rounded-full bg-[var(--accent-glow)] blur-2xl" />
-              <div className="relative grid h-16 w-16 place-items-center rounded-2xl border border-white/10 bg-white/5 backdrop-blur-lg">
-                <DoorOpen size={26} className="text-[var(--accent)]" />
+              <div className="relative grid h-14 w-14 place-items-center rounded-2xl border border-white/10 bg-white/5 backdrop-blur-lg">
+                <DoorOpen size={24} className="text-[var(--accent)]" />
               </div>
             </div>
-            <div>
-              <p className="text-sm font-semibold text-[var(--text)]">Nenhuma sala ativa no momento</p>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">Crie uma sala ou junte-se a um código compartilhado por um amigo.</p>
-            </div>
-            <motion.button
-              onClick={() => setPageState("create")}
-              whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="primary-button"
-            >
-              <Plus size={16} /> Criar sala
-            </motion.button>
+            {rooms.length === 0 ? (
+              <>
+                <div>
+                  <p className="text-sm font-semibold text-[var(--text)]">Nenhuma sala ativa no momento</p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">Crie uma sala ou junte-se a um código compartilhado por um amigo.</p>
+                </div>
+                <motion.button
+                  onClick={() => setPageState("create")}
+                  whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  className="primary-button"
+                >
+                  <Plus size={16} /> Criar sala
+                </motion.button>
+              </>
+            ) : (
+              <>
+                <div>
+                  <p className="text-sm font-semibold text-[var(--text)]">
+                    {roomFilter === "active" ? "Nenhuma sala ativa" : "Nenhuma sala expirada"}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    {roomFilter === "active"
+                      ? "Nenhuma das suas salas está em andamento agora."
+                      : "Nenhuma sala foi concluída ou expirou ainda."}
+                  </p>
+                </div>
+                <motion.button
+                  onClick={() => setRoomFilter("all")}
+                  whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-[var(--text)] backdrop-blur-md transition-colors hover:border-[var(--accent)]/30 hover:bg-white/[0.08]"
+                >
+                  Ver todas as salas
+                </motion.button>
+              </>
+            )}
           </motion.div>
         )}
       </div>

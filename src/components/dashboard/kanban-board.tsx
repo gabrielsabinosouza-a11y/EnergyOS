@@ -475,9 +475,11 @@ interface ColumnProps {
   color: string;
   tasks: KanbanTask[];
   labels: KanbanLabel[];
-  isDropTarget: boolean;
-  placeholderIndex: number | null;
-  disabled: boolean;
+  isDropTarget?: boolean;
+  placeholderIndex?: number | null;
+  disabled?: boolean;
+  onMove?: (id: number, newStatus: KanbanStatus, newPosition: number) => Promise<void> | void;
+  onUpdate?: (id: number, task: Partial<Omit<KanbanTask, "id" | "profileId" | "category" | "createdAt" | "updatedAt">>) => Promise<void> | void;
   onAddTask: (status: KanbanStatus) => void;
   onDelete: (id: number) => void;
   onEdit: (task: KanbanTask) => void;
@@ -489,9 +491,9 @@ function Column({
   color,
   tasks,
   labels,
-  isDropTarget,
-  placeholderIndex,
-  disabled,
+  isDropTarget = false,
+  placeholderIndex = null,
+  disabled = false,
   onAddTask,
   onDelete,
   onEdit,

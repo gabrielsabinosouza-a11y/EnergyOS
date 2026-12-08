@@ -61,6 +61,7 @@ export async function PUT(request: NextRequest) {
       seasonalTheme: body.seasonalTheme === undefined ? undefined : (body.seasonalTheme as string | null),
       primeEffectsEnabled: body.primeEffectsEnabled === undefined ? undefined : (body.primeEffectsEnabled as boolean),
       showPremiumBadge: body.showPremiumBadge === undefined ? undefined : (body.showPremiumBadge as boolean),
+      language: body.language === undefined ? undefined : (body.language as SaveSettingsInput["language"]),
     };
     return jsonOk(await saveSettings(profileId, input));
   });
