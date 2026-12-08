@@ -59,7 +59,7 @@ const PREMIUM_ENTITLEMENTS: PremiumEntitlements = {
   maxShieldSlots: SHIELD_SLOTS_PREMIUM,
   maxXpBoostSlots: XP_BOOST_SLOTS_PREMIUM,
   canUseVacationMode: true,
-  canRepairStreak: true,
+  canRepairStreak: false,
   canSyncGoogleCalendar: true,
   canUsePremiumThemes: true,
   showPremiumBadge: true,

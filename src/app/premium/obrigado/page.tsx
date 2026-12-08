@@ -6,7 +6,6 @@ import { motion } from "framer-motion";
 import {
   Shield,
   Palmtree,
-  Wrench,
   FlaskConical,
   CalendarSync,
   Sparkles,
@@ -26,7 +25,6 @@ const UNLOCKED_PERKS = [
   { icon: PremiumIcon, label: "Selo Premium" },
   { icon: Shield, label: `${PREMIUM_LIMITS.SHIELD_SLOTS_PREMIUM} escudos` },
   { icon: Palmtree, label: "Modo férias" },
-  { icon: Wrench, label: "Reparo de sequência" },
   { icon: FlaskConical, label: `+${PREMIUM_LIMITS.XP_BOOST_SLOTS_PREMIUM - PREMIUM_LIMITS.XP_BOOST_SLOTS_FREE} slot de poção XP` },
   { icon: Sparkles, label: "Temas exclusivos" },
   { icon: CalendarSync, label: "Google Calendar" },

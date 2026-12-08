@@ -12,6 +12,11 @@ import {
   Flame,
   Gift,
   MessageCircle,
+  Moon,
+  Crown,
+  CreditCard,
+  Timer,
+  CheckCircle2,
   RotateCw,
   Settings,
   Shield,
@@ -42,6 +47,11 @@ const NOTIFICATION_ICONS: Record<NotificationType, LucideIcon> = {
   seasonal_event: CalendarDays,
   daily_missions: CalendarDays,
   store_event: Gift,
+  habit: CheckCircle2,
+  sleep_checkin: Moon,
+  focus_session: Timer,
+  premium: Crown,
+  payment: CreditCard,
 };
 
 function notificationHref(notification: AppNotification): string {
@@ -59,6 +69,11 @@ function notificationHref(notification: AppNotification): string {
     case "seasonal_event":
     case "store_event": return "/loja";
     case "daily_missions": return "/dashboard";
+    case "habit": return "/dashboard";
+    case "sleep_checkin": return "/sono";
+    case "focus_session": return "/dashboard";
+    case "premium":
+    case "payment": return "/premium";
   }
 }
 

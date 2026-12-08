@@ -2,7 +2,7 @@ import type { Pool, PoolClient } from "pg";
 import pool from "../db";
 import type { DailyQuest, UserQuestProgress, QuestProgressWithQuest, QuestType, MissionMetric } from "@/types";
 import { parseProfileId, ValidationError } from "./validation";
-import { createNotification } from "./notifications";
+import { createNotification, tryCreateNotification } from "./notifications";
 import { addCoins } from "./settings";
 import { addDaysIso, todayIso } from "./dates";
 import { addLeagueXP } from "./league-new";
@@ -713,6 +713,15 @@ export async function claimQuestReward(
     // "Earn N XP today" mission and the weekly league board.
     await recordMissionProgress(profileId, "XP_EARNED", { incrementBy: boostedXp });
     await addLeagueXP(profileId, boostedXp);
+
+    await tryCreateNotification({
+      userId: profileId,
+      type: "daily_missions",
+      title: "Missão concluída",
+      body: `${row.q_title} resgatada · +${row.q_coin_reward} moedas e +${boostedXp} XP.`,
+      data: { url: "/dashboard", questId: Number(row.uqp_quest_id) },
+      idempotencyKey: `mission-claim:${questProgressId}`,
+    });
 
     const quest: DailyQuest = {
       id: Number(row.uqp_quest_id),

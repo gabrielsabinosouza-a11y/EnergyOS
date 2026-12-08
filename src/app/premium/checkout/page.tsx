@@ -6,7 +6,6 @@ import Link from "next/link";
 import {
   Shield,
   Palmtree,
-  Wrench,
   FlaskConical,
   CalendarSync,
   Sparkles,
@@ -33,7 +32,6 @@ const PERKS = [
   { icon: PremiumIcon, label: "Selo Premium" },
   { icon: Shield, label: `${PREMIUM_LIMITS.SHIELD_SLOTS_PREMIUM} escudos` },
   { icon: Palmtree, label: "Modo férias" },
-  { icon: Wrench, label: "Reparo de sequência" },
   { icon: FlaskConical, label: `+${PREMIUM_LIMITS.XP_BOOST_SLOTS_PREMIUM - PREMIUM_LIMITS.XP_BOOST_SLOTS_FREE} slot de poção XP` },
   { icon: Sparkles, label: "Temas exclusivos" },
   { icon: CalendarSync, label: "Google Calendar" },
@@ -119,8 +117,14 @@ export default function CheckoutPage() {
         });
       });
     } else {
-      // Web: redirect in same tab
-      window.location.assign(checkoutUrl);
+      // Web: open Kiwify checkout in a new tab so the app stays open
+      const win = window.open(checkoutUrl, "_blank", "noopener,noreferrer");
+      if (!win) {
+        // Popup blocked — fall back to same-tab redirect.
+        window.location.assign(checkoutUrl);
+      } else {
+        setIsRedirecting(false);
+      }
     }
   }
 

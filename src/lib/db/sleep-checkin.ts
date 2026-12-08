@@ -6,6 +6,7 @@ import { addLeagueXP } from "./league-new";
 import { recordMissionProgress } from "./daily-quests";
 import { dayInTz, addDaysIso } from "./dates";
 import { ConflictError } from "../errors";
+import { tryCreateNotification } from "./notifications";
 
 /**
  * "Durma antes das {horário de sono}" — fixed daily mission (NOT part of the
@@ -253,6 +254,15 @@ export async function claimSleepCheckin(
     // the "Ganhe N XP hoje" mission and the weekly league board.
     await recordMissionProgress(profileId, "XP_EARNED", { incrementBy: SLEEP_CHECKIN_REWARD.xp });
     await addLeagueXP(profileId, SLEEP_CHECKIN_REWARD.xp);
+
+    await tryCreateNotification({
+      userId: profileId,
+      type: "sleep_checkin",
+      title: "Check-in de sono feito",
+      body: `Boa noite! +${SLEEP_CHECKIN_REWARD.coins} moedas e +${SLEEP_CHECKIN_REWARD.xp} XP por registrar seu descanso.`,
+      data: { url: "/sono", date: state.checkinDate },
+      idempotencyKey: `sleep-checkin:${state.checkinDate}`,
+    });
 
     return {
       coinsAwarded: SLEEP_CHECKIN_REWARD.coins,

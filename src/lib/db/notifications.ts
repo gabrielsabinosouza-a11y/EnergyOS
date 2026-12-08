@@ -12,7 +12,12 @@ export type NotificationType =
   | "streak_shield"
   | "seasonal_event"
   | "daily_missions"
-  | "store_event";
+  | "store_event"
+  | "habit"
+  | "sleep_checkin"
+  | "focus_session"
+  | "premium"
+  | "payment";
 
 export interface AppNotification {
   id: number;

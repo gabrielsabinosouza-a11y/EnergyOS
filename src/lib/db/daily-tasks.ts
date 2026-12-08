@@ -10,6 +10,7 @@ import { addCoins } from "./settings";
 import { creditXP } from "./xp";
 import { addLeagueXP } from "./league-new";
 import { ensureXpLedgerSourceCheck } from "./xp-ledger";
+import { tryCreateNotification } from "./notifications";
 
 import {
   HABIT_LIMIT,
@@ -932,6 +933,17 @@ async function updateDailyTaskProgress(
     if (xpAwarded > 0) {
       await addLeagueXP(profileId, xpAwarded).catch((error) => {
         console.error("[daily-tasks] addLeagueXP failed (non-fatal):", error);
+      });
+    }
+
+    if (completionTriggered) {
+      await tryCreateNotification({
+        userId: profileId,
+        type: "habit",
+        title: "Hábito concluído",
+        body: `${t.rows[0].title} concluído${xpAwarded > 0 ? ` · +${xpAwarded} XP` : ""}.`,
+        data: { url: "/dashboard", taskId },
+        idempotencyKey: `habit-done:${taskId}:${date}`,
       });
     }
 

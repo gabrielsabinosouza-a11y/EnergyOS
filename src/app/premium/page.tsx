@@ -12,7 +12,6 @@ import {
 import {
   Shield,
   Palmtree,
-  Wrench,
   CalendarSync,
   Sparkles,
   Check,
@@ -79,11 +78,6 @@ const BENEFITS = [
     desc: `Pause sua sequência por até ${PREMIUM_LIMITS.VACATION_MAX_DAYS_PER_YEAR} dias por ano sem perder o progresso.`,
   },
   {
-    icon: Wrench,
-    title: "Reparo de sequência",
-    desc: `Recupere uma sequência perdida em até ${PREMIUM_LIMITS.STREAK_REPAIR_WINDOW_HOURS}h — ${PREMIUM_LIMITS.STREAK_REPAIR_LIMIT_PER_PERIOD}x por semana.`,
-  },
-  {
     icon: FlaskConical,
     title: "Slot extra de poção XP em dobro",
     desc: "Guarde mais uma poção de XP em dobro no inventário e ative quando quiser.",
@@ -104,7 +98,6 @@ const COMPARISON: { label: string; free: string | boolean; premium: string | boo
   { label: "Selo Premium no perfil e rankings", free: false, premium: true },
   { label: "Espaços de escudo", free: `${PREMIUM_LIMITS.SHIELD_SLOTS_FREE}`, premium: `${PREMIUM_LIMITS.SHIELD_SLOTS_PREMIUM}` },
   { label: "Modo férias", free: false, premium: true },
-  { label: "Reparo de sequência", free: false, premium: true },
   { label: "Slots de poção XP em dobro", free: `${PREMIUM_LIMITS.XP_BOOST_SLOTS_FREE}`, premium: `${PREMIUM_LIMITS.XP_BOOST_SLOTS_PREMIUM}` },
   { label: "Temas exclusivos", free: false, premium: true },
   { label: "Tema Prime", free: false, premium: true },
@@ -411,8 +404,8 @@ export default function PremiumPage() {
               </span>
             </h1>
             <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-[var(--text-muted)] sm:text-base">
-              Selo exclusivo, mais escudos, slot extra de poção de XP, modo férias, reparo de
-              sequência e sincronização com Google Calendar.
+              Selo exclusivo, mais escudos, slot extra de poção de XP, modo férias
+              e sincronização com Google Calendar.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               {isPremium ? (

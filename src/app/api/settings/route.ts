@@ -7,8 +7,9 @@ import { getUserTimeZone } from "@/lib/db/sono";
 import { isPremiumUser } from "@/lib/db/subscriptions";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(async (ctx) => {
     const { profileId } = await requireAuth(request);
+    ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);
     const settings = await getSettings(profileId);
     return jsonOk({ ...settings, timezone: await getUserTimeZone(profileId) });
@@ -16,8 +17,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(async (ctx) => {
     const { profileId } = await requireAuth(request);
+    ctx.profileId = profileId;
     const body = await readJsonBody(request);
     if (body.storeNotificationSeen !== undefined) {
       return jsonOk(await setStoreNotificationSeen(profileId, body.storeNotificationSeen === true));
@@ -34,8 +36,10 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(async (ctx) => {
     const { profileId } = await requireAuth(request);
+    ctx.profileId = profileId;
+    await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);
     const wantsManualTheme =
       typeof body.seasonalTheme === "string" &&

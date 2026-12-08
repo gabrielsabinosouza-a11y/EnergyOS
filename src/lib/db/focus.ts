@@ -37,6 +37,7 @@ import {
   FOCUS_DURATION_MAX_MINUTES,
 } from "../focus-duration";
 import { recordFocusCompanionProgress } from "./achievement-progress";
+import { tryCreateNotification } from "./notifications";
 import { countPlantedEnergies } from "@/lib/garden-period";
 import type { IsoPeriod } from "@/lib/month-period";
 
@@ -898,6 +899,16 @@ export async function endFocusSession(
 
   const questsUpdated = 1;
   updated.rows[0].xp_earned = xpAwarded;
+
+  await tryCreateNotification({
+    userId: profileId,
+    type: "focus_session",
+    title: "Sessão de foco concluída",
+    body: `${durationMinutes} min de foco${xpAwarded > 0 ? ` · +${xpAwarded} XP` : ""}${coins > 0 ? ` · +${coins} moedas` : ""}.`,
+    data: { url: "/dashboard", sessionId },
+    idempotencyKey: `focus-done:${sessionId}`,
+  });
+
   return {
     session: mapFocus(updated.rows[0]),
     xpAwarded,

@@ -5,6 +5,7 @@ import {
   recordSubscriptionEvent,
 } from "@/lib/db/subscriptions";
 import { normalizeKiwifyEvent, verifyKiwifySignature } from "@/lib/kiwify-webhook";
+import { tryCreateNotification } from "@/lib/db/notifications";
 import pool from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -102,6 +103,54 @@ export async function POST(request: NextRequest) {
     };
 
     const result = await recordSubscriptionEvent(subscriptionEvent);
+    if (result === "processed" && profileId && event.status) {
+      const planLabel = event.plan === "annual" ? "anual" : "mensal";
+      const copy: Record<string, { title: string; body: string; type: "premium" | "payment" }> = {
+        order_approved: {
+          type: "premium",
+          title: "Premium ativado!",
+          body: `Sua assinatura ${planLabel} está ativa. Aproveite os benefícios do energyOS Premium.`,
+        },
+        subscription_renewed: {
+          type: "premium",
+          title: "Premium renovado",
+          body: `Sua assinatura ${planLabel} foi renovada com sucesso.`,
+        },
+        subscription_late: {
+          type: "payment",
+          title: "Pagamento em atraso",
+          body: "Não conseguimos processar a renovação do seu Premium. Regularize para não perder o acesso.",
+        },
+        subscription_canceled: {
+          type: "premium",
+          title: "Assinatura cancelada",
+          body: event.status === "ended"
+            ? "Sua assinatura Premium foi encerrada."
+            : "Sua assinatura Premium foi cancelada — o acesso continua até o fim do período pago.",
+        },
+        order_refunded: {
+          type: "payment",
+          title: "Reembolso processado",
+          body: "O reembolso da sua compra Premium foi processado e o acesso foi encerrado.",
+        },
+        chargeback: {
+          type: "payment",
+          title: "Contestação de pagamento",
+          body: "Um pagamento do seu Premium foi contestado e o acesso foi encerrado.",
+        },
+      };
+      const message = copy[event.eventType];
+      if (message) {
+        await tryCreateNotification({
+          userId: profileId,
+          type: message.type,
+          title: message.title,
+          body: message.body,
+          data: { url: "/premium", orderId: event.orderId },
+          idempotencyKey: `premium:${event.eventType}:${event.orderId}`,
+        });
+      }
+    }
     if (!profileId && event.buyerEmail) {
       await parkPendingSubscription({
         ...subscriptionEvent,

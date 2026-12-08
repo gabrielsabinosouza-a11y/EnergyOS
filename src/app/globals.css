@@ -438,7 +438,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, [tabindex]
 .sleep-summary { display:flex; align-items:center; gap:12px; padding:14px; border:1px solid color-mix(in srgb,var(--purple) 25%,var(--border)); border-radius:13px; background:linear-gradient(110deg,var(--purple-bg),var(--bg-tertiary)); }
 .sleep-summary-icon { display:flex; width:40px; height:40px; flex:0 0 40px; align-items:center; justify-content:center; border-radius:11px; color:var(--purple); background:color-mix(in srgb,var(--purple) 13%,transparent); }
 .sleep-summary-icon svg { width:20px; height:20px; }
-.sleep-summary strong,.sleep-summary span { display:block; }
+.sleep-summary strong,.sleep-summary div>span { display:block; }
 .sleep-summary strong { color:var(--text); font-size:12px; }
 .sleep-summary div>span { margin-top:3px; color:var(--text-muted); font-size:10px; line-height:1.5; }
 .settings-inline-warning { display:flex; align-items:center; gap:8px; padding:12px; border:1px solid color-mix(in srgb,var(--orange) 35%,var(--border)); border-radius:12px; color:var(--orange); background:var(--orange-bg); font-size:11px; line-height:1.5; }
