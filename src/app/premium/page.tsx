@@ -62,8 +62,8 @@ const BENEFITS = [
   },
   {
     icon: Sparkles,
-    title: "Tema Prime: visual premium com vidro e LED",
-    desc: "Personalize o EnergyOS com superfícies de vidro e detalhes luminosos em LED.",
+    title: "Tema Synthwave: visual premium com LED e grid retrô",
+    desc: "Personalize o EnergyOS com magenta, violeta e ciano, bordas LED e um grid de horizonte sutil.",
   },
   {
     icon: Shield,
@@ -98,7 +98,7 @@ const COMPARISON: { label: string; free: string | boolean; premium: string | boo
   { label: "Modo férias", free: false, premium: true },
   { label: "Slots de poção XP em dobro", free: `${PREMIUM_LIMITS.XP_BOOST_SLOTS_FREE}`, premium: `${PREMIUM_LIMITS.XP_BOOST_SLOTS_PREMIUM}` },
   { label: "Temas exclusivos", free: false, premium: true },
-  { label: "Tema Prime", free: false, premium: true },
+  { label: "Tema Synthwave", free: false, premium: true },
   { label: "Google Calendar sync", free: false, premium: true },
   { label: "Anúncios", free: "Com anúncios", premium: "Sem anúncios" },
 ];
@@ -415,7 +415,7 @@ export default function PremiumPage() {
           <motion.section
             initial={reduced ? false : { opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="glass-card mt-12 p-6 sm:p-8"
+            className="glass-card mx-auto mt-12 w-fit max-w-full p-6 sm:p-8"
           >
             <MembershipTicket
               userName={user.displayName ?? "Premium"}
@@ -425,13 +425,13 @@ export default function PremiumPage() {
               onCheckout={handleCheckout}
             />
             {!isPermanentPremium(status) && status.subscription.status === "late" && (
-              <p className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200" role="alert">
+              <p className="mx-auto mt-4 flex w-full max-w-[600px] items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200" role="alert">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
                 Houve um problema na renovação do seu Premium. Regularize o pagamento na Kiwify para não perder o acesso — seu período já pago continua válido.
               </p>
             )}
             {!isPermanentPremium(status) && status.subscription.status === "canceled" && (
-              <p className="mt-4 flex items-start gap-2 rounded-xl border border-cyan-400/25 bg-cyan-500/[.08] px-4 py-3 text-sm text-cyan-200" role="status">
+              <p className="mx-auto mt-4 flex w-full max-w-[600px] items-start gap-2 rounded-xl border border-cyan-400/25 bg-cyan-500/[.08] px-4 py-3 text-sm text-cyan-200" role="status">
                 <CalendarSync size={16} className="mt-0.5 shrink-0" aria-hidden />
                 Sua assinatura foi cancelada — seu Premium continua ativo até {formatDate(status.subscription.accessUntil)}.
               </p>

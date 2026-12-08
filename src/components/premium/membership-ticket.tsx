@@ -130,7 +130,7 @@ export function MembershipTicket({
       : t.planFree;
 
   return (
-    <div>
+    <div className={styles.root}>
       <article
         className={`${styles.ticket} ${isPremium ? "" : styles.locked}`}
         aria-label={`EnergyOS Premium — ${userName}`}
@@ -244,13 +244,15 @@ export function MembershipTicket({
               </span>
             )}
           </div>
-          {customerAreaUrl ? (
-            <a href={customerAreaUrl} target="_blank" rel="noreferrer" className={styles.manageLink}>
-              {t.manageKiwify} <ExternalLink size={13} aria-hidden="true" />
-            </a>
-          ) : (
-            <p className={styles.manageNote}>{t.manageNote}</p>
-          )}
+          {/* Gestão/cancelamento ficam ocultos para Premium permanente (Vitalício). */}
+          {!permanent &&
+            (customerAreaUrl ? (
+              <a href={customerAreaUrl} target="_blank" rel="noreferrer" className={styles.manageLink}>
+                {t.manageKiwify} <ExternalLink size={13} aria-hidden="true" />
+              </a>
+            ) : (
+              <p className={styles.manageNote}>{t.manageNote}</p>
+            ))}
         </div>
       )}
     </div>

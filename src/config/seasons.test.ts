@@ -29,10 +29,23 @@ test("resolveTheme applies manual themes only for Premium users", () => {
   const quietDay = sp("2026-06-15T12:00:00");
   assert.equal(resolveTheme({ isPremium: false, savedTheme: "christmas", date: quietDay }), null);
   assert.equal(resolveTheme({ isPremium: false, savedTheme: "prime", date: halloween }), "halloween");
+  assert.equal(resolveTheme({ isPremium: false, date: quietDay }), null);
   assert.equal(resolveTheme({ isPremium: true, savedTheme: "auto", date: halloween }), "halloween");
   assert.equal(resolveTheme({ isPremium: true, savedTheme: "christmas", date: quietDay }), "christmas");
   assert.equal(resolveTheme({ isPremium: true, savedTheme: "prime", date: quietDay }), "prime");
   assert.equal(resolveTheme({ isPremium: true, savedTheme: "unknown", date: quietDay }), null);
+});
+
+test("resolveTheme defaults Premium users without a saved theme to Synthwave", () => {
+  const halloween = sp("2026-10-15T12:00:00");
+  const quietDay = sp("2026-06-15T12:00:00");
+  // Sem escolha salva (null/undefined): Synthwave, mesmo durante uma temporada.
+  assert.equal(resolveTheme({ isPremium: true, date: quietDay }), "prime");
+  assert.equal(resolveTheme({ isPremium: true, savedTheme: null, date: halloween }), "prime");
+  // "auto" é uma escolha explícita pelo calendário e continua respeitada.
+  assert.equal(resolveTheme({ isPremium: true, savedTheme: "auto", date: quietDay }), null);
+  // Premium terminou: cai no tema do calendário.
+  assert.equal(resolveTheme({ isPremium: false, savedTheme: "prime", date: quietDay }), null);
 });
 
 test("Halloween window: Oct 1 → Oct 31 23:59:59 SP", () => {

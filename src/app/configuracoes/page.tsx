@@ -22,6 +22,7 @@ import { notificationPermission, requestNotificationPermission } from "@/lib/rem
 import { getActiveSeason, SEASONS } from "@/config/seasons";
 import { normalizeSettingsTime, sleepDurationMinutes } from "@/lib/settings-time";
 import { GoogleCalendarCard } from "@/components/settings/google-calendar-card";
+import { LanguageSelector } from "@/components/settings/language-selector";
 import { PremiumIcon } from "@/components/premium-icon";
 import { PurchaseEmailLink } from "@/components/premium/purchase-email-link";
 import { KIWIFY_CUSTOMER_AREA_URL } from "@/config/premium";
@@ -132,7 +133,9 @@ export default function ConfiguracoesPage() {
         ...s,
         sleepTime: normalizeSettingsTime(s.sleepTime) ?? defaultSettings.sleepTime,
         focusTime: normalizeSettingsTime(s.focusTime) ?? defaultSettings.focusTime,
-        seasonalTheme: s.seasonalTheme ?? "auto",
+        // null = nunca escolheu: o card selecionado reflete o padrão do tema
+        // (Synthwave para Premium, calendário para grátis).
+        seasonalTheme: s.seasonalTheme ?? "prime",
         dailyFocusRankingVisible: s.dailyFocusRankingVisible ?? true,
         showPremiumBadge: s.showPremiumBadge ?? true,
       };
@@ -443,6 +446,7 @@ export default function ConfiguracoesPage() {
             ) : (
               <>
                 <SettingsSection id="appearance" title="Aparência" kicker="PERSONALIZE SEU ESPAÇO" icon={<Palette size={18} />} delay={0} reducedMotion={reduceMotion}>
+                  <LanguageSelector />
                   <ToggleRow
                     label="Temas sazonais"
                     description="Cores e decorações acompanham as datas comemorativas; a loja continua ligada à temporada real."
@@ -451,6 +455,7 @@ export default function ConfiguracoesPage() {
                     onChange={(value) => persistField("seasonalThemesEnabled", value)}
                   />
                   {isPremium ? (
+                  <>
                   <div className="settings-control-group">
                     <div className="settings-control-heading">
                       <div>
@@ -468,13 +473,6 @@ export default function ConfiguracoesPage() {
                           icon: <span aria-hidden="true">{season.id === "christmas" ? "🎄" : season.id === "halloween" ? "🎃" : season.id === "newyear" ? "✨" : "🐣"}</span>,
                           description: `Prévia ${season.name}`,
                         })),
-                        {
-                          id: "prime",
-                          label: "EnergyOS Prime",
-                          colors: ["var(--prime-electric-blue)", "var(--prime-purple)"],
-                          icon: <Sparkles size={18} />,
-                          description: "Vidro e LED",
-                        },
                       ].map((season) => (
                         <SeasonCard
                           key={season.id}
@@ -483,19 +481,40 @@ export default function ConfiguracoesPage() {
                           colors={season.colors}
                           icon={season.icon}
                           selected={(form.seasonalTheme ?? "auto") === season.id}
-                          disabled={season.id !== "auto" && season.id !== "prime" && form.seasonalThemesEnabled === false}
+                          disabled={season.id !== "auto" && form.seasonalThemesEnabled === false}
                           onClick={() => persistField("seasonalTheme", season.id)}
                         />
                       ))}
                     </div>
                     <SaveStatus state={saveStates.seasonalTheme} />
                   </div>
+                  <div className="settings-control-group">
+                    <div className="settings-control-heading">
+                      <div>
+                        <h3>Tema Premium</h3>
+                        <p>Exclusivo para contas Premium. É o padrão de quem é Premium e ainda não escolheu um tema.</p>
+                      </div>
+                    </div>
+                    <div className="season-cards">
+                      <SeasonCard
+                        label="Synthwave"
+                        description="Magenta, violeta e ciano"
+                        colors={["var(--prime-purple)", "var(--prime-cyan)"]}
+                        icon={<Sparkles size={18} />}
+                        selected={form.seasonalTheme === "prime" || (!form.seasonalTheme && isPremium)}
+                        disabled={false}
+                        onClick={() => persistField("seasonalTheme", "prime")}
+                      />
+                    </div>
+                    <SaveStatus state={saveStates.seasonalTheme} />
+                  </div>
+                  </>
                   ) : (
                     <Link href="/premium" className="prime-locked-card">
-                      <ShieldCheck size={17} aria-hidden="true" />
+                      <PremiumIcon size={17} alt="" />
                       <span>
-                        <strong>Temas personalizados · Premium</strong>
-                        <small>O tema automático segue o calendário para você.</small>
+                        <strong>Tema Synthwave · Premium</strong>
+                        <small>Magenta, violeta e ciano em todo o app. Assine para ativar.</small>
                       </span>
                       <ChevronRight size={16} aria-hidden="true" />
                     </Link>
@@ -503,7 +522,7 @@ export default function ConfiguracoesPage() {
                   {isPremium && (
                     <ToggleRow
                       label="Efeitos avançados"
-                      description="Ative ou reduza o brilho LED e os efeitos visuais do EnergyOS Prime."
+                      description="Ative ou reduza o brilho LED e os efeitos visuais do tema Synthwave."
                       checked={form.primeEffectsEnabled !== false}
                       status={saveStates.primeEffectsEnabled}
                       onChange={(value) => persistField("primeEffectsEnabled", value)}

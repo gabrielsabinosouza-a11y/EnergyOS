@@ -145,11 +145,14 @@ export function buildSettingsUpsert(profileId: string, input: SaveSettingsInput)
   if (input.primeEffectsEnabled !== undefined) add("prime_effects_enabled", parseBoolean(input.primeEffectsEnabled, "Efeitos avançados"));
   if (input.showPremiumBadge !== undefined) add("show_premium_badge", parseBoolean(input.showPremiumBadge, "Badge Premium"));
 
-  // 'auto'/null follows the calendar; omitted means leave the stored choice alone.
+  // null = nunca escolheu (Premium usa o tema padrão Synthwave); "auto" =
+  // escolha explícita pelo calendário; sazonais/"prime" = tema manual.
   if (input.seasonalTheme !== undefined) {
     const raw = input.seasonalTheme;
-    if (raw === null || raw === "auto") {
+    if (raw === null) {
       add("seasonal_theme", null);
+    } else if (raw === "auto") {
+      add("seasonal_theme", "auto");
     } else if (SEASON_IDS.has(raw)) {
       add("seasonal_theme", raw);
     } else {

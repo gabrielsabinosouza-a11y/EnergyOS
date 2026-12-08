@@ -8,12 +8,23 @@
  * sem empurrar botões (o canhoto não tem elementos interativos).
  */
 
+/* Raiz: largura única compartilhada por ticket, prévia do selo e nota — tudo
+ * alinhado nas mesmas bordas, centralizado no cartão/página. `max-width`
+ * garante que nada estoure em telas estreitas (o ticket empilha no mobile). */
+.root {
+  width: 100%;
+  max-width: 600px;
+  margin-inline: auto;
+}
+
 .ticket {
   --notch: 13px;
-  --glass: rgba(13, 18, 36, 0.72);
-  --led-a: rgba(139, 92, 246, 0.55);
-  --led-b: rgba(34, 211, 238, 0.45);
-  --led-dim: rgba(139, 92, 246, 0.22);
+  /* Cores vindas do tema global (globals.css define --ticket-*; o tema
+   * Synthwave as sobrescreve). Fallbacks = tema padrão. */
+  --glass: var(--ticket-glass, rgba(13, 18, 36, 0.72));
+  --led-a: var(--ticket-led-a, rgba(139, 92, 246, 0.55));
+  --led-b: var(--ticket-led-b, rgba(34, 211, 238, 0.45));
+  --led-dim: var(--ticket-led-dim, rgba(139, 92, 246, 0.22));
   position: relative;
   display: flex;
   align-items: stretch;

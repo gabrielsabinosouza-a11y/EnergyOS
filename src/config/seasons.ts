@@ -154,7 +154,14 @@ export function getActiveSeason(now: Date = new Date(), override?: SeasonId | nu
   return null;
 }
 
-/** Free accounts always follow the calendar, regardless of a retained preference. */
+/**
+ * Regras de resolução do tema:
+ * - Grátis: sempre segue o calendário (tema manual é ignorado, mesmo salvo).
+ * - Premium sem escolha salva (null): Synthwave é o tema padrão.
+ * - Premium com "auto" explícito: segue o calendário.
+ * - Premium com tema manual salvo: usa o tema (sazonal ou Synthwave).
+ * Se o Premium termina, cai no tema padrão (calendário) automaticamente.
+ */
 export function resolveTheme({
   isPremium,
   savedTheme,
@@ -165,8 +172,10 @@ export function resolveTheme({
   date: Date;
 }): ResolvedThemeId {
   const calendarTheme = getActiveSeason(date)?.id ?? null;
-  if (!isPremium || !savedTheme || savedTheme === "auto") return calendarTheme;
+  if (!isPremium) return calendarTheme;
   if (savedTheme === "prime") return "prime";
+  if (!savedTheme) return "prime";
+  if (savedTheme === "auto") return calendarTheme;
   return SEASONS.some((season) => season.id === savedTheme)
     ? (savedTheme as SeasonId)
     : calendarTheme;
