@@ -15,7 +15,7 @@ import {
 } from "@/config/seasons";
 
 const RARITY_ORDER: Record<DecorationRarity, number> = {
-  common: 0, rare: 1, epic: 2, legendary: 3,
+  common: 0, rare: 1, epic: 2, legendary: 3, limited: 4,
 };
 
 // ── Decorations ────────────────────────────────────────────────────────────

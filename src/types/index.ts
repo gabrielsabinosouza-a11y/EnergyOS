@@ -846,7 +846,7 @@ export interface UserDailyTask {
   sortOrder: number;
 }
 
-export type DecorationRarity = "common" | "rare" | "epic" | "legendary";
+export type DecorationRarity = "common" | "rare" | "epic" | "legendary" | "limited";
 
 export interface AvatarDecoration {
   id: string;

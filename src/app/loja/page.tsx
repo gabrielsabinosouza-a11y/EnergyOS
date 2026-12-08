@@ -106,6 +106,12 @@ const RARITY_COLORS: Record<
     label: "Lendária",
     glow: "rgba(255,215,107,0.4)",
   },
+  limited: {
+    border: "#ff6bd6",
+    bg: "rgba(255,107,214,0.08)",
+    label: "Edição Limitada",
+    glow: "rgba(255,107,214,0.38)",
+  },
 };
 
 const rarityOf = (rarity: string): StoreRarity =>

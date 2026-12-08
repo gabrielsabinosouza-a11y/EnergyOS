@@ -4,17 +4,25 @@ import { useState, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   DndContext,
+  DragOverlay,
   closestCenter,
+  pointerWithin,
   PointerSensor,
+  KeyboardSensor,
   useSensor,
   useSensors,
   useDroppable,
   type DragEndEvent,
+  type CollisionDetection,
 } from "@dnd-kit/core";
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  GripVertical,
   Plus,
   X,
   Loader2,
@@ -275,7 +283,7 @@ interface KanbanBoardProps {
   tasks: KanbanTask[];
   labels: KanbanLabel[];
   categories: Category[];
-  onMove: (id: number, newStatus: KanbanStatus, newPosition: number) => void;
+  onMove: (id: number, newStatus: KanbanStatus, newPosition: number) => Promise<void>;
   onCreate: (task: Omit<KanbanTask, "id" | "profileId" | "category" | "createdAt" | "updatedAt">) => Promise<void>;
   onUpdate: (id: number, task: Partial<Omit<KanbanTask, "id" | "profileId" | "category" | "createdAt" | "updatedAt">>) => Promise<void>;
   onDelete: (id: number) => void;
@@ -283,29 +291,7 @@ interface KanbanBoardProps {
   onDeleteLabel: (id: number) => Promise<void>;
 }
 
-function SortableCard({
-  task,
-  onDelete,
-  onEdit,
-  labels,
-}: {
-  task: KanbanTask;
-  onDelete: (id: number) => void;
-  onEdit: (task: KanbanTask) => void;
-  labels: KanbanLabel[];
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: task.id,
-    data: { status: task.status, task },
-  });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-    zIndex: isDragging ? 100 : 0,
-  };
-
+function TaskCardContent({ task, labels }: { task: KanbanTask; labels: KanbanLabel[] }) {
   const taskLabelObjects = useMemo(() => {
     return task.labels
       .map((labelName) => labels.find((l) => l.name === labelName))
@@ -327,20 +313,7 @@ function SortableCard({
   };
 
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className="group relative flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-3 mb-2 hover:border-[var(--border-strong)] transition-all duration-200"
-    >
-      <button
-        {...attributes}
-        {...listeners}
-        className="mt-0.5 cursor-grab text-[var(--text-faint)] hover:text-[var(--text-muted)]"
-      >
-        <GripVertical size={14} />
-      </button>
-
-      <div className="flex-1 min-w-0">
+      <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <p className="text-sm font-medium text-[var(--text)] truncate">{task.title}</p>
           <span
@@ -413,25 +386,81 @@ function SortableCard({
           </span>
         </div>
       </div>
+  );
+}
 
-      <div className="flex flex-col gap-1 opacity-40 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+function SortableCard({
+  task,
+  onDelete,
+  onEdit,
+  labels,
+  disabled,
+}: {
+  task: KanbanTask;
+  onDelete: (id: number) => void;
+  onEdit: (task: KanbanTask) => void;
+  labels: KanbanLabel[];
+  disabled: boolean;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: task.id,
+    data: { status: task.status, task },
+    disabled,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition: transition ?? "transform 180ms cubic-bezier(.2,.8,.2,1)",
+    opacity: isDragging ? 0.22 : 1,
+    zIndex: isDragging ? 1 : 0,
+    touchAction: "none" as const,
+  };
+
+  const stopDragFromControl = (event: React.SyntheticEvent<HTMLElement>) => {
+    if (event.target instanceof HTMLElement && event.target.closest("button, a, input, select, textarea, [contenteditable='true']")) {
+      event.stopPropagation();
+    }
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      onPointerDownCapture={stopDragFromControl}
+      onKeyDownCapture={stopDragFromControl}
+      aria-label={`${task.title}. Arraste para mover; use Espaço e as setas para reposicionar.`}
+      className={`group relative mb-2 flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ${
+        isDragging
+          ? "cursor-grabbing border-cyan-200/50 shadow-[0_8px_28px_rgba(34,211,238,.18)]"
+          : "cursor-grab hover:border-[var(--border-strong)]"
+      }`}
+    >
+      <TaskCardContent task={task} labels={labels} />
+
+      <div className="flex shrink-0 flex-col gap-1 opacity-70 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             onEdit(task);
           }}
-          className="text-[var(--text-faint)] hover:text-[var(--text)] transition-colors"
+          className="tap grid h-8 w-8 place-items-center rounded-lg text-[var(--text-faint)] transition-colors hover:bg-white/[.06] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200"
           title="Editar"
+          aria-label={`Editar tarefa: ${task.title}`}
         >
           <Edit2 size={14} />
         </button>
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             onDelete(task.id);
           }}
-          className="text-[var(--text-faint)] hover:text-red-400 transition-colors"
+          className="tap grid h-8 w-8 place-items-center rounded-lg text-[var(--text-faint)] transition-colors hover:bg-red-400/[.08] hover:text-red-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300"
           title="Excluir"
+          aria-label={`Excluir tarefa: ${task.title}`}
         >
           <Trash2 size={14} />
         </button>
@@ -446,9 +475,10 @@ interface ColumnProps {
   color: string;
   tasks: KanbanTask[];
   labels: KanbanLabel[];
-  onMove: (id: number, newStatus: KanbanStatus, newPosition: number) => void;
+  isDropTarget: boolean;
+  placeholderIndex: number | null;
+  disabled: boolean;
   onAddTask: (status: KanbanStatus) => void;
-  onUpdate: (id: number, task: Partial<Omit<KanbanTask, "id" | "profileId" | "category" | "createdAt" | "updatedAt">>) => Promise<void>;
   onDelete: (id: number) => void;
   onEdit: (task: KanbanTask) => void;
 }
@@ -459,13 +489,14 @@ function Column({
   color,
   tasks,
   labels,
-  onMove,
+  isDropTarget,
+  placeholderIndex,
+  disabled,
   onAddTask,
-  onUpdate,
   onDelete,
   onEdit,
 }: ColumnProps) {
-  const { setNodeRef } = useDroppable({
+  const { setNodeRef, isOver } = useDroppable({
     id: `column-${status}`,
     data: { status },
   });
@@ -476,7 +507,13 @@ function Column({
   return (
     <div
       ref={setNodeRef}
-      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] p-3"
+      style={{
+        borderColor: isOver || isDropTarget ? color : undefined,
+        boxShadow: isOver || isDropTarget ? `0 0 24px ${color}1c` : undefined,
+      }}
+      className={`rounded-xl border bg-[var(--bg-tertiary)] p-3 transition-[border-color,box-shadow,background-color] duration-200 ${
+        isOver || isDropTarget ? "bg-white/[.025]" : "border-[var(--border-subtle)]"
+      }`}
       data-status={status}
     >
       <div className="mb-3 flex items-center gap-2">
@@ -515,10 +552,8 @@ function Column({
       {/* Collapsible body — hidden on mobile when collapsed, always shown on md+ */}
       <div className={collapsed ? "hidden md:block" : ""}>
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-
-
         <div className="min-h-[80px] rounded-lg">
-          {tasks.length === 0 ? (
+          {tasks.length === 0 && placeholderIndex === null ? (
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -537,17 +572,25 @@ function Column({
               </Button>
             </motion.div>
           ) : (
-            <AnimatePresence mode="popLayout">
-              {tasks.map((task) => (
+            <div>
+              {placeholderIndex === 0 && (
+                <div aria-hidden="true" className="mb-2 h-16 rounded-xl border border-dashed border-cyan-200/60 bg-cyan-200/[.055] shadow-[inset_0_0_20px_rgba(34,211,238,.06)]" />
+              )}
+              {tasks.map((task, index) => (
+                <div key={task.id}>
+                  {placeholderIndex === index + 1 && (
+                    <div aria-hidden="true" className="mb-2 h-16 rounded-xl border border-dashed border-cyan-200/60 bg-cyan-200/[.055] shadow-[inset_0_0_20px_rgba(34,211,238,.06)]" />
+                  )}
                 <SortableCard
-                  key={task.id}
                   task={task}
                   onDelete={onDelete}
                   onEdit={() => onEdit(task)}
                   labels={labels}
+                  disabled={disabled}
                 />
+                </div>
               ))}
-            </AnimatePresence>
+            </div>
           )}
         </div>
       </SortableContext>

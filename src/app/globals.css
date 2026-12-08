@@ -2424,13 +2424,15 @@ body { overflow-wrap: break-word; }
   .ny-countdown { right: 10px; bottom: 10px; padding: 7px 11px; font-size: 11px; }
 }
 
-/* Legendary shimmer sweep + epic pulse on rarity badges (New Year). */
-[data-season="newyear"] [data-rarity="legendary"] {
+/* Legendary/limited shimmer sweep + epic pulse on rarity badges (New Year). */
+[data-season="newyear"] [data-rarity="legendary"],
+[data-season="newyear"] [data-rarity="limited"] {
   position: relative;
   display: inline-block;
   overflow: hidden;
 }
-[data-season="newyear"] [data-rarity="legendary"]::after {
+[data-season="newyear"] [data-rarity="legendary"]::after,
+[data-season="newyear"] [data-rarity="limited"]::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -2695,6 +2697,7 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
     animation: none !important;
   }
   [data-season="newyear"] [data-rarity="legendary"]::after,
+  [data-season="newyear"] [data-rarity="limited"]::after,
   [data-season="newyear"] [data-rarity="epic"] {
     animation: none !important;
   }
@@ -3695,12 +3698,12 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   box-shadow: var(--prime-glow-cyan-md);
 }
 
-[data-season="prime"] :is(.premium-badge, [data-rarity="legendary"], [data-rarity="epic"]) {
+[data-season="prime"] :is(.premium-badge, [data-rarity="legendary"], [data-rarity="epic"], [data-rarity="limited"]) {
   box-shadow: var(--prime-shadow-sm), var(--prime-glow-purple);
   transition: transform var(--prime-motion-medium) var(--prime-ease);
 }
 
-[data-season="prime"] :is(.premium-badge, [data-rarity="legendary"], [data-rarity="epic"]):hover {
+[data-season="prime"] :is(.premium-badge, [data-rarity="legendary"], [data-rarity="epic"], [data-rarity="limited"]):hover {
   transform: translateY(-2px);
 }
 

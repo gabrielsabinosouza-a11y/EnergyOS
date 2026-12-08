@@ -255,7 +255,7 @@ export interface SeasonalFrameDef {
   name: string;
   description: string;
   price: number;
-  rarity: "epic" | "legendary";
+  rarity: "epic" | "legendary" | "limited";
   imageUrl: string;
 }
 
@@ -274,7 +274,7 @@ const frame = (
   name: string,
   description: string,
   price: number,
-  rarity: "epic" | "legendary" = "legendary",
+  rarity: "epic" | "legendary" | "limited" = "limited",
 ): SeasonalFrameDef => ({
   id,
   seasonId,
