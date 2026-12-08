@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Timer, Flame, CheckCircle2, Coins, Target, ListChecks, MoonStar } from "lucide-react";
 import { adminApi, type AdminUserDetail } from "@/lib/api-client";
+import { useAdminRole } from "../../role-context";
 
 const XP_SOURCE_LABELS: Record<string, string> = {
   task: "Tarefas",
@@ -41,12 +42,14 @@ function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; va
 
 export default function AdminUserDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const isOwner = useAdminRole() === "owner";
   const [user, setUser] = useState<AdminUserDetail | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState("");
   const [acting, setActing] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
   const [now, setNow] = useState(0);
 
   const load = useCallback(async () => {
@@ -113,6 +116,7 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
             <div className="kicker">USUÁRIO</div>
             <h1 style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               {user.displayName}
+              {user.role === "owner" && <span className="admin-badge" style={{ background: "rgba(255,215,107,.15)", color: "#ffd76b", border: "1px solid rgba(255,215,107,.4)" }}>Owner</span>}
               {user.role === "admin" && <span className="admin-badge admin">Admin</span>}
               {user.isPremium && <span className="admin-badge premium">Premium</span>}
               {isBanned && <span className="admin-badge banned">Banido</span>}
@@ -127,6 +131,7 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
       </div>
 
       {actionError && <div className="admin-card" style={{ marginBottom: 12 }}><span className="admin-error">{actionError}</span></div>}
+      {notice && <div className="admin-card" style={{ marginBottom: 12, borderColor: "var(--green)" }}><span style={{ color: "#4ade80" }}>{notice}</span></div>}
 
       <div className="admin-grid cols-4" style={{ marginBottom: 14 }}>
         <Stat icon={<Timer size={15} />} label="Minutos de foco (7d / total)" value={`${user.focusMinutesLast7Days} / ${user.focusMinutesTotal.toLocaleString("pt-BR")}`} />
@@ -180,6 +185,11 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
         <h3>Ações de administração</h3>
         <div className="subtitle">Todas as ações exigem confirmação e ficam registradas no log de auditoria</div>
 
+        {user.role === "owner" ? (
+          <p className="stat-label">A conta do proprietário não pode ser alterada.</p>
+        ) : !isOwner && user.role !== "user" ? (
+          <p className="stat-label">Apenas o proprietário pode gerenciar administradores.</p>
+        ) : (
         <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div>
             <label htmlFor="rename-inline" className="stat-label" style={{ display: "block", marginBottom: 4 }}>Renomear (nomes ofensivos)</label>
@@ -201,8 +211,8 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
               ) : (
                 <button
                   className="admin-btn"
-                  disabled={acting || user.role === "admin"}
-                  title={user.role === "admin" ? "Remova o papel de admin antes de banir" : undefined}
+                  disabled={acting || (!isOwner && user.role !== "user")}
+                  title={!isOwner && user.role !== "user" ? "Apenas o proprietário pode banir administradores" : undefined}
                   onClick={() => {
                     if (confirm(`Banir ${user.displayName} por 7 dias?`)) {
                       void act(() => adminApi.banUser(user.id, 7, "Banimento via painel"));
@@ -212,7 +222,7 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                   Banir por 7 dias
                 </button>
               )}
-              {user.role === "admin" ? (
+              {isOwner && (user.role === "admin" ? (
                 <button
                   className="admin-btn"
                   disabled={acting}
@@ -236,24 +246,48 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
                 >
                   Tornar admin
                 </button>
-              )}
+              ))}
               <button
                 className="admin-btn danger"
                 disabled={acting}
                 onClick={() => {
-                  const aviso = user.isPremium
-                    ? `ATENÇÃO: ${user.displayName} tem Premium ativo. Excluir a conta mesmo assim?`
-                    : `Excluir ${user.displayName}? A exclusão é suave e pode ser revertida.`;
-                  if (confirm(aviso)) {
-                    void act(() => adminApi.deleteUser(user.id));
+                  if (isOwner) {
+                    const aviso = user.isPremium
+                      ? `ATENÇÃO: ${user.displayName} tem Premium ativo. Excluir a conta mesmo assim?`
+                      : `Excluir ${user.displayName}? A exclusão é suave e pode ser revertida.`;
+                    if (confirm(aviso)) {
+                      void act(() => adminApi.deleteUser(user.id));
+                    }
+                    return;
                   }
+                  const reason = window.prompt(
+                    `Motivo da exclusão de ${user.displayName} (enviado ao proprietário para aprovação):`,
+                  );
+                  if (!reason?.trim()) return;
+                  void (async () => {
+                    setActing(true);
+                    setActionError("");
+                    setNotice("");
+                    try {
+                      const res = await adminApi.deleteUser(user.id, reason.trim());
+                      if (res.mode === "requested") {
+                        setNotice("Solicitação de exclusão enviada ao proprietário. Nada foi excluído ainda.");
+                      }
+                      await load();
+                    } catch (e) {
+                      setActionError((e as Error).message);
+                    } finally {
+                      setActing(false);
+                    }
+                  })();
                 }}
               >
-                Excluir conta
+                {isOwner ? "Excluir conta" : "Solicitar exclusão"}
               </button>
             </>
           )}
         </div>
+        )}
         {isBanned && user.banReason && (
           <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 10 }}>
             Banido até {fmtDate(user.bannedUntil)} · motivo: {user.banReason}

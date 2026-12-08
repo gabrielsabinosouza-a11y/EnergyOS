@@ -786,7 +786,7 @@ export interface AdminUserSummary {
   email: string | null;
   username: string | null;
   photoUrl: string | null;
-  role: "user" | "admin";
+  role: "user" | "admin" | "owner";
   createdAt: string;
   lastActiveAt: string | null;
   level: number | null;
@@ -832,6 +832,8 @@ export interface AdminStats {
   newUsersMonth: number;
   totalUsers: number;
   premiumUsers: number;
+  premiumPaidUsers: number;
+  premiumGrantedUsers: number;
   bannedUsers: number;
   focusMinutesTotal: number;
   focusMinutesLast7Days: number;
@@ -854,10 +856,25 @@ export interface AuditEntry {
   adminId: string;
   adminName: string | null;
   action: string;
-  targetType: "user" | "group";
+  targetType: "user" | "group" | "delete_request";
   targetId: string;
   details: Record<string, unknown> | null;
   createdAt: string;
+}
+
+export interface AdminDeleteRequest {
+  id: number;
+  targetProfileId: string;
+  targetName: string;
+  targetEmail: string | null;
+  requestedBy: string;
+  requestedByName: string | null;
+  reason: string;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  expiresAt: string;
+  createdAt: string;
+  decidedAt: string | null;
+  decisionNote: string | null;
 }
 
 export const adminApi = {
@@ -894,8 +911,12 @@ export const adminApi = {
       body: JSON.stringify({ action: "restore" }),
     }),
 
-  deleteUser: (id: string) =>
-    request<{ ok: boolean }>(`/api/admin/users/${id}`, { method: "DELETE" }),
+  /** Owner: exclusão direta. Admin: cria solicitação pendente (mode="requested"). */
+  deleteUser: (id: string, reason?: string) =>
+    request<{ ok: boolean; mode: "deleted" | "requested"; request?: AdminDeleteRequest }>(
+      `/api/admin/users/${id}`,
+      { method: "DELETE", body: JSON.stringify({ reason }) },
+    ),
 
   banUser: (id: string, days: number, reason: string) =>
     request<{ ok: boolean; user: AdminUserDetail }>(`/api/admin/users/${id}/ban`, {
@@ -942,10 +963,27 @@ export const adminApi = {
 
   getTeam: () =>
     request<{ team: Array<AdminUserSummary & { isAdmin: true }>; audit: AuditEntry[] }>("/api/admin/team"),
+
+  /** Apenas Owner. */
+  getAudit: (limit = 200) =>
+    request<{ audit: AuditEntry[] }>(`/api/admin/audit?limit=${limit}`),
+
+  /** Apenas Owner. */
+  getDeleteRequests: (all = false) =>
+    request<{ requests: AdminDeleteRequest[] }>(`/api/admin/delete-requests${all ? "?all=1" : ""}`),
+
+  /** Apenas Owner: aprova (executa exclusão) ou recusa. */
+  decideDeleteRequest: (id: number, decision: "approve" | "reject", note?: string) =>
+    request<{ ok: boolean; request: AdminDeleteRequest }>(`/api/admin/delete-requests/${id}`, {
+      method: "POST",
+      body: JSON.stringify({ decision, note }),
+    }),
 };
 
-/** Retorna o papel do usuário logado ("user" ou "admin"). */
-export async function getMyRole(): Promise<"user" | "admin"> {
-  const { user } = await request<{ user: { role?: "user" | "admin" } }>("/api/profile");
+export type AdminRole = "user" | "admin" | "owner";
+
+/** Retorna o papel do usuário logado ("user", "admin" ou "owner"). */
+export async function getMyRole(): Promise<AdminRole> {
+  const { user } = await request<{ user: { role?: AdminRole } }>("/api/profile");
   return user.role ?? "user";
 }

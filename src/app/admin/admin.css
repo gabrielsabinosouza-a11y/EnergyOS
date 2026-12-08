@@ -14,10 +14,13 @@
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  position: sticky;
+  position: fixed;
   top: 0;
+  bottom: 0;
+  left: 0;
   height: 100vh;
   padding: 12px;
+  z-index: 30;
 }
 
 .admin-sidebar-brand {
@@ -77,6 +80,7 @@
   min-width: 0;
   padding: 24px;
   overflow-x: auto;
+  margin-left: 230px;
 }
 
 .admin-header {
@@ -115,6 +119,7 @@
 @media (max-width: 720px) {
   .admin-grid.cols-2, .admin-grid.cols-3, .admin-grid.cols-4 { grid-template-columns: 1fr; }
   .admin-sidebar { display: none; }
+  .admin-content { margin-left: 0; }
 }
 
 .admin-card {
@@ -460,3 +465,66 @@
   font-weight: 700;
   padding: 0;
 }
+
+/* ── Ações por linha: uma linha no desktop, menu "..." no mobile ─────────── */
+.admin-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.admin-actions .admin-btn { white-space: nowrap; }
+
+.admin-actions-more { position: relative; display: none; }
+.admin-actions-more > summary {
+  list-style: none;
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text);
+}
+.admin-actions-more > summary::-webkit-details-marker { display: none; }
+.admin-actions-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 160px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+  box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
+.admin-actions-dropdown .admin-btn {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .admin-actions .admin-btn.admin-inline { display: none; }
+  .admin-actions-more { display: inline-block; }
+}
+
+/* Pedido de exclusão pendente (owner) */
+.admin-delete-request {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.admin-delete-request .meta { color: var(--text-muted); font-size: 12px; }
+.admin-delete-request .actions { margin-left: auto; display: flex; gap: 6px; }

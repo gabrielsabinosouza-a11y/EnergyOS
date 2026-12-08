@@ -17,7 +17,8 @@ export type NotificationType =
   | "sleep_checkin"
   | "focus_session"
   | "premium"
-  | "payment";
+  | "payment"
+  | "admin";
 
 export interface AppNotification {
   id: number;

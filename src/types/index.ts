@@ -15,7 +15,7 @@ export interface Category {
 }
 export type MetricKind = "sleep" | "study" | "training" | "energy" | "tasks";
 
-export type UserRole = "user" | "admin";
+export type UserRole = "user" | "admin" | "owner";
 
 export interface User {
   id: string;

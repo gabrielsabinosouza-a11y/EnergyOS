@@ -1,11 +1,68 @@
 import pool from "../db";
 import { NotFoundError, ForbiddenError, ConflictError } from "../errors";
 import { parseProfileId, parseTitle, ValidationError } from "./validation";
+import { tryCreateNotification } from "./notifications";
 
 /**
  * Camada de dados do painel de administração.
- * Toda função aqui é chamada apenas por rotas protegidas por requireAdmin().
+ * Toda função aqui é chamada apenas por rotas protegidas por requireAdmin()/requireOwner().
+ *
+ * Papéis: 'owner' (dono, acesso total, único) > 'admin' (gestão de usuários
+ * comuns) > 'user'. Regras enforced aqui E nas rotas:
+ *  - ninguém pode agir sobre o owner (renomear, banir, excluir, premium, papel);
+ *  - admin não pode agir sobre outros admins;
+ *  - apenas owner promove/remove admins e aprova exclusões;
+ *  - tentativas bloqueadas são registradas na auditoria com result='blocked'.
  */
+
+export interface AdminActor {
+  id: string;
+  role: "admin" | "owner";
+}
+
+async function getOwnerProfileId(): Promise<string | null> {
+  const result = await pool.query<{ id: string }>(
+    `select id from profiles where role = 'owner' and deleted_at is null limit 1`,
+  );
+  return result.rows[0]?.id ?? null;
+}
+
+/** Carrega o papel do alvo e bloqueia ações indevidas. Retorna o role do alvo. */
+async function assertCanActOn(
+  actor: AdminActor,
+  profileId: string,
+  action: string,
+): Promise<"user" | "admin" | "owner"> {
+  parseProfileId(profileId);
+  const target = await pool.query<{ role: string; display_name: string | null }>(
+    `select role, display_name from profiles where id = $1`,
+    [profileId],
+  );
+  const row = target.rows[0];
+  if (!row) throw new NotFoundError("Usuário não encontrado.");
+  const targetRole = (row.role as "user" | "admin" | "owner") ?? "user";
+
+  const block = async (reason: string): Promise<never> => {
+    await recordAudit(actor.id, `${action}.blocked`, "user", profileId, {
+      result: "blocked",
+      reason,
+      targetRole,
+    });
+    throw new ForbiddenError(reason);
+  };
+
+  if (targetRole === "owner") {
+    if (actor.id !== profileId) {
+      await block("A conta do proprietário não pode ser alterada por administradores.");
+    }
+    // owner agindo sobre si mesmo: ações destrutivas já têm guarda própria.
+    return targetRole;
+  }
+  if (actor.role === "admin" && targetRole === "admin") {
+    await block("Administradores não podem agir sobre outros administradores.");
+  }
+  return targetRole;
+}
 
 // ── Auditoria ────────────────────────────────────────────────────────────────
 
@@ -14,7 +71,7 @@ export interface AuditEntry {
   adminId: string;
   adminName: string | null;
   action: string;
-  targetType: "user" | "group";
+  targetType: "user" | "group" | "delete_request";
   targetId: string;
   details: Record<string, unknown> | null;
   createdAt: string;
@@ -23,7 +80,7 @@ export interface AuditEntry {
 export async function recordAudit(
   adminId: string,
   action: string,
-  targetType: "user" | "group",
+  targetType: "user" | "group" | "delete_request",
   targetId: string,
   details?: Record<string, unknown>,
 ): Promise<void> {
@@ -60,7 +117,7 @@ export async function listAudit(limit = 100): Promise<AuditEntry[]> {
     adminId: row.admin_id,
     adminName: row.admin_name,
     action: row.action,
-    targetType: row.target_type as "user" | "group",
+    targetType: row.target_type as "user" | "group" | "delete_request",
     targetId: row.target_id,
     details: row.details,
     createdAt: new Date(row.created_at).toISOString(),
@@ -75,7 +132,7 @@ export interface AdminUserSummary {
   email: string | null;
   username: string | null;
   photoUrl: string | null;
-  role: "user" | "admin";
+  role: "user" | "admin" | "owner";
   createdAt: string;
   lastActiveAt: string | null;
   level: number | null;
@@ -108,13 +165,15 @@ interface AdminUserRow {
 }
 
 function mapAdminUser(row: AdminUserRow): AdminUserSummary {
+  const rawName = row.display_name?.trim() ?? "";
   return {
     id: row.id,
-    displayName: row.display_name,
+    // Fallback de exibição: nunca renderiza nome vazio na lista.
+    displayName: rawName || row.email || row.username || "Sem nome",
     email: row.email,
     username: row.username,
     photoUrl: row.photo_url,
-    role: (row.role as "user" | "admin") ?? "user",
+    role: (row.role as "user" | "admin" | "owner") ?? "user",
     createdAt: new Date(row.created_at).toISOString(),
     lastActiveAt: row.last_active_at ? new Date(row.last_active_at).toISOString() : null,
     level: row.level,
@@ -183,7 +242,7 @@ export async function listAdminUsers(params: ListUsersParams): Promise<{
       conditions.push("s.profile_id is not null");
       break;
     case "admin":
-      conditions.push("p.role = 'admin'");
+      conditions.push("p.role in ('admin', 'owner')");
       break;
     default:
       break;
@@ -302,11 +361,11 @@ export interface AdminUserDetail extends AdminUserSummary {
 }
 
 export async function adminRenameUser(
-  adminId: string,
+  actor: AdminActor,
   profileId: string,
   newName: string,
 ): Promise<void> {
-  parseProfileId(profileId);
+  await assertCanActOn(actor, profileId, "user.rename");
   const name = parseTitle(newName, "Nome");
   const current = await pool.query<{ display_name: string }>(
     `select display_name from profiles where id = $1`,
@@ -314,17 +373,18 @@ export async function adminRenameUser(
   );
   if (!current.rows[0]) throw new NotFoundError("Usuário não encontrado.");
   await pool.query(`update profiles set display_name = $2 where id = $1`, [profileId, name]);
-  await recordAudit(adminId, "user.rename", "user", profileId, {
+  await recordAudit(actor.id, "user.rename", "user", profileId, {
+    result: "success",
     from: current.rows[0].display_name,
     to: name,
   });
 }
 
-export async function adminSoftDeleteUser(adminId: string, profileId: string): Promise<void> {
-  parseProfileId(profileId);
-  if (adminId === profileId) {
+export async function adminSoftDeleteUser(actor: AdminActor, profileId: string): Promise<void> {
+  if (actor.id === profileId) {
     throw new ForbiddenError("Você não pode excluir a sua própria conta.");
   }
+  await assertCanActOn(actor, profileId, "user.delete");
   const target = await pool.query<{ display_name: string; deleted_at: Date | string | null }>(
     `select display_name, deleted_at from profiles where id = $1`,
     [profileId],
@@ -333,53 +393,57 @@ export async function adminSoftDeleteUser(adminId: string, profileId: string): P
   if (target.rows[0].deleted_at) throw new ConflictError("Usuário já está excluído.");
   await pool.query(
     `update profiles set deleted_at = now(), deleted_by = $2 where id = $1`,
-    [profileId, adminId],
+    [profileId, actor.id],
   );
-  await recordAudit(adminId, "user.delete", "user", profileId, { name: target.rows[0].display_name });
+  await recordAudit(actor.id, "user.delete", "user", profileId, {
+    result: "success",
+    name: target.rows[0].display_name,
+  });
 }
 
-export async function adminRestoreUser(adminId: string, profileId: string): Promise<void> {
-  parseProfileId(profileId);
+export async function adminRestoreUser(actor: AdminActor, profileId: string): Promise<void> {
+  await assertCanActOn(actor, profileId, "user.restore");
   const result = await pool.query(
     `update profiles set deleted_at = null, deleted_by = null where id = $1 and deleted_at is not null`,
     [profileId],
   );
   if (result.rowCount === 0) throw new NotFoundError("Usuário não está excluído.");
-  await recordAudit(adminId, "user.restore", "user", profileId);
+  await recordAudit(actor.id, "user.restore", "user", profileId, { result: "success" });
 }
 
 export async function adminBanUser(
-  adminId: string,
+  actor: AdminActor,
   profileId: string,
   days: number,
   reason: string,
 ): Promise<AdminUserSummary> {
-  parseProfileId(profileId);
-  if (adminId === profileId) {
+  if (actor.id === profileId) {
     throw new ForbiddenError("Você não pode banir a si mesmo.");
   }
+  await assertCanActOn(actor, profileId, "user.ban");
   const parsedDays = Math.floor(days);
   if (!Number.isFinite(parsedDays) || parsedDays < 1 || parsedDays > 365) {
     throw new ValidationError("O banimento deve ser entre 1 e 365 dias.");
   }
   const banReason = parseTitle(reason, "Motivo");
-  const target = await pool.query<{ role: string; deleted_at: Date | string | null }>(
-    `select role, deleted_at from profiles where id = $1`,
+  const target = await pool.query<{ deleted_at: Date | string | null }>(
+    `select deleted_at from profiles where id = $1`,
     [profileId],
   );
   if (!target.rows[0]) throw new NotFoundError("Usuário não encontrado.");
   if (target.rows[0].deleted_at) throw new ConflictError("Usuário está excluído.");
-  if (target.rows[0].role === "admin") {
-    throw new ForbiddenError("Não é possível banir outro administrador. Remova o papel de admin primeiro.");
-  }
   const result = await pool.query<AdminUserRow>(
     `update profiles set banned_until = now() + ($3 || ' days')::interval, ban_reason = $4, banned_by = $2
      where id = $1
      returning id, display_name, email, username, photo_url, role, created_at, last_active_at,
                current_streak, banned_until, ban_reason, deleted_at`,
-    [profileId, adminId, String(parsedDays), banReason],
+    [profileId, actor.id, String(parsedDays), banReason],
   );
-  await recordAudit(adminId, "user.ban", "user", profileId, { days: parsedDays, reason: banReason });
+  await recordAudit(actor.id, "user.ban", "user", profileId, {
+    result: "success",
+    days: parsedDays,
+    reason: banReason,
+  });
   const row = result.rows[0];
   return mapAdminUser({
     ...row,
@@ -389,15 +453,15 @@ export async function adminBanUser(
   } as AdminUserRow);
 }
 
-export async function adminUnbanUser(adminId: string, profileId: string): Promise<void> {
-  parseProfileId(profileId);
+export async function adminUnbanUser(actor: AdminActor, profileId: string): Promise<void> {
+  await assertCanActOn(actor, profileId, "user.unban");
   const result = await pool.query(
     `update profiles set banned_until = null, ban_reason = null, banned_by = null
      where id = $1 and banned_until is not null`,
     [profileId],
   );
   if (result.rowCount === 0) throw new NotFoundError("Usuário não está banido.");
-  await recordAudit(adminId, "user.unban", "user", profileId);
+  await recordAudit(actor.id, "user.unban", "user", profileId, { result: "success" });
 }
 
 async function countAdmins(): Promise<number> {
@@ -407,22 +471,33 @@ async function countAdmins(): Promise<number> {
   return Number(result.rows[0]?.count ?? 0);
 }
 
+/** Apenas o Owner pode promover ou remover administradores. */
 export async function adminSetUserRole(
-  adminId: string,
+  actor: AdminActor,
   profileId: string,
   role: "user" | "admin",
 ): Promise<void> {
-  parseProfileId(profileId);
-  if (adminId === profileId) {
+  if (actor.role !== "owner") {
+    await recordAudit(actor.id, "user.role_change.blocked", "user", profileId, {
+      result: "blocked",
+      reason: "Apenas o proprietário gerencia administradores.",
+      requestedRole: role,
+    });
+    throw new ForbiddenError("Apenas o proprietário pode gerenciar administradores.");
+  }
+  if (actor.id === profileId) {
     throw new ForbiddenError("Você não pode alterar o seu próprio papel.");
   }
-  const target = await pool.query<{ role: string; deleted_at: Date | string | null }>(
-    `select role, deleted_at from profiles where id = $1`,
+  const targetRole = await assertCanActOn(actor, profileId, "user.role_change");
+  if (targetRole === "owner") {
+    throw new ForbiddenError("O papel de proprietário não pode ser alterado.");
+  }
+  const target = await pool.query<{ deleted_at: Date | string | null }>(
+    `select deleted_at from profiles where id = $1`,
     [profileId],
   );
-  if (!target.rows[0]) throw new NotFoundError("Usuário não encontrado.");
   if (target.rows[0].deleted_at) throw new ConflictError("Usuário está excluído.");
-  if (target.rows[0].role === role) {
+  if (targetRole === role) {
     throw new ConflictError(`Usuário já é ${role === "admin" ? "admin" : "usuário comum"}.`);
   }
   if (role === "user") {
@@ -432,13 +507,15 @@ export async function adminSetUserRole(
     }
   }
   await pool.query(`update profiles set role = $2 where id = $1`, [profileId, role]);
-  await recordAudit(adminId, role === "admin" ? "user.promote" : "user.demote", "user", profileId);
+  await recordAudit(actor.id, role === "admin" ? "user.promote" : "user.demote", "user", profileId, {
+    result: "success",
+  });
 }
 
 export async function listAdminTeam(): Promise<Array<AdminUserSummary & { isAdmin: true }>> {
   const sql = ADMIN_USER_SELECT.replace("$$ACCESS_STATUSES$$", "array['active','late','canceled']");
   const result = await pool.query<AdminUserRow>(
-    `${sql} where p.role = 'admin' and p.deleted_at is null order by p.created_at asc`,
+    `${sql} where p.role in ('admin', 'owner') and p.deleted_at is null order by p.created_at asc`,
   );
   return result.rows.map((row) => ({ ...mapAdminUser(row), isAdmin: true as const }));
 }
@@ -490,6 +567,225 @@ export async function adminCreateUser(input: {
     [profileId, displayName, email],
   );
   return { id: profileId, email, displayName };
+}
+
+// ── Pedidos de exclusão (aprovação do Owner) ─────────────────────────────────
+
+export interface DeleteRequest {
+  id: number;
+  targetProfileId: string;
+  targetName: string;
+  targetEmail: string | null;
+  requestedBy: string;
+  requestedByName: string | null;
+  reason: string;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  expiresAt: string;
+  createdAt: string;
+  decidedAt: string | null;
+  decisionNote: string | null;
+}
+
+interface DeleteRequestRow {
+  id: number;
+  target_profile_id: string;
+  target_name: string | null;
+  target_email: string | null;
+  requested_by: string;
+  requested_by_name: string | null;
+  reason: string;
+  status: string;
+  expires_at: Date | string;
+  created_at: Date | string;
+  decided_at: Date | string | null;
+  decision_note: string | null;
+}
+
+function mapDeleteRequest(row: DeleteRequestRow): DeleteRequest {
+  return {
+    id: row.id,
+    targetProfileId: row.target_profile_id,
+    targetName: row.target_name?.trim() || row.target_email || "Sem nome",
+    targetEmail: row.target_email,
+    requestedBy: row.requested_by,
+    requestedByName: row.requested_by_name,
+    reason: row.reason,
+    status: row.status as DeleteRequest["status"],
+    expiresAt: new Date(row.expires_at).toISOString(),
+    createdAt: new Date(row.created_at).toISOString(),
+    decidedAt: row.decided_at ? new Date(row.decided_at).toISOString() : null,
+    decisionNote: row.decision_note,
+  };
+}
+
+const DELETE_REQUEST_SELECT = `
+  select r.id, r.target_profile_id, tp.display_name as target_name, tp.email as target_email,
+         r.requested_by, rp.display_name as requested_by_name, r.reason, r.status,
+         r.expires_at, r.created_at, r.decided_at, r.decision_note
+  from admin_delete_requests r
+  left join profiles tp on tp.id = r.target_profile_id
+  left join profiles rp on rp.id = r.requested_by
+`;
+
+/** Expira pedidos pendentes vencidos (lazy — chamado nas leituras). */
+async function expireStaleDeleteRequests(): Promise<void> {
+  await pool.query(
+    `update admin_delete_requests set status = 'cancelled', decided_at = now(),
+            decision_note = 'Expirado após 72 horas sem decisão.'
+     where status = 'pending' and expires_at <= now()`,
+  );
+}
+
+export async function listDeleteRequests(includeDecided = false): Promise<DeleteRequest[]> {
+  await expireStaleDeleteRequests();
+  const where = includeDecided ? "" : "where r.status = 'pending'";
+  const result = await pool.query<DeleteRequestRow>(
+    `${DELETE_REQUEST_SELECT} ${where} order by r.created_at desc limit 100`,
+  );
+  return result.rows.map(mapDeleteRequest);
+}
+
+/**
+ * Admin solicita exclusão; Owner executa direto via adminSoftDeleteUser.
+ * Duplicatas são bloqueadas pelo índice único parcial + verificação prévia.
+ */
+export async function requestUserDeletion(
+  actor: AdminActor,
+  profileId: string,
+  reason: string,
+): Promise<DeleteRequest> {
+  const banReason = parseTitle(reason, "Motivo da exclusão");
+  const targetRole = await assertCanActOn(actor, profileId, "user.delete_request");
+  if (targetRole === "owner") {
+    throw new ForbiddenError("A conta do proprietário não pode ser excluída.");
+  }
+  const target = await pool.query<{ display_name: string; deleted_at: Date | string | null }>(
+    `select display_name, deleted_at from profiles where id = $1`,
+    [profileId],
+  );
+  if (!target.rows[0]) throw new NotFoundError("Usuário não encontrado.");
+  if (target.rows[0].deleted_at) throw new ConflictError("Usuário já está excluído.");
+
+  const existing = await pool.query(
+    `select id from admin_delete_requests where target_profile_id = $1 and status = 'pending'`,
+    [profileId],
+  );
+  if (existing.rows[0]) {
+    throw new ConflictError("Já existe uma solicitação de exclusão pendente para este usuário.");
+  }
+
+  const row = await pool.query<{ id: number }>(
+    `insert into admin_delete_requests (target_profile_id, requested_by, reason)
+     values ($1, $2, $3) returning id`,
+    [profileId, actor.id, banReason],
+  );
+  const requestId = row.rows[0].id;
+
+  await recordAudit(actor.id, "user.delete_request", "delete_request", String(requestId), {
+    result: "success",
+    targetId: profileId,
+    targetName: target.rows[0].display_name,
+    reason: banReason,
+  });
+
+  // Notifica o Owner em tempo real (sino do app).
+  const ownerId = await getOwnerProfileId();
+  if (ownerId) {
+    await tryCreateNotification({
+      userId: ownerId,
+      type: "admin",
+      title: "Solicitação de exclusão",
+      body: `Um administrador solicitou a exclusão de ${target.rows[0].display_name || profileId}. Motivo: ${banReason}`,
+      data: { deleteRequestId: requestId, targetProfileId: profileId },
+      idempotencyKey: `admin-delete-request-${requestId}`,
+    });
+  }
+
+  const full = await pool.query<DeleteRequestRow>(
+    `${DELETE_REQUEST_SELECT} where r.id = $1`,
+    [requestId],
+  );
+  return mapDeleteRequest(full.rows[0]);
+}
+
+/** Owner aprova (executa soft delete) ou recusa um pedido pendente. */
+export async function decideDeleteRequest(
+  owner: AdminActor,
+  requestId: number,
+  approve: boolean,
+  note?: string,
+): Promise<DeleteRequest> {
+  const rid = Number(requestId);
+  if (owner.role !== "owner") {
+    await recordAudit(owner.id, "delete_request.decide.blocked", "delete_request", String(requestId), {
+      result: "blocked",
+      reason: "Apenas o proprietário decide solicitações de exclusão.",
+    });
+    throw new ForbiddenError("Apenas o proprietário pode decidir solicitações de exclusão.");
+  }
+  if (!Number.isInteger(rid) || rid < 1) {
+    throw new ValidationError("Solicitação inválida.");
+  }
+  await expireStaleDeleteRequests();
+
+  const request = await pool.query<{
+    id: number;
+    target_profile_id: string;
+    requested_by: string;
+    status: string;
+    expires_at: Date | string;
+  }>(
+    `select id, target_profile_id, requested_by, status, expires_at
+     from admin_delete_requests where id = $1`,
+    [rid],
+  );
+  const req = request.rows[0];
+  if (!req) throw new NotFoundError("Solicitação não encontrada.");
+  if (req.status !== "pending") throw new ConflictError("Esta solicitação já foi decidida.");
+  if (new Date(req.expires_at).getTime() <= Date.now()) {
+    throw new ConflictError("Esta solicitação expirou (72 horas).");
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    if (approve) {
+      const target = await client.query<{ deleted_at: Date | string | null; display_name: string }>(
+        `select deleted_at, display_name from profiles where id = $1 for update`,
+        [req.target_profile_id],
+      );
+      if (!target.rows[0]) throw new NotFoundError("Usuário não encontrado.");
+      if (target.rows[0].deleted_at) throw new ConflictError("Usuário já está excluído.");
+      await client.query(
+        `update profiles set deleted_at = now(), deleted_by = $2 where id = $1`,
+        [req.target_profile_id, owner.id],
+      );
+    }
+    await client.query(
+      `update admin_delete_requests
+       set status = $2, decided_by = $3, decided_at = now(), decision_note = $4
+       where id = $1 and status = 'pending'`,
+      [rid, approve ? "approved" : "rejected", owner.id, note?.trim() || null],
+    );
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  await recordAudit(owner.id, approve ? "delete_request.approve" : "delete_request.reject", "delete_request", String(rid), {
+    result: "success",
+    targetId: req.target_profile_id,
+    note: note?.trim() || null,
+  });
+
+  const full = await pool.query<DeleteRequestRow>(
+    `${DELETE_REQUEST_SELECT} where r.id = $1`,
+    [rid],
+  );
+  return mapDeleteRequest(full.rows[0]);
 }
 
 // ── Grupos ───────────────────────────────────────────────────────────────────
@@ -679,6 +975,8 @@ export interface AdminStats {
   newUsersMonth: number;
   totalUsers: number;
   premiumUsers: number;
+  premiumPaidUsers: number;
+  premiumGrantedUsers: number;
   bannedUsers: number;
   focusMinutesTotal: number;
   focusMinutesLast7Days: number;
@@ -698,6 +996,26 @@ export interface AdminStats {
 
 export async function getAdminStats(days: number): Promise<AdminStats> {
   const timelineDays = Math.min(90, Math.max(7, Math.floor(days) || 30));
+
+  // Contas de teste/e2e nunca entram nas métricas. Heurística por id ou e-mail
+  // de domínio de teste — contas reais sem nome/avatar continuam contando.
+  const TEST_COND = `id ~ '^(test|e2e|shieldtest|dev-|fake-)'
+    or lower(coalesce(email, '')) ~ '(@example\\.com$|@[^@]+\\.test$|@test\\.local$)'`;
+  const REAL_P = `not (p.id ~ '^(test|e2e|shieldtest|dev-|fake-)'
+    or lower(coalesce(p.email, '')) ~ '(@example\\.com$|@[^@]+\\.test$|@test\\.local$)')`;
+  const REAL_ID = `profile_id in (select id from profiles where not (${TEST_COND}))`;
+  const REAL_SENDER = `sender_id in (select id from profiles where not (${TEST_COND}))`;
+  // Hábitos concluídos = sistema atual de tarefas diárias recorrentes
+  // (daily_task_log) + tarefas avulsas do dia (user_daily_tasks) + legado.
+  const HABITS_DONE = `(
+    (select count(*) from daily_task_log l
+       join profile_daily_tasks t on t.id = l.task_id
+      where l.is_completed and t.profile_id in (select id from profiles where not (${TEST_COND})))
+    + (select count(*) from user_daily_tasks u
+        where u.is_completed and u.profile_id in (select id from profiles where not (${TEST_COND})))
+    + (select count(*) from habit_completions h
+        where h.profile_id in (select id from profiles where not (${TEST_COND})))
+  )`;
 
   const [counts, focus, engagement, timeline, topUsers, features, premiumCount, levels, retention] =
     await Promise.all([
@@ -720,12 +1038,14 @@ export async function getAdminStats(days: number): Promise<AdminStats> {
            count(*) filter (where last_active_at > now() - interval '7 days' and deleted_at is null)::text as active_week,
            count(*) filter (where last_active_at > now() - interval '30 days' and deleted_at is null)::text as active_month,
            count(*) filter (where banned_until is not null and banned_until > now() and deleted_at is null)::text as banned
-         from profiles`,
+         from profiles
+         where not (${TEST_COND})`,
       ),
       pool.query<{ total: string; last7: string }>(
         `select coalesce(sum(duration_minutes), 0)::text as total,
                 coalesce(sum(case when started_at > now() - interval '7 days' then duration_minutes else 0 end), 0)::text as last7
-         from focus_sessions`,
+         from focus_sessions
+         where ${REAL_ID}`,
       ),
       pool.query<{
         checkins: string;
@@ -737,13 +1057,13 @@ export async function getAdminStats(days: number): Promise<AdminStats> {
         purchases: string;
       }>(
         `select
-           (select count(*)::text from daily_checkins) as checkins,
-           (select count(*)::text from habit_completions) as habits,
-           (select count(*)::text from goal_logs) as goals,
-           (select count(*)::text from tasks where completed_at is not null) as tasks,
-           (select coalesce(sum(current_streak), 0)::text from profiles where deleted_at is null) as streak_sum,
-           (select count(*)::text from profiles where deleted_at is null) as streak_count,
-           (select count(*)::text from xp_ledger where coins_amount < 0) as purchases`,
+           (select count(*)::text from daily_checkins where ${REAL_ID}) as checkins,
+           ${HABITS_DONE}::text as habits,
+           (select count(*)::text from goal_logs where ${REAL_ID}) as goals,
+           (select count(*)::text from tasks where completed_at is not null and ${REAL_ID}) as tasks,
+           (select coalesce(sum(current_streak), 0)::text from profiles where deleted_at is null and not (${TEST_COND})) as streak_sum,
+           (select count(*)::text from profiles where deleted_at is null and not (${TEST_COND})) as streak_count,
+           (select count(*)::text from xp_ledger where coins_amount < 0 and ${REAL_ID}) as purchases`,
       ),
       pool.query<{ day: string; focus_minutes: string; active_users: string }>(
         `with days as (
@@ -756,13 +1076,13 @@ export async function getAdminStats(days: number): Promise<AdminStats> {
          left join (
            select focus_date as day, sum(duration_minutes) as minutes
            from focus_sessions
-           where focus_date >= current_date - ($1::int - 1)
+           where focus_date >= current_date - ($1::int - 1) and ${REAL_ID}
            group by focus_date
          ) f on f.day = d.day
          left join (
            select last_active_at::date as day, count(*) as users
            from profiles
-           where last_active_at >= current_date - ($1::int - 1) and deleted_at is null
+           where last_active_at >= current_date - ($1::int - 1) and deleted_at is null and not (${TEST_COND})
            group by last_active_at::date
          ) a on a.day = d.day
          order by d.day`,
@@ -776,41 +1096,45 @@ export async function getAdminStats(days: number): Promise<AdminStats> {
         xp: string;
         last_active_at: Date | string | null;
       }>(
-        `select p.id, p.display_name, p.photo_url, p.last_active_at,
+        `select p.id,
+                coalesce(nullif(btrim(p.display_name), ''), p.email, 'Sem nome') as display_name,
+                p.photo_url, p.last_active_at,
                 coalesce(f.minutes, 0)::text as focus_minutes,
                 coalesce(xp.total_xp, 0)::text as xp
          from profiles p
          left join (
            select profile_id, sum(duration_minutes) as minutes
-           from focus_sessions where started_at > now() - interval '30 days'
+           from focus_sessions where started_at > now() - interval '30 days' and ${REAL_ID}
            group by profile_id
          ) f on f.profile_id = p.id
          left join user_xp xp on xp.profile_id = p.id
-         where p.deleted_at is null
+         where p.deleted_at is null and ${REAL_P}
          order by coalesce(xp.total_xp, 0) desc, coalesce(f.minutes, 0) desc
          limit 10`,
       ),
       pool.query<{ feature: string; uses: string }>(
-        `select 'Sessões de foco' as feature, count(*)::text as uses from focus_sessions
+        `select 'Sessões de foco' as feature, count(*)::text as uses from focus_sessions where ${REAL_ID}
          union all
-         select 'Check-ins', count(*)::text from daily_checkins
+         select 'Check-ins', count(*)::text from daily_checkins where ${REAL_ID}
          union all
-         select 'Hábitos concluídos', count(*)::text from habit_completions
+         select 'Hábitos concluídos', ${HABITS_DONE}::text
          union all
-         select 'Tarefas concluídas', count(*)::text from tasks where completed_at is not null
+         select 'Tarefas concluídas', count(*)::text from tasks where completed_at is not null and ${REAL_ID}
          union all
-         select 'Registros de metas', count(*)::text from goal_logs
+         select 'Registros de metas', count(*)::text from goal_logs where ${REAL_ID}
          union all
-         select 'Mensagens em grupos', count(*)::text from group_messages
+         select 'Mensagens em grupos', count(*)::text from group_messages where ${REAL_SENDER}
          union all
-         select 'Mensagens diretas', count(*)::text from direct_messages
+         select 'Mensagens diretas', count(*)::text from direct_messages where ${REAL_SENDER}
          union all
-         select 'Compras na loja', count(*)::text from xp_ledger where coins_amount < 0`,
+         select 'Compras na loja', count(*)::text from xp_ledger where coins_amount < 0 and ${REAL_ID}`,
       ),
-      pool.query<{ premium: string }>(
-        `select count(distinct s.profile_id)::text as premium
+      pool.query<{ premium_paid: string; premium_granted: string }>(
+        `select
+           count(distinct s.profile_id) filter (where s.provider = 'kiwify')::text as premium_paid,
+           count(distinct s.profile_id) filter (where s.provider <> 'kiwify')::text as premium_granted
          from subscriptions s
-         join profiles p on p.id = s.profile_id and p.deleted_at is null
+         join profiles p on p.id = s.profile_id and p.deleted_at is null and ${REAL_P}
          where s.status = any($1) and s.access_until > now()`,
         [["active", "late", "canceled"]],
       ),
@@ -824,14 +1148,15 @@ export async function getAdminStats(days: number): Promise<AdminStats> {
            end as level,
            count(*)::text as count
          from profiles p left join user_xp xp on xp.profile_id = p.id
-         where p.deleted_at is null
+         where p.deleted_at is null and ${REAL_P}
          group by 1 order by 1`,
       ),
       pool.query<{ eligible: string; retained: string }>(
         `select
            count(*) filter (where created_at <= now() - interval '7 days' and deleted_at is null)::text as eligible,
            count(*) filter (where created_at <= now() - interval '7 days' and last_active_at > now() - interval '7 days' and deleted_at is null)::text as retained
-         from profiles`,
+         from profiles
+         where not (${TEST_COND})`,
       ),
     ]);
 
@@ -841,6 +1166,9 @@ export async function getAdminStats(days: number): Promise<AdminStats> {
   const retained = Number(retention.rows[0]?.retained ?? 0);
   const streakCount = Number(e.streak_count ?? 0);
 
+  const premiumPaid = Number(premiumCount.rows[0]?.premium_paid ?? 0);
+  const premiumGranted = Number(premiumCount.rows[0]?.premium_granted ?? 0);
+
   return {
     activeUsersDay: Number(c.active_day),
     activeUsersWeek: Number(c.active_week),
@@ -849,7 +1177,9 @@ export async function getAdminStats(days: number): Promise<AdminStats> {
     newUsersWeek: Number(c.new_week),
     newUsersMonth: Number(c.new_month),
     totalUsers: Number(c.total),
-    premiumUsers: Number(premiumCount.rows[0]?.premium ?? 0),
+    premiumUsers: premiumPaid + premiumGranted,
+    premiumPaidUsers: premiumPaid,
+    premiumGrantedUsers: premiumGranted,
     bannedUsers: Number(c.banned),
     focusMinutesTotal: Number(focus.rows[0]?.total ?? 0),
     focusMinutesLast7Days: Number(focus.rows[0]?.last7 ?? 0),
@@ -877,10 +1207,11 @@ export async function getAdminStats(days: number): Promise<AdminStats> {
       .map((r) => ({ feature: r.feature, uses: Number(r.uses) }))
       .sort((a, b) => b.uses - a.uses),
     segmentationPremium: [
-      { segment: "Premium", count: Number(premiumCount.rows[0]?.premium ?? 0) },
+      { segment: "Premium pago", count: premiumPaid },
+      { segment: "Premium cortesia", count: premiumGranted },
       {
         segment: "Grátis",
-        count: Math.max(0, Number(c.total) - Number(premiumCount.rows[0]?.premium ?? 0)),
+        count: Math.max(0, Number(c.total) - premiumPaid - premiumGranted),
       },
     ],
     segmentationLevel: levels.rows.map((r) => ({ level: r.level, count: Number(r.count) })),

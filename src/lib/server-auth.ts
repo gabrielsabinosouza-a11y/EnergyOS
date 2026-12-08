@@ -138,20 +138,22 @@ function devBypassProfileId(request: NextRequest): string | null {
   }
 }
 
+export type AccountRole = "user" | "admin" | "owner";
+
 export interface AuthenticatedRequest {
   profileId: string;
   email: string | null;
   emailVerified: boolean;
   displayName: string | null;
   photoUrl: string | null;
-  role: "user" | "admin";
+  role: AccountRole;
 }
 
 /**
  * Bloqueia contas excluídas ou banidas no servidor, antes de qualquer rota.
  * Banimento expira sozinho: quando banned_until passa, o acesso volta.
  */
-async function assertAccountUsable(profileId: string): Promise<"user" | "admin"> {
+async function assertAccountUsable(profileId: string): Promise<AccountRole> {
   const gate = await getAccountGate(profileId);
   if (gate.deletedAt) {
     throw new UnauthorizedError("Esta conta foi desativada.");
@@ -196,13 +198,24 @@ export async function requireAuth(request: NextRequest): Promise<AuthenticatedRe
   };
 }
 
-/** Verifica se o usuário autenticado tem permissão de admin */
+/** Verifica se o usuário autenticado tem permissão de admin (admin ou owner). */
 export async function requireAdmin(request: NextRequest): Promise<AuthenticatedRequest> {
   validateAuthEnv();
 
   const auth = await requireAuth(request);
-  if (auth.role !== 'admin') {
+  if (auth.role === "user") {
     throw new UnauthorizedError("Permissão de administrador necessária.");
+  }
+  return auth;
+}
+
+/** Apenas o Owner — ações sensíveis: gerenciar admins, aprovar exclusões, ver auditoria. */
+export async function requireOwner(request: NextRequest): Promise<AuthenticatedRequest> {
+  validateAuthEnv();
+
+  const auth = await requireAuth(request);
+  if (auth.role !== "owner") {
+    throw new ForbiddenError("Apenas o proprietário pode executar esta ação.");
   }
   return auth;
 }

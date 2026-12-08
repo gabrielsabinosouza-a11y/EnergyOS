@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, Users, UsersRound, ShieldCheck, Loader2 } from "lucide-react";
 import { useAuthRedirect } from "@/lib/auth-context";
-import { getMyRole } from "@/lib/api-client";
+import { getMyRole, type AdminRole } from "@/lib/api-client";
+import { AdminRoleContext } from "./role-context";
 import "./admin.css";
 
 const navItems = [
@@ -15,7 +16,7 @@ const navItems = [
   { href: "/admin/equipe", label: "Equipe", icon: ShieldCheck, exact: false },
 ];
 
-type RoleState = "loading" | "admin" | "user";
+type RoleState = "loading" | AdminRole;
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   useAuthRedirect({ ifGuest: "/" });
@@ -25,7 +26,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     let cancelled = false;
     getMyRole()
-      .then((r) => { if (!cancelled) setRole(r === "admin" ? "admin" : "user"); })
+      .then((r) => { if (!cancelled) setRole(r === "user" ? "user" : r); })
       .catch(() => { if (!cancelled) setRole("user"); });
     return () => { cancelled = true; };
   }, []);
@@ -58,6 +59,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
+    <AdminRoleContext.Provider value={role}>
     <div className="admin-shell">
       <aside className="admin-sidebar">
         <div className="admin-sidebar-brand">
@@ -88,5 +90,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </aside>
       <main className="admin-content">{children}</main>
     </div>
+    </AdminRoleContext.Provider>
   );
 }

@@ -39,7 +39,7 @@ function mapToUser(row: ProfileRow): User {
     lastActiveAt: row.last_active_at ? new Date(row.last_active_at).toISOString() : undefined,
     currentStreak: row.current_streak ?? 0,
     longestStreak: row.longest_streak ?? 0,
-    role: (row.role as "user" | "admin" | undefined) ?? "user",
+    role: (row.role as "user" | "admin" | "owner" | undefined) ?? "user",
     equippedDecorationId: row.equipped_decoration_id ?? undefined,
     equippedShieldDesignId: row.equipped_shield_design_id ?? undefined,
     hasCustomBanner: row.has_custom_banner ?? false,
@@ -253,7 +253,7 @@ export function touchLastActive(profileId: string): void {
   void pool.query(`update profiles set last_active_at = now() where id = $1`, [profileId]).catch(() => undefined);
 }
 
-export async function getUserRole(profileId: string): Promise<"user" | "admin"> {
+export async function getUserRole(profileId: string): Promise<"user" | "admin" | "owner"> {
   parseProfileId(profileId);
   const result = await pool.query<{ role: string | null }>(
     `select role from profiles where id = $1`,
@@ -262,11 +262,11 @@ export async function getUserRole(profileId: string): Promise<"user" | "admin"> 
   // A missing row defaults to "user" instead of failing auth, so the profile
   // can be provisioned on the first request (e.g. /api/dashboard, /api/profile)
   // instead of being permanently unreachable.
-  return (result.rows[0]?.role as "user" | "admin") ?? "user";
+  return (result.rows[0]?.role as "user" | "admin" | "owner") ?? "user";
 }
 
 export interface AccountGate {
-  role: "user" | "admin";
+  role: "user" | "admin" | "owner";
   deletedAt: Date | string | null;
   bannedUntil: Date | string | null;
   banReason: string | null;
@@ -289,7 +289,7 @@ export async function getAccountGate(profileId: string): Promise<AccountGate> {
   );
   const row = result.rows[0];
   return {
-    role: (row?.role as "user" | "admin") ?? "user",
+    role: (row?.role as "user" | "admin" | "owner") ?? "user",
     deletedAt: row?.deleted_at ?? null,
     bannedUntil: row?.banned_until ?? null,
     banReason: row?.ban_reason ?? null,

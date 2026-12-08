@@ -20,6 +20,7 @@ import {
   RotateCw,
   Settings,
   Shield,
+  ShieldCheck,
   Sparkles,
   Trophy,
   UserPlus,
@@ -52,6 +53,7 @@ const NOTIFICATION_ICONS: Record<NotificationType, LucideIcon> = {
   focus_session: Timer,
   premium: Crown,
   payment: CreditCard,
+  admin: ShieldCheck,
 };
 
 function notificationHref(notification: AppNotification): string {
@@ -74,7 +76,9 @@ function notificationHref(notification: AppNotification): string {
     case "focus_session": return "/dashboard";
     case "premium":
     case "payment": return "/premium";
+    case "admin": return "/admin";
   }
+  return "/dashboard";
 }
 
 function relativeTime(value: string): string {
