@@ -26,6 +26,8 @@ import { PremiumIcon } from "@/components/premium-icon";
 import { PurchaseEmailLink } from "@/components/premium/purchase-email-link";
 import { KIWIFY_CUSTOMER_AREA_URL } from "@/config/premium";
 import type { PremiumStatus } from "@/lib/premium";
+import { getMyRole } from "@/lib/api-client";
+import { AdminPanelCard } from "@/components/settings/admin-panel-link";
 
 type SettingsForm = Omit<UserSettings, "profileId">;
 type SettingKey = keyof SettingsForm;
@@ -69,7 +71,17 @@ export default function ConfiguracoesPage() {
   const [testNotificationMessage, setTestNotificationMessage] = useState("");
   const [permissionVersion, setPermissionVersion] = useState(0);
   const [activeSection, setActiveSection] = useState("appearance");
+  const [isAdmin, setIsAdmin] = useState(false);
   const notificationPermissionState = notificationPermission();
+
+  useEffect(() => {
+    let cancelled = false;
+    getMyRole()
+      .then((r) => { if (!cancelled) setIsAdmin(r === "admin"); })
+      .catch(() => { if (!cancelled) setIsAdmin(false); });
+    return () => { cancelled = true; };
+  }, []);
+
   const reduceMotion = useReducedMotion() ?? false;
   const isPremium = premiumStatus?.entitlements.isPremium === true;
 
@@ -402,6 +414,7 @@ export default function ConfiguracoesPage() {
               ["schedule", "Horários", Clock3],
               ["reminders", "Lembretes", Bell],
               ["app", "App", Smartphone],
+              ...(isAdmin ? [["administration", "Admin", ShieldCheck]] : []),
             ].map(([id, label, Icon]) => {
               const SectionIcon = Icon as typeof Palette;
               return (
@@ -720,6 +733,12 @@ export default function ConfiguracoesPage() {
                     <ChevronRight size={16} className="shrink-0 text-[var(--text-muted)]" />
                   </Link>
                 </SettingsSection>
+
+                {isAdmin && (
+                  <SettingsSection id="administration" title="Administração" kicker="GERENCIE A COMUNIDADE" icon={<ShieldCheck size={18} />} delay={0.2} reducedMotion={reduceMotion}>
+                    <AdminPanelCard />
+                  </SettingsSection>
+                )}
 
                 <SettingsSection id="integrations" title="Integrações" kicker="SINCRONIZE SEU FLUXO" icon={<CalendarSync size={18} />} delay={0.19} reducedMotion={reduceMotion}>
                   <Suspense fallback={null}><GoogleCalendarCard /></Suspense>

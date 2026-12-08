@@ -11,6 +11,7 @@ export const protectedRoutes = [
   "/perfil",
   "/perfil/[id]",
   "/configuracoes",
+  "/admin",
   "/relatorio",
   "/api/test",
 ] as const;

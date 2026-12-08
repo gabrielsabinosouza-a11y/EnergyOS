@@ -575,6 +575,8 @@ export interface UserSettings {
   dailyFocusRankingVisible?: boolean;
   /** Exibe o selo Premium ao lado do nome (padrão: true). */
   showPremiumBadge?: boolean;
+  /** User's language preference: 'pt-BR' | 'es' | 'en'. */
+  language?: "pt-BR" | "es" | "en";
 }
 
 export interface Metric {

@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
 import { UnauthorizedError } from "./errors";
 import { parseProfileId } from "./db/validation";
-import { touchLastActive, getUserRole } from "./db/profiles";
+import { touchLastActive, getAccountGate } from "./db/profiles";
+import { ForbiddenError } from "./errors";
 
 /**
  * Validates that required environment variables are set.
@@ -146,6 +147,24 @@ export interface AuthenticatedRequest {
   role: "user" | "admin";
 }
 
+/**
+ * Bloqueia contas excluídas ou banidas no servidor, antes de qualquer rota.
+ * Banimento expira sozinho: quando banned_until passa, o acesso volta.
+ */
+async function assertAccountUsable(profileId: string): Promise<"user" | "admin"> {
+  const gate = await getAccountGate(profileId);
+  if (gate.deletedAt) {
+    throw new UnauthorizedError("Esta conta foi desativada.");
+  }
+  if (gate.bannedUntil && new Date(gate.bannedUntil).getTime() > Date.now()) {
+    const until = new Date(gate.bannedUntil).toLocaleString("pt-BR");
+    throw new ForbiddenError(
+      `Conta banida até ${until}.${gate.banReason ? ` Motivo: ${gate.banReason}` : ""}`,
+    );
+  }
+  return gate.role;
+}
+
 /** Garante isolamento por usuário: todo endpoint resolve o perfil pelo token, nunca por parâmetro do cliente. */
 export async function requireAuth(request: NextRequest): Promise<AuthenticatedRequest> {
   validateAuthEnv();
@@ -153,7 +172,7 @@ export async function requireAuth(request: NextRequest): Promise<AuthenticatedRe
   const devProfileId = devBypassProfileId(request);
   if (devProfileId) {
     touchLastActive(devProfileId);
-    const role = await getUserRole(devProfileId);
+    const role = await assertAccountUsable(devProfileId);
     return { profileId: devProfileId, email: null, emailVerified: false, displayName: null, photoUrl: null, role };
   }
 
@@ -166,7 +185,7 @@ export async function requireAuth(request: NextRequest): Promise<AuthenticatedRe
 
   const profileId = parseProfileId(identity.uid);
   touchLastActive(profileId);
-  const role = await getUserRole(profileId);
+  const role = await assertAccountUsable(profileId);
   return {
     profileId,
     email: identity.email,

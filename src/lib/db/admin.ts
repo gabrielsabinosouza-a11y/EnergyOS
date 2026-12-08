@@ -439,7 +439,6 @@ export async function listAdminTeam(): Promise<Array<AdminUserSummary & { isAdmi
   const sql = ADMIN_USER_SELECT.replace("$$ACCESS_STATUSES$$", "array['active','late','canceled']");
   const result = await pool.query<AdminUserRow>(
     `${sql} where p.role = 'admin' and p.deleted_at is null order by p.created_at asc`,
-    [["active", "late", "canceled"]],
   );
   return result.rows.map((row) => ({ ...mapAdminUser(row), isAdmin: true as const }));
 }
@@ -539,12 +538,13 @@ export async function listAdminGroups(): Promise<AdminGroupSummary[]> {
   );
   const byGroup = new Map<number, AdminGroupSummary["members"]>();
   for (const m of memberRows.rows) {
-    const list = byGroup.get(m.group_id) ?? [];
+    const groupId = Number(m.group_id);
+    const list = byGroup.get(groupId) ?? [];
     list.push({ id: m.id, displayName: m.display_name, role: m.role, isBanned: m.is_banned });
-    byGroup.set(m.group_id, list);
+    byGroup.set(groupId, list);
   }
   return groupRows.rows.map((g) => ({
-    id: g.id,
+    id: Number(g.id),
     name: g.name,
     description: g.description,
     isPublic: g.is_public ?? false,
@@ -566,7 +566,7 @@ export async function adminCreateGroup(
   try {
     await client.query("begin");
     const inserted = await client.query<{ id: number; created_at: Date | string }>(
-      `insert into groups (name, description, is_private, created_by) values ($1, $2, $3, $4) returning id, created_at`,
+      `insert into groups (name, description, is_public, created_by) values ($1, $2, $3, $4) returning id, created_at`,
       [groupName, description, isPublic, adminId],
     );
     const groupId = inserted.rows[0].id;
@@ -597,7 +597,7 @@ export async function adminCreateGroup(
 async function getGroupOrThrow(groupId: number): Promise<AdminGroupRow> {
   if (!Number.isInteger(groupId) || groupId < 1) throw new ValidationError("Grupo inválido.");
   const result = await pool.query<AdminGroupRow>(
-    `select id, name, description, is_private, created_at, null::text as owner_name
+    `select id, name, description, is_public, created_at, null::text as owner_name
      from groups where id = $1`,
     [groupId],
   );

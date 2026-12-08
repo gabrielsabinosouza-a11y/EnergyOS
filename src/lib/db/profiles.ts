@@ -264,3 +264,34 @@ export async function getUserRole(profileId: string): Promise<"user" | "admin"> 
   // instead of being permanently unreachable.
   return (result.rows[0]?.role as "user" | "admin") ?? "user";
 }
+
+export interface AccountGate {
+  role: "user" | "admin";
+  deletedAt: Date | string | null;
+  bannedUntil: Date | string | null;
+  banReason: string | null;
+}
+
+/**
+ * Lê papel, exclusão e banimento em uma única consulta. Usado por requireAuth
+ * para bloquear contas banidas/excluídas no servidor, antes de qualquer rota.
+ */
+export async function getAccountGate(profileId: string): Promise<AccountGate> {
+  parseProfileId(profileId);
+  const result = await pool.query<{
+    role: string | null;
+    deleted_at: Date | string | null;
+    banned_until: Date | string | null;
+    ban_reason: string | null;
+  }>(
+    `select role, deleted_at, banned_until, ban_reason from profiles where id = $1`,
+    [profileId],
+  );
+  const row = result.rows[0];
+  return {
+    role: (row?.role as "user" | "admin") ?? "user",
+    deletedAt: row?.deleted_at ?? null,
+    bannedUntil: row?.banned_until ?? null,
+    banReason: row?.ban_reason ?? null,
+  };
+}
