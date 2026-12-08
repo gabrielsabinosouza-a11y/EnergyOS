@@ -78,7 +78,7 @@ export default function ConfiguracoesPage() {
   useEffect(() => {
     let cancelled = false;
     getMyRole()
-      .then((r) => { if (!cancelled) setIsAdmin(r === "admin"); })
+      .then((r) => { if (!cancelled) setIsAdmin(r !== "user"); })
       .catch(() => { if (!cancelled) setIsAdmin(false); });
     return () => { cancelled = true; };
   }, []);

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ShieldCheck, ArrowRight } from "lucide-react";
-import { getMyRole } from "@/lib/api-client";
+import { getMyRole, type AdminRole } from "@/lib/api-client";
 
 /**
  * Card "Painel de administração" nas Configurações. Visível apenas para
@@ -11,17 +11,18 @@ import { getMyRole } from "@/lib/api-client";
  * rota do painel via requireAdmin().
  */
 export function AdminPanelCard() {
-  const [role, setRole] = useState<"loading" | "admin" | "user">("loading");
+  const [role, setRole] = useState<"loading" | AdminRole>("loading");
 
   useEffect(() => {
     let cancelled = false;
     getMyRole()
-      .then((r) => { if (!cancelled) setRole(r === "admin" ? "admin" : "user"); })
+      .then((r) => { if (!cancelled) setRole(r); })
       .catch(() => { if (!cancelled) setRole("user"); });
     return () => { cancelled = true; };
   }, []);
 
-  if (role !== "admin") return null;
+  // "owner" também é nível admin (conta do criador) — só "user" fica de fora.
+  if (role === "loading" || role === "user") return null;
 
   return (
     <div className="app-teaser" style={{ borderColor: "var(--accent)", alignItems: "center" }}>

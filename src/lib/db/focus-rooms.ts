@@ -1148,7 +1148,7 @@ export async function deleteFocusRoom(roomId: number, requesterProfileId: string
   }
   
   // Authorization check: only the host or an admin can delete the room
-  if (result.rows[0].host_profile_id !== requesterProfileId && requesterRole !== "admin") {
+  if (result.rows[0].host_profile_id !== requesterProfileId && requesterRole !== "admin" && requesterRole !== "owner") {
     throw new ForbiddenError("Only the host or an admin can delete this room");
   }
   

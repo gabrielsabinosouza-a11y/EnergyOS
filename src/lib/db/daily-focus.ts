@@ -32,7 +32,7 @@ export async function getDailyFocusLeaderboardRows(
               p.display_name,
               p.photo_url as avatar_url,
               case
-                when p.role = 'admin' then 'CREATOR'
+                when p.role in ('admin', 'owner') then 'CREATOR'
                 when coalesce(p.times_top_1_global, 0) > 0 then 'TOP 1'
                 else null
               end as badge,

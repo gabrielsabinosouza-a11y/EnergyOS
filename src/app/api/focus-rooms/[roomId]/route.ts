@@ -99,7 +99,7 @@ export async function DELETE(
     const room = await getFocusRoomById(profileId, Number(roomId));
     if (!room) return notFound("Room not found");
 
-    if (room.hostProfileId !== profileId && role !== "admin") {
+    if (room.hostProfileId !== profileId && role !== "admin" && role !== "owner") {
       throw new ForbiddenError("Only the host can delete this room");
     }
 
