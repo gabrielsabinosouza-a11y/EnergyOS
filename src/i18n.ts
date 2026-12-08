@@ -7,12 +7,11 @@ export const defaultLocale: Locale = 'pt-BR';
 
 export default getRequestConfig(async ({ locale }) => {
   // Validate that the incoming `locale` parameter is valid
-  if (!locales.includes(locale as Locale)) {
-    return getRequestConfig({ locale: defaultLocale });
-  }
+  const resolved = locales.includes(locale as Locale) ? (locale as Locale) : defaultLocale;
 
   return {
-    messages: (await import(`./messages/${locale}.json`)).default,
+    locale: resolved,
+    messages: (await import(`./messages/${resolved}.json`)).default,
     timeZone: 'America/Sao_Paulo',
     now: new Date(),
   };
