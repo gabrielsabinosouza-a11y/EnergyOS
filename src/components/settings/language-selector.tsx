@@ -6,34 +6,21 @@ import type { Language } from '@/lib/language-context';
 import { Check } from 'lucide-react';
 import styles from './language-selector.module.css';
 
-const LANGUAGES: Array<{ code: Language; label: string; nativeName: string; flag: string }> = [
-  { code: 'pt-BR', label: 'Português (Brasil)', nativeName: 'Português', flag: '/languages/portuguese.png' },
-  { code: 'es', label: 'Español', nativeName: 'Español', flag: '/languages/spanish.png' },
-  { code: 'en', label: 'English', nativeName: 'English', flag: '/languages/english.png' },
+const LANGUAGES: Array<{ code: Language; flag: string; nameKey: string }> = [
+  { code: 'pt-BR', nameKey: 'settings.language.portuguese', flag: '/languages/portuguese.png' },
+  { code: 'es', nameKey: 'settings.language.spanish', flag: '/languages/spanish.png' },
+  { code: 'en', nameKey: 'settings.language.english', flag: '/languages/english.png' },
 ];
 
 export function LanguageSelector() {
-  const { language, setLanguage, isLoading } = useLanguage();
-
-  if (isLoading) {
-    return (
-      <div className="settings-control-group">
-        <div className="settings-control-heading">
-          <div>
-            <h3>Idioma</h3>
-            <p>Carregando...</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const { language, setLanguage, isLoading, t } = useLanguage();
 
   return (
     <div className="settings-control-group">
       <div className="settings-control-heading">
         <div>
-          <h3>Idioma</h3>
-          <p>Selecione o idioma para toda a interface do energyOS.</p>
+          <h3>{t('settings.language.title', 'Idioma')}</h3>
+          <p>{t('settings.language.description', 'Selecione o idioma para toda a interface do energyOS.')}</p>
         </div>
       </div>
       <div className={styles.languageSelector}>
@@ -42,19 +29,20 @@ export function LanguageSelector() {
             key={lang.code}
             type="button"
             onClick={() => void setLanguage(lang.code)}
+            disabled={isLoading}
             className={`${styles.languageOption} ${language === lang.code ? styles.selected : ''}`}
             aria-pressed={language === lang.code}
           >
             <Image
               src={lang.flag}
-              alt={`${lang.label} flag`}
+              alt=""
               width={32}
               height={32}
               className={styles.languageFlag}
             />
             <span className={styles.languageLabel}>
-              <span className={styles.languageName}>{lang.label}</span>
-              <span className={styles.languageNative}>{lang.nativeName}</span>
+              <span className={styles.languageName}>{t(lang.nameKey, lang.code)}</span>
+              <span className={styles.languageNative}>{lang.code === 'pt-BR' ? 'Português' : lang.code === 'es' ? 'Español' : 'English'}</span>
             </span>
             {language === lang.code && (
               <Check size={18} className={styles.languageCheck} aria-hidden="true" />

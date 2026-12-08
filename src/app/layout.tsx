@@ -3,6 +3,7 @@ import { DM_Mono, IBM_Plex_Mono, Instrument_Serif, Inter, JetBrains_Mono, Space_
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
 import { ThemeProvider } from "@/lib/theme-provider";
+import { LanguageProvider } from "@/lib/language-context";
 import { SeasonProvider } from "@/components/seasonal/season-provider";
 import { RewardNotificationProvider } from "@/lib/reward-notification-context";
 
@@ -51,13 +52,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className={inter.className} suppressHydrationWarning>
         <ThemeProvider>
-          <AuthProvider>
-            <SeasonProvider>
-              <RewardNotificationProvider>
-                {children}
-              </RewardNotificationProvider>
-            </SeasonProvider>
-          </AuthProvider>
+          <LanguageProvider>
+            <AuthProvider>
+              <SeasonProvider>
+                <RewardNotificationProvider>
+                  {children}
+                </RewardNotificationProvider>
+              </SeasonProvider>
+            </AuthProvider>
+          </LanguageProvider>
         </ThemeProvider>
       </body>
     </html>
