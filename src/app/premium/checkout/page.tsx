@@ -20,11 +20,7 @@ import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
 import { PremiumIcon } from "@/components/premium-icon";
-import { getKiwifyCheckoutUrl } from "@/lib/kiwify-checkout";
-import {
-  PREMIUM_PRICES,
-  KIWIFY_CHECKOUT_URLS,
-} from "@/config/premium";
+import { PREMIUM_PRICES } from "@/config/premium";
 import { PREMIUM_LIMITS, type PremiumStatus } from "@/lib/premium";
 import type { PremiumPlan } from "@/config/premium";
 
@@ -48,6 +44,7 @@ export default function CheckoutPage() {
 
   const [status, setStatus] = useState<PremiumStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
+  const [checkoutLinks, setCheckoutLinks] = useState<{ monthly: string | null; annual: string | null } | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<PremiumPlan>(
     (searchParams.get("plan") as PremiumPlan) || "annual"
   );
@@ -61,6 +58,10 @@ export default function CheckoutPage() {
       .getPremiumStatus()
       .then((s) => active && (setStatus(s), setStatusLoading(false)))
       .catch(() => active && setStatusLoading(false));
+    api
+      .getPremiumCheckoutLinks()
+      .then((links) => active && setCheckoutLinks(links))
+      .catch(() => active && setCheckoutLinks({ monthly: null, annual: null }));
     return () => {
       active = false;
     };
@@ -81,8 +82,8 @@ export default function CheckoutPage() {
   const annualPrice = PREMIUM_PRICES.annualBRL;
   const annualSavingsBRL = Math.max(0, monthlyPrice * 12 - annualPrice);
   const checkoutAvailable = {
-    monthly: Boolean(KIWIFY_CHECKOUT_URLS.monthly),
-    annual: Boolean(KIWIFY_CHECKOUT_URLS.annual),
+    monthly: Boolean(checkoutLinks?.monthly),
+    annual: Boolean(checkoutLinks?.annual),
   } as const;
   const displayPrice = selectedPlan === "annual" ? annualPrice : monthlyPrice;
   const monthlyEquiv = selectedPlan === "annual" ? annualPrice / 12 : displayPrice;
@@ -92,10 +93,7 @@ export default function CheckoutPage() {
     setError("");
     setIsRedirecting(true);
 
-    const checkoutUrl = getKiwifyCheckoutUrl(selectedPlan, KIWIFY_CHECKOUT_URLS, {
-      email: user?.email || undefined,
-      userId: user?.uid || undefined,
-    });
+    const checkoutUrl = checkoutLinks?.[selectedPlan] ?? null;
     if (!checkoutUrl) {
       setError(
         `O checkout ${selectedPlan === "annual" ? "anual" : "mensal"} ainda não está configurado. Tente novamente mais tarde.`
@@ -181,7 +179,7 @@ export default function CheckoutPage() {
           {(["monthly", "annual"] as const).map((plan) => {
             const price = plan === "annual" ? annualPrice : monthlyPrice;
             const isSelected = selectedPlan === plan;
-            const available = checkoutAvailable[plan];
+            const available = checkoutLinks === null ? true : checkoutAvailable[plan];
             return (
               <button
                 key={plan}
@@ -279,12 +277,12 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={handleCheckout}
-            disabled={isRedirecting || statusLoading || !selectedAvailable}
+            disabled={isRedirecting || statusLoading || checkoutLinks === null || !selectedAvailable}
             className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-6 py-4 font-bold text-white transition hover:brightness-110 disabled:opacity-50"
           >
-            {isRedirecting ? (
+            {isRedirecting || checkoutLinks === null ? (
               <>
-                <Loader2 size={16} className="mr-2 inline animate-spin" /> Redirecionando...
+                <Loader2 size={16} className="mr-2 inline animate-spin" /> {checkoutLinks === null ? "Carregando..." : "Redirecionando..."}
               </>
             ) : (
               <>
@@ -292,7 +290,7 @@ export default function CheckoutPage() {
               </>
             )}
           </button>
-          {!selectedAvailable && (
+          {!selectedAvailable && checkoutLinks !== null && (
             <p className="rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-center text-sm text-[var(--text-muted)]">
               O plano {selectedPlan === "annual" ? "anual" : "mensal"} ainda não está disponível — volte em breve.
             </p>

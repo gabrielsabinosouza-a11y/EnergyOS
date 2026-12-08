@@ -57,7 +57,7 @@ function payload(overrides: Record<string, unknown> = {}): Record<string, unknow
     order_id: "order-1",
     subscription_id: "sub-1",
     order_status: "paid",
-    Product: { id: MONTHLY },
+    Product: { product_id: MONTHLY },
     Subscription: {
       id: "sub-1",
       customer_access: { has_access: true, access_until: "2026-01-15T00:00:00Z" },
@@ -86,7 +86,7 @@ test("normalize: subscription_renewed no produto anual → annual + active", () 
     payload({
       webhook_event_type: "subscription_renewed",
       order_id: "order-2",
-      Product: { id: ANNUAL },
+      Product: { product_id: ANNUAL },
     }),
     PRODUCTS,
   );
@@ -155,6 +155,43 @@ test("normalize: eventos informativos não mudam entitlement", () => {
     assert.ok(event, type);
     assert.equal(event.status, undefined, type);
   }
+});
+
+test("normalize: aceita Product.id legado como fallback", () => {
+  const event = normalizeKiwifyEvent(
+    payload({ Product: { id: MONTHLY } }),
+    PRODUCTS,
+  );
+  assert.ok(event);
+  assert.equal(event.plan, "monthly");
+});
+
+test("normalize: subscription_trial_started sem order_id → active com dedup por subscription", () => {
+  const p = payload({
+    webhook_event_type: "subscription_trial_started",
+    order_id: undefined,
+    order_status: "trial",
+  });
+  delete p.order_id;
+  const event = normalizeKiwifyEvent(p, PRODUCTS);
+  assert.ok(event);
+  assert.equal(event.status, "active");
+  assert.equal(event.orderId, "trial:sub-1");
+});
+
+test("normalize: subscription_trial_canceled com has_access=false → ended", () => {
+  const p = payload({
+    webhook_event_type: "subscription_trial_canceled",
+    order_status: "canceled",
+    Subscription: {
+      id: "sub-1",
+      customer_access: { has_access: false, access_until: "2026-01-01T00:00:00Z" },
+    },
+  });
+  delete p.order_id;
+  const event = normalizeKiwifyEvent(p, PRODUCTS);
+  assert.ok(event);
+  assert.equal(event.status, "ended");
 });
 
 test("normalize: rejeita produto fora do allowlist", () => {

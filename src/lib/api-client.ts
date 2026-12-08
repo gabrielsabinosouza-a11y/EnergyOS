@@ -362,6 +362,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email, code }),
     }),
+  /** URLs de checkout Kiwify montadas no servidor (tracking s1 = profileId). */
+  getPremiumCheckoutLinks: () =>
+    request<{ monthly: string | null; annual: string | null }>("/api/premium/checkout-link"),
   /** Registra o início do checkout antes do redirect para a Kiwify (audit-only). */
   premiumCheckoutStarted: (plan: "monthly" | "annual") =>
     request<{ ok: boolean }>("/api/premium/checkout-started", {

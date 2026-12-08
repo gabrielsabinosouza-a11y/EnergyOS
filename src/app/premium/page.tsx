@@ -33,11 +33,9 @@ import { PremiumBadge } from "@/components/premium-badge";
 import { PremiumIcon } from "@/components/premium-icon";
 import { PremiumFaqTerminal } from "@/components/premium-faq-terminal";
 import { PurchaseEmailLink } from "@/components/premium/purchase-email-link";
-import { getKiwifyCheckoutUrl } from "@/lib/kiwify-checkout";
 import {
   PREMIUM_PRICES,
   annualSavingsPercent,
-  KIWIFY_CHECKOUT_URLS,
   KIWIFY_CUSTOMER_AREA_URL,
   REFUND_POLICY_URL,
 } from "@/config/premium";
@@ -313,12 +311,8 @@ export default function PremiumPage() {
 
   function handleCheckout(selectedPlan: PremiumPlan) {
     setCheckoutError("");
-    const checkout = getKiwifyCheckoutUrl(selectedPlan, KIWIFY_CHECKOUT_URLS);
-    if (!checkout) {
-      setCheckoutError(`O checkout ${selectedPlan === "annual" ? "anual" : "mensal"} ainda não está configurado. Tente novamente mais tarde.`);
-      return;
-    }
-    // Route to pre-checkout page instead of redirecting directly
+    // Route to pre-checkout page — it resolves the Kiwify URL server-side
+    // (checkout-link API) and shows the "em breve" state when unavailable.
     window.location.href = `/premium/checkout?plan=${selectedPlan}`;
   }
 

@@ -58,14 +58,21 @@ export function normalizeKiwifyEvent(
   if (!payload) return null;
 
   const eventType = string(payload.webhook_event_type);
-  const orderId = string(payload.order_id);
+  const subscription = record(payload.Subscription);
+  const subscriptionIdEarly = string(payload.subscription_id) ?? string(subscription?.id);
+  // Trial events have no order — dedup falls back to the subscription id
+  // (docs: use subscription_id + webhook_event_type for those).
+  const isTrialEvent = eventType === "subscription_trial_started"
+    || eventType === "subscription_trial_canceled";
+  const orderId = string(payload.order_id)
+    ?? (isTrialEvent && subscriptionIdEarly ? `trial:${subscriptionIdEarly}` : null);
   if (!eventType || !orderId) return null;
 
-  const subscription = record(payload.Subscription);
   const customerAccess = record(subscription?.customer_access);
   const customer = record(payload.Customer) ?? record(payload.customer);
   const product = record(payload.Product) ?? record(payload.product);
-  const productId = string(product?.id) ?? string(payload.product_id);
+  // Official payload uses Product.product_id; older integrations used Product.id.
+  const productId = string(product?.product_id) ?? string(product?.id) ?? string(payload.product_id);
   if (!productId || !products.monthly || !products.annual) return null;
 
   const plan: PremiumPlan | null = productId === products.monthly
@@ -83,6 +90,13 @@ export function normalizeKiwifyEvent(
     case "order_approved":
     case "subscription_renewed":
       if (paymentStatus === "paid" && hasAccess !== false) status = "active";
+      break;
+    case "subscription_trial_started":
+      // order_status is "trial" (no charge yet) — access comes from customer_access.
+      if (hasAccess !== false) status = "active";
+      break;
+    case "subscription_trial_canceled":
+      status = hasAccess === false ? "ended" : "canceled";
       break;
     case "subscription_late":
       status = "late";
@@ -121,7 +135,7 @@ export function normalizeKiwifyEvent(
   return {
     eventType,
     orderId,
-    subscriptionId: string(payload.subscription_id),
+    subscriptionId: string(payload.subscription_id) ?? string(subscription?.id),
     buyerEmail: buyerEmail?.toLowerCase() ?? null,
     providerCustomerId: string(customer?.id),
     trackingProfileId,

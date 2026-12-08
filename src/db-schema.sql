@@ -1710,3 +1710,24 @@ create table if not exists daily_sleep_checkins (
 
 create index if not exists daily_sleep_checkins_user_date_idx
   on daily_sleep_checkins(user_id, checkin_date);
+
+-- ── Admin dashboard: bans, soft delete e auditoria ───────────────────────────
+alter table profiles add column if not exists banned_until timestamptz;
+alter table profiles add column if not exists ban_reason text;
+alter table profiles add column if not exists banned_by text references profiles(id) on delete set null;
+create index if not exists profiles_banned_until_idx on profiles (banned_until) where banned_until is not null;
+alter table profiles add column if not exists deleted_at timestamptz;
+alter table profiles add column if not exists deleted_by text references profiles(id) on delete set null;
+create index if not exists profiles_deleted_at_idx on profiles (deleted_at) where deleted_at is not null;
+create table if not exists admin_audit_log (
+  id bigserial primary key,
+  admin_id text not null references profiles(id) on delete cascade,
+  action text not null,
+  target_type text not null check (target_type in ('user', 'group')),
+  target_id text not null,
+  details jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_audit_log_created_idx on admin_audit_log (created_at desc);
+create index if not exists admin_audit_log_admin_idx on admin_audit_log (admin_id, created_at desc);
+create index if not exists admin_audit_log_target_idx on admin_audit_log (target_type, target_id);

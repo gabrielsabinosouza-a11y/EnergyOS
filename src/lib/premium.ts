@@ -2,8 +2,6 @@ import {
   SHIELD_SLOTS_FREE,
   SHIELD_SLOTS_PREMIUM,
   VACATION_MAX_DAYS_PER_YEAR,
-  STREAK_REPAIR_WINDOW_HOURS,
-  STREAK_REPAIR_LIMIT_PER_PERIOD,
   XP_BOOST_SLOTS_FREE,
   XP_BOOST_SLOTS_PREMIUM,
   type SubscriptionStatus,
@@ -22,7 +20,6 @@ export interface PremiumEntitlements {
   /** Máximo de poções de XP em dobro que o usuário pode guardar. */
   maxXpBoostSlots: number;
   canUseVacationMode: boolean;
-  canRepairStreak: boolean;
   canSyncGoogleCalendar: boolean;
   canUsePremiumThemes: boolean;
   showPremiumBadge: boolean;
@@ -48,7 +45,6 @@ const FREE_ENTITLEMENTS: PremiumEntitlements = {
   maxShieldSlots: SHIELD_SLOTS_FREE,
   maxXpBoostSlots: XP_BOOST_SLOTS_FREE,
   canUseVacationMode: false,
-  canRepairStreak: false,
   canSyncGoogleCalendar: false,
   canUsePremiumThemes: false,
   showPremiumBadge: true,
@@ -59,7 +55,6 @@ const PREMIUM_ENTITLEMENTS: PremiumEntitlements = {
   maxShieldSlots: SHIELD_SLOTS_PREMIUM,
   maxXpBoostSlots: XP_BOOST_SLOTS_PREMIUM,
   canUseVacationMode: true,
-  canRepairStreak: false,
   canSyncGoogleCalendar: true,
   canUsePremiumThemes: true,
   showPremiumBadge: true,
@@ -80,6 +75,4 @@ export const PREMIUM_LIMITS = {
   XP_BOOST_SLOTS_FREE,
   XP_BOOST_SLOTS_PREMIUM,
   VACATION_MAX_DAYS_PER_YEAR,
-  STREAK_REPAIR_WINDOW_HOURS,
-  STREAK_REPAIR_LIMIT_PER_PERIOD,
 } as const;

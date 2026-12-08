@@ -60,11 +60,6 @@ export const REFUND_POLICY_URL = httpsUrl(process.env.NEXT_PUBLIC_REFUND_POLICY_
 export const SHIELD_SLOTS_FREE = 3;
 export const SHIELD_SLOTS_PREMIUM = 5;
 
-/** Janela para reparar a sequência perdida (horas desde a quebra). */
-export const STREAK_REPAIR_WINDOW_HOURS = 48;
-/** Máximo de reparos de sequência por período de 7 dias. */
-export const STREAK_REPAIR_LIMIT_PER_PERIOD = 1;
-
 /** Máximo de dias de modo férias por ano (protege a sequência sem check-in). */
 export const VACATION_MAX_DAYS_PER_YEAR = 30;
 
