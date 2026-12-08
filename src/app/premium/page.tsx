@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import {
   motion,
   AnimatePresence,
@@ -19,8 +18,6 @@ import {
   ExternalLink,
   Loader2,
   AlertCircle,
-  Eye,
-  EyeOff,
   FlaskConical,
   Infinity as InfinityIcon,
   Zap,
@@ -29,10 +26,13 @@ import {
 import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
-import { PremiumBadge } from "@/components/premium-badge";
 import { PremiumIcon } from "@/components/premium-icon";
 import { PremiumFaqTerminal } from "@/components/premium-faq-terminal";
 import { PurchaseEmailLink } from "@/components/premium/purchase-email-link";
+import {
+  MembershipTicket,
+  isPermanentPremium,
+} from "@/components/premium/membership-ticket";
 import {
   PREMIUM_PRICES,
   annualSavingsPercent,
@@ -62,8 +62,8 @@ const BENEFITS = [
   },
   {
     icon: Sparkles,
-    title: "Tema Prime: visual premium com efeitos 3D, vidro e LED",
-    desc: "Personalize o EnergyOS com superfícies de vidro, profundidade e detalhes luminosos.",
+    title: "Tema Prime: visual premium com vidro e LED",
+    desc: "Personalize o EnergyOS com superfícies de vidro e detalhes luminosos em LED.",
   },
   {
     icon: Shield,
@@ -135,15 +135,6 @@ function formatBRL(v: number) {
 }
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
-}
-function subscriptionStatusLabel(status: string) {
-  switch (status) {
-    case "active": return "Ativa";
-    case "late": return "Pagamento em atraso";
-    case "canceled": return "Cancelada — acesso até o fim do período pago";
-    case "ended": return "Encerrada";
-    default: return status;
-  }
 }
 function secureExternalUrl(value: string): string | null {
   try {
@@ -426,73 +417,40 @@ export default function PremiumPage() {
             animate={{ opacity: 1, y: 0 }}
             className="glass-card mt-12 p-6 sm:p-8"
           >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h2 className="flex items-center gap-2 text-xl font-bold text-white">
-                  <PremiumIcon size={26} alt="" /> Você é Premium
-                </h2>
-                <p className="mt-1 text-sm text-[var(--text-muted)]">
-                  Plano <strong className="text-white">{status.subscription.plan === "annual" ? "Anual" : "Mensal"}</strong>
-                  {" · "}status <strong className="text-emerald-300">{subscriptionStatusLabel(status.subscription.status)}</strong>
-                  {" · "}ativa até <strong className="text-white">{formatDate(status.subscription.accessUntil)}</strong>
-                </p>
-              </div>
-              {customerAreaUrl ? (
-                <a
-                  href={customerAreaUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[.04] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition hover:bg-white/[.08]"
-                >
-                  Gerenciar assinatura na Kiwify <ExternalLink size={14} />
-                </a>
-              ) : (
-                <p className="max-w-sm text-xs text-[var(--text-muted)]">
-                  Para gerenciar ou cancelar, use a área de gestão indicada pela Kiwify no e-mail da compra.
-                </p>
-              )}
-            </div>
-            {status.subscription.status === "late" && (
+            <MembershipTicket
+              userName={user.displayName ?? "Premium"}
+              serialSeed={user.uid}
+              status={status}
+              customerAreaUrl={customerAreaUrl}
+              onCheckout={handleCheckout}
+            />
+            {!isPermanentPremium(status) && status.subscription.status === "late" && (
               <p className="mt-4 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200" role="alert">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
                 Houve um problema na renovação do seu Premium. Regularize o pagamento na Kiwify para não perder o acesso — seu período já pago continua válido.
               </p>
             )}
-            {status.subscription.status === "canceled" && (
+            {!isPermanentPremium(status) && status.subscription.status === "canceled" && (
               <p className="mt-4 flex items-start gap-2 rounded-xl border border-cyan-400/25 bg-cyan-500/[.08] px-4 py-3 text-sm text-cyan-200" role="status">
                 <CalendarSync size={16} className="mt-0.5 shrink-0" aria-hidden />
                 Sua assinatura foi cancelada — seu Premium continua ativo até {formatDate(status.subscription.accessUntil)}.
               </p>
             )}
-            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                { href: "/configuracoes", label: "Temas premium", icon: Sparkles },
-                { href: "/configuracoes", label: "Modo férias", icon: Palmtree },
-                { href: "/configuracoes", label: "Google Calendar", icon: CalendarSync },
-                { href: "/loja", label: "Poções de XP", icon: FlaskConical },
-              ].map(({ href, label, icon: Icon }) => (
-                <Link
-                  key={label}
-                  href={href}
-                  className="flex items-center gap-3 rounded-xl border border-white/[.07] bg-white/[.02] px-4 py-3 text-sm text-[var(--text)] transition hover:border-violet-400/40 hover:bg-violet-500/[.06]"
-                >
-                  <Icon size={16} className="text-violet-300" /> {label}
-                </Link>
-              ))}
-            </div>
-            <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-white/[.07] bg-white/[.02] px-4 py-3">
-              <span className="text-sm text-[var(--text-muted)]">Prévia do selo:</span>
-              <span className="flex items-center gap-2 text-sm font-semibold text-white">
-                Seu Nome <PremiumBadge />
-              </span>
-              {status.entitlements.showPremiumBadge ? (
-                <span className="inline-flex items-center gap-1 text-xs text-emerald-300"><Eye size={12} /> Visível para outros</span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]"><EyeOff size={12} /> Oculto nas suas configurações</span>
-              )}
-            </div>
           </motion.section>
         ) : null}
+
+        {/* ── TICKET BLOQUEADO (grátis) ────────────────────── */}
+        {!isPremium && (
+          <section className="mt-12">
+            <MembershipTicket
+              userName={user.displayName ?? "Premium"}
+              serialSeed={user.uid}
+              status={status}
+              customerAreaUrl={null}
+              onCheckout={handleCheckout}
+            />
+          </section>
+        )}
 
         {/* ── PLANOS ───────────────────────────────────────── */}
         {!isPremium && (

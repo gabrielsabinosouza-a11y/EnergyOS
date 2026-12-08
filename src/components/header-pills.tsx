@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ChevronDown } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Loader2, Lock, Plus, X } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import { CoinIcon } from "@/components/coin-icon";
 import { PremiumIcon } from "@/components/premium-icon";
 import { XpIcon, xpLevelImage } from "@/components/xp-icon";
@@ -13,10 +14,18 @@ import { SPRING } from "@/lib/design-tokens";
 import { useRouter } from "next/navigation";
 import { levelFromXP } from "@/lib/xp-levels";
 import { NotificationCenter } from "./notification-center";
+import {
+  XP_BOOST_DURATION_MS,
+  XP_BOOST_ITEM,
+} from "@/lib/xp-boost";
+import { XP_BOOST_SLOTS_FREE, XP_BOOST_SLOTS_PREMIUM } from "@/config/premium";
+import { formatRemaining } from "@/components/xp-boost/xp-boost-indicator";
+import { publishXpBoostInventory } from "@/lib/xp-boost-events";
 
 export const COIN_BALANCE_EVENT = "energyos:coin-balance";
 export const XP_BALANCE_EVENT = "energyos:xp-balance";
 const HEADER_POPOVER_OPEN_EVENT = "energyos:header-popover-open";
+type XpBoostConfirmation = "buy" | "activate";
 
 export function publishCoinBalance(balance: number): void {
   window.dispatchEvent(new CustomEvent(COIN_BALANCE_EVENT, { detail: { balance } }));
@@ -41,16 +50,26 @@ export function HeaderPills({
   onCoinsChange,
   onXpChange,
   onBoostChange,
-  boostExpiresAt,
+  boostExpiresAt: boostExpiresAtProp,
 }: HeaderPillsProps) {
   const navigate = useRouter();
   const reduced = useReducedMotion();
   const [xpOpen, setXpOpen] = useState(false);
   const [isPremium, setIsPremium] = useState<boolean | null>(null);
+  const [potionQuantity, setPotionQuantity] = useState(0);
+  const [maxPotionSlots, setMaxPotionSlots] = useState(XP_BOOST_SLOTS_FREE);
+  const [boostExpiresAt, setBoostExpiresAt] = useState<string | null>(boostExpiresAtProp ?? null);
+  const [boostRemaining, setBoostRemaining] = useState(0);
+  const [boostLoading, setBoostLoading] = useState(false);
+  const [boostAction, setBoostAction] = useState<"buy" | "activate" | null>(null);
+  const [boostConfirmation, setBoostConfirmation] = useState<XpBoostConfirmation | null>(null);
+  const [boostError, setBoostError] = useState<string | null>(null);
+  const [boostMessage, setBoostMessage] = useState<string | null>(null);
   const [coinPulse, setCoinPulse] = useState(0);
   const [xpPulse, setXpPulse] = useState(0);
   const coinPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const xpPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const boostActionLockRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const levelInfo = xp ? levelFromXP(xp) : null;
@@ -83,10 +102,16 @@ export function HeaderPills({
   }, [onCoinsChange]);
 
   useEffect(() => {
-    const closeXp = () => setXpOpen(false);
+    const closeXp = () => {
+      if (!boostConfirmation && !boostAction) setXpOpen(false);
+    };
     window.addEventListener(HEADER_POPOVER_OPEN_EVENT, closeXp);
     return () => window.removeEventListener(HEADER_POPOVER_OPEN_EVENT, closeXp);
-  }, []);
+  }, [boostAction, boostConfirmation]);
+
+  useEffect(() => {
+    setBoostExpiresAt(boostExpiresAtProp ?? null);
+  }, [boostExpiresAtProp]);
 
   // Listen for XP balance updates
   useEffect(() => {
@@ -110,17 +135,127 @@ export function HeaderPills({
   useEffect(() => {
     if (!xpOpen) return;
     function onPointerDown(event: PointerEvent) {
+      if (boostConfirmation || boostAction) return;
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setXpOpen(false);
       }
     }
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [xpOpen]);
+  }, [boostAction, boostConfirmation, xpOpen]);
+
+  useEffect(() => {
+    if (!xpOpen || !boostExpiresAt) {
+      setBoostRemaining(0);
+      return;
+    }
+
+    const updateRemaining = () => {
+      const remaining = Math.max(0, Math.floor((new Date(boostExpiresAt).getTime() - Date.now()) / 1000));
+      setBoostRemaining(remaining);
+      if (remaining === 0) {
+        setBoostExpiresAt(null);
+        onBoostChange?.(null);
+        publishXpBoostInventory({ quantity: potionQuantity, boost: null });
+      }
+    };
+    updateRemaining();
+    const interval = setInterval(updateRemaining, 1000);
+    return () => clearInterval(interval);
+  }, [boostExpiresAt, onBoostChange, potionQuantity, xpOpen]);
 
   const handleCoinClick = () => {
     navigate.push("/loja");
   };
+
+  async function toggleXpMenu() {
+    if (boostConfirmation || boostAction) return;
+    window.dispatchEvent(new Event(HEADER_POPOVER_OPEN_EVENT));
+    const nextOpen = !xpOpen;
+    setXpOpen(nextOpen);
+    if (!nextOpen) return;
+
+    setBoostError(null);
+    setBoostMessage(null);
+    setBoostLoading(true);
+    try {
+      const data = await api.getXpBoost();
+      setPotionQuantity(data.quantity);
+      setMaxPotionSlots(data.maxSlots ?? (isPremium ? XP_BOOST_SLOTS_PREMIUM : XP_BOOST_SLOTS_FREE));
+      const expiresAt = data.boost?.expiresAt ?? null;
+      setBoostExpiresAt(expiresAt);
+      onBoostChange?.(expiresAt);
+    } catch (error) {
+      setBoostError(error instanceof Error ? error.message : "Não foi possível carregar as poções.");
+    } finally {
+      setBoostLoading(false);
+    }
+  }
+
+  function chooseBoostAction(action: XpBoostConfirmation) {
+    setBoostError(null);
+    setBoostMessage(null);
+    setBoostConfirmation(action);
+  }
+
+  async function confirmBoostAction() {
+    if (!boostConfirmation || boostActionLockRef.current) return;
+    if (boostConfirmation === "buy" && (coins === null || coins < XP_BOOST_ITEM.price)) {
+      setBoostError("Moedas insuficientes para comprar uma poção.");
+      return;
+    }
+    if (boostConfirmation === "buy" && potionQuantity >= maxPotionSlots) {
+      setBoostError("Seus slots de poções estão cheios.");
+      setBoostConfirmation(null);
+      return;
+    }
+    if (boostConfirmation === "activate" && (boostExpiresAt || potionQuantity <= 0)) {
+      setBoostError(boostExpiresAt ? "Já existe uma poção ativa." : "Você não possui poções para ativar.");
+      setBoostConfirmation(null);
+      return;
+    }
+
+    const action = boostConfirmation;
+    boostActionLockRef.current = true;
+    setBoostAction(action);
+    setBoostError(null);
+    setBoostMessage(null);
+    try {
+      if (action === "buy") {
+        const result = await api.purchaseXpBoost();
+        setPotionQuantity(result.quantity);
+        publishCoinBalance(result.balance);
+        publishXpBoostInventory({ quantity: result.quantity });
+        setBoostMessage("Poção comprada com sucesso!");
+      } else {
+        const result = await api.activateXpBoost();
+        setPotionQuantity(result.quantity);
+        setBoostExpiresAt(result.boost.expiresAt);
+        setBoostRemaining(Math.max(0, Math.floor((new Date(result.boost.expiresAt).getTime() - Date.now()) / 1000)));
+        onBoostChange?.(result.boost.expiresAt);
+        publishXpBoostInventory({ quantity: result.quantity, boost: result.boost });
+        setBoostMessage(`Poção ativada por ${boostDurationMinutes} minutos!`);
+      }
+      setBoostConfirmation(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Não foi possível concluir a ação.";
+      if (message.toLowerCase().includes("insuficient")) {
+        setBoostError("Moedas insuficientes para comprar uma poção.");
+      } else if (message.toLowerCase().includes("máximo") || message.toLowerCase().includes("maximo")) {
+        setBoostError("Seus slots de poções estão cheios.");
+      } else {
+        setBoostError(message);
+      }
+      setBoostConfirmation(null);
+    } finally {
+      boostActionLockRef.current = false;
+      setBoostAction(null);
+    }
+  }
+
+  const visiblePotionSlots = Math.max(maxPotionSlots, XP_BOOST_SLOTS_PREMIUM);
+  const inventoryFull = potionQuantity >= maxPotionSlots;
+  const boostDurationMinutes = Math.round(XP_BOOST_DURATION_MS / 60_000);
 
   return (
     <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -186,10 +321,7 @@ export function HeaderPills({
               borderColor: "rgba(182,156,255,.4)",
             }}
             whileTap={{ scale: 0.97 }}
-            onClick={() => {
-              window.dispatchEvent(new Event(HEADER_POPOVER_OPEN_EVENT));
-              setXpOpen(!xpOpen);
-            }}
+            onClick={toggleXpMenu}
             className="flex items-center gap-1.5 rounded-full border border-[#b69cff]/30 bg-[color-mix(in_srgb,var(--bg-surface)_88%,transparent)] px-3 py-1.5 shadow-lg backdrop-blur-md transition hover:border-[#b69cff]/50"
             style={{
               boxShadow:
@@ -226,7 +358,7 @@ export function HeaderPills({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.98 }}
                 transition={{ duration: 0.15 }}
-                className="absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-[var(--border)] bg-[var(--bg-primary)] p-4 shadow-2xl shadow-black/50"
+                className="absolute right-0 z-[100] mt-2 max-h-[calc(100dvh-5rem)] w-[min(24rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--border)] bg-[var(--bg-primary)] p-4 shadow-2xl shadow-black/50"
               >
                 {/* Header: XP + Level + Progress */}
                 <div className="mb-3 flex items-center justify-between gap-3">
@@ -277,9 +409,152 @@ export function HeaderPills({
                   />
                 </div>
 
-                <p className="text-xs text-[var(--text-muted)]">
+                <p className="mb-3 text-xs text-[var(--text-muted)]">
                   Ganhe XP completando hábitos, missões e sessões de foco.
                 </p>
+
+                <div className="rounded-xl bg-gradient-to-r from-[#b69cff]/65 via-[#b69cff]/35 to-[#71d4ff]/65 p-px shadow-[0_0_18px_rgba(182,156,255,0.12)]">
+                  <section className="rounded-[11px] bg-[var(--bg-primary)]/95 p-3">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <p className="truncate text-xs font-semibold text-[var(--text)]">Poção XP em dobro</p>
+                          <span className="shrink-0 font-mono text-[11px] font-semibold text-[#b69cff]">
+                            {potionQuantity}/{maxPotionSlots}
+                          </span>
+                        </div>
+
+                        {boostExpiresAt && boostRemaining > 0 && (
+                          <p className="mb-2 flex items-center gap-1.5 rounded-md border border-[#b69cff]/25 bg-[#b69cff]/10 px-2 py-1 text-[10px] font-medium text-[#cbbaff]">
+                            <XpIcon size={12} variant="double" />
+                            2x XP ativo · {formatRemaining(boostRemaining)}
+                          </p>
+                        )}
+
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {Array.from({ length: visiblePotionSlots }, (_, slot) => {
+                            if (slot >= maxPotionSlots) {
+                              return (
+                                <button
+                                  key={`locked-${slot}`}
+                                  type="button"
+                                  onClick={() => navigate.push("/premium")}
+                                  disabled={!!boostConfirmation || !!boostAction}
+                                  className="flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-[#b69cff]/20 bg-white/[0.025] px-1 py-2 text-[10px] font-medium text-[var(--text-faint)] transition hover:border-[#b69cff]/45 hover:bg-[#b69cff]/[0.06]"
+                                  aria-label="Desbloquear slot extra no Premium"
+                                >
+                                  <span className="flex items-center gap-1">
+                                    <Lock size={12} />
+                                    <PremiumIcon size={14} alt="" />
+                                  </span>
+                                  Premium
+                                </button>
+                              );
+                            }
+
+                            if (slot < potionQuantity) {
+                              return (
+                                <button
+                                  key={`owned-${slot}`}
+                                  type="button"
+                                  onClick={() => chooseBoostAction("activate")}
+                                  disabled={!!boostExpiresAt || !!boostAction || !!boostConfirmation || boostLoading}
+                                  className="flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-[#b69cff]/30 bg-[#b69cff]/[0.07] px-1 py-2 text-[10px] font-semibold text-[#cbbaff] transition hover:border-[#b69cff]/60 hover:bg-[#b69cff]/[0.12] disabled:cursor-not-allowed disabled:opacity-50"
+                                  aria-label={boostExpiresAt ? "Poção já ativa; aguarde o boost terminar" : "Ativar poção"}
+                                >
+                                  <Image
+                                    src={XP_BOOST_ITEM.iconPath}
+                                    alt=""
+                                    width={27}
+                                    height={27}
+                                    unoptimized
+                                    className="h-[27px] w-[27px] object-contain"
+                                  />
+                                  Ativar
+                                </button>
+                              );
+                            }
+
+                            return (
+                              <button
+                                key={`empty-${slot}`}
+                                type="button"
+                                onClick={() => chooseBoostAction("buy")}
+                                disabled={!!boostAction || !!boostConfirmation || boostLoading}
+                                className="flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#71d4ff]/30 bg-[#71d4ff]/[0.025] px-1 py-2 text-[10px] font-semibold text-[#9bdfff] transition hover:border-[#71d4ff]/60 hover:bg-[#71d4ff]/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
+                                aria-label={`Comprar poção por ${XP_BOOST_ITEM.price} moedas`}
+                              >
+                                <span className="flex h-[27px] items-center gap-0.5">
+                                  <Plus size={14} />
+                                  <CoinIcon size={13} />
+                                </span>
+                                {XP_BOOST_ITEM.price.toLocaleString("pt-BR")}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {boostLoading && (
+                          <p className="mt-2 flex items-center justify-center gap-1.5 text-[10px] text-[var(--text-faint)]">
+                            <Loader2 size={12} className="animate-spin" /> Atualizando poções…
+                          </p>
+                        )}
+                        {inventoryFull && !boostLoading && (
+                          <p className="mt-2 text-center text-[10px] text-[var(--text-faint)]">Slots disponíveis cheios.</p>
+                        )}
+
+                        {boostConfirmation && (
+                          <div className="mt-2 rounded-lg border border-[#b69cff]/25 bg-[#b69cff]/[0.06] p-2.5">
+                            <p className="text-[11px] leading-4 text-[var(--text-secondary)]">
+                              {boostConfirmation === "buy"
+                                ? `Comprar uma poção por ${XP_BOOST_ITEM.price.toLocaleString("pt-BR")} moedas?`
+                                  : `Ativar a poção agora por ${boostDurationMinutes} minutos?`}
+                            </p>
+                            {boostConfirmation === "buy" && (coins === null || coins < XP_BOOST_ITEM.price) && (
+                              <p className="mt-1 text-[10px] text-rose-300">
+                                {coins === null ? "Saldo de moedas indisponível." : "Moedas insuficientes."}
+                              </p>
+                            )}
+                            <div className="mt-2 flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setBoostConfirmation(null)}
+                                disabled={!!boostAction}
+                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium text-[var(--text-muted)] transition hover:bg-white/[0.06] disabled:opacity-50"
+                              >
+                                <X size={12} /> Cancelar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={confirmBoostAction}
+                                disabled={
+                                  !!boostAction ||
+                                  (boostConfirmation === "buy" && (coins === null || coins < XP_BOOST_ITEM.price))
+                                }
+                                className="inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-[#b69cff]/25 to-[#71d4ff]/20 px-2 py-1 text-[10px] font-semibold text-[var(--text)] transition hover:brightness-125 disabled:cursor-not-allowed disabled:opacity-45"
+                              >
+                                {boostAction ? (
+                                  <Loader2 size={12} className="animate-spin" />
+                                ) : (
+                                  <Check size={12} />
+                                )}
+                                {boostAction ? "Aguarde" : "Confirmar"}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {(boostError || boostMessage) && (
+                          <p
+                            role={boostError ? "alert" : "status"}
+                            className={`mt-2 flex items-start gap-1.5 text-[10px] leading-4 ${
+                              boostError ? "text-rose-300" : "text-emerald-300"
+                            }`}
+                          >
+                            {boostError ? <AlertCircle size={12} className="mt-0.5 shrink-0" /> : <Check size={12} className="mt-0.5 shrink-0" />}
+                            {boostError ?? boostMessage}
+                          </p>
+                        )}
+                  </section>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>

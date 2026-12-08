@@ -87,9 +87,8 @@ function sortGoals(goals: Goal[] | null | undefined): { active: Goal[]; complete
 /* ============================================================================
    GoalCardItem — um único card de meta, memoizado.
    Estrutura:
-     - wrapper (motion, layout="position"): reposiciona na grade sem transform
-       de hover, evitando conflito com o tilt.
-     - surface (motion, tilt): rotaciona/eleva seguindo o ponteiro; overflow-hidden
+     - wrapper (motion, layout="position"): reposiciona na grade.
+     - surface (motion): plana e estável — sem tilt/rotação; overflow-hidden
        para o visual arredondado.
    Zonas: (a) área principal, (b) cluster de ação (−/+), (c) botão "⋮" separado.
    Sem overlay de hover sobre as ações.
@@ -275,7 +274,7 @@ const GoalCardItem = memo(function GoalCardItem({
       }}
       className="group relative flex w-full min-w-0"
     >
-      {/* Surface com tilt 3D e brilho que seguem o ponteiro. */}
+      {/* Surface plana: sem tilt nem brilho que segue o ponteiro. */}
       <motion.div
         {...tilt.events}
         className="relative flex w-full min-w-0 flex-col gap-2.5 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-3 transition-[border-color,box-shadow,background-color] duration-200 hover:border-[var(--border-strong)] hover:shadow-[0_12px_28px_-20px_rgba(34,211,238,.38)] motion-reduce:transition-none"
@@ -287,7 +286,7 @@ const GoalCardItem = memo(function GoalCardItem({
             : `linear-gradient(135deg, ${color}0d, transparent 55%)`,
         }}
       >
-        {/* Camada decorativa: brilho especular que segue o cursor (sem pointer). */}
+        {/* Camada decorativa inerte (sem pointer): mantida invisível — cartas planas. */}
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden"

@@ -23,13 +23,9 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
   },
   icons: {
-    icon: [
-      { url: "/Icons_energy_OS/favicon-16.png", sizes: "16x16", type: "image/png" },
-      { url: "/Icons_energy_OS/favicon-32.png", sizes: "32x32", type: "image/png" },
-      { url: "/Icons_energy_OS/logo.png", sizes: "500x500", type: "image/png" },
-    ],
-    shortcut: "/Icons_energy_OS/favicon-32.png",
-    apple: "/Icons_energy_OS/apple-touch-icon.png",
+    icon: "/premium_icons/logo.png",
+    shortcut: "/premium_icons/logo.png",
+    apple: "/premium_icons/logo.png",
   },
 };
 

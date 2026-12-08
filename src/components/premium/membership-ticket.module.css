@@ -1,0 +1,594 @@
+/* Cartão-membro EnergyOS Premium — estilos escopados (CSS Module).
+ *
+ * Anatomia: parte principal (dados + atalhos) + perfuração + canhoto destacável
+ * (selo holográfico, código de barras, "PREMIUM" vertical). Os recortes das
+ * laterais da perfuração são feitos com mask (radial-gradients compostos com
+ * mask-composite), funcionando em todos os browsers sem `corner-shape`.
+ * A separação do canhoto no hover usa apenas transform — sem deslocar layout,
+ * sem empurrar botões (o canhoto não tem elementos interativos).
+ */
+
+.ticket {
+  --notch: 13px;
+  --glass: rgba(13, 18, 36, 0.72);
+  --led-a: rgba(139, 92, 246, 0.55);
+  --led-b: rgba(34, 211, 238, 0.45);
+  --led-dim: rgba(139, 92, 246, 0.22);
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  max-width: 580px;
+  filter: drop-shadow(0 22px 40px rgba(0, 0, 0, 0.35));
+  animation: ticketIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ── Parte principal ─────────────────────────────────────── */
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  border: 1px solid transparent;
+  border-radius: 20px 10px 10px 20px;
+  background:
+    linear-gradient(var(--glass), var(--glass)) padding-box,
+    linear-gradient(135deg, var(--led-a), var(--led-b) 55%, var(--led-dim)) border-box;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: ledPulse 7s ease-in-out infinite;
+  -webkit-mask:
+    radial-gradient(circle var(--notch) at 100% 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle var(--notch) at 100% 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle var(--notch) at 100% 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle var(--notch) at 100% 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+  mask-composite: intersect;
+}
+
+/* ── Perfuração ──────────────────────────────────────────── */
+
+.perforation {
+  flex: 0 0 2px;
+  width: 2px;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(231, 244, 255, 0.28) 0 5px,
+    transparent 5px 11px
+  );
+  transition: opacity 0.3s ease;
+}
+
+/* Separação acionada pelo hover na parte principal (irmãos seguintes), nunca
+ * pelo próprio canhoto — evita oscilar quando o cursor fica na borda que se
+ * move e não desloca nada sob o ponteiro. */
+.main:hover ~ .perforation {
+  opacity: 0;
+}
+
+/* ── Canhoto ─────────────────────────────────────────────── */
+
+.stubWrap {
+  flex: 0 0 132px;
+  display: flex;
+  animation: stubIn 0.45s 0.12s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stub {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 22px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px 20px 20px 10px;
+  background:
+    linear-gradient(var(--glass), var(--glass)) padding-box,
+    linear-gradient(225deg, var(--led-a), var(--led-b) 55%, var(--led-dim)) border-box;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: ledPulse 7s ease-in-out infinite;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-mask:
+    radial-gradient(circle var(--notch) at 0 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle var(--notch) at 0 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle var(--notch) at 0 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle var(--notch) at 0 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+  mask-composite: intersect;
+}
+
+.main:hover ~ .stubWrap .stub {
+  transform: translateX(12px);
+}
+
+/* ── Selo holográfico ────────────────────────────────────── */
+
+.seal {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 44%),
+    conic-gradient(from 220deg, #8b5cf6, #22d3ee, #e879f9, #6366f1, #8b5cf6);
+  background-size: 100% 100%, 240% 240%;
+  box-shadow:
+    0 0 18px rgba(139, 92, 246, 0.35),
+    inset 0 0 10px rgba(255, 255, 255, 0.3);
+  animation: sealShimmer 8s linear infinite;
+}
+
+/* anel com brilho girando lentamente */
+.seal::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 72%,
+    rgba(255, 255, 255, 0.55) 86%,
+    transparent 100%
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 1.5px));
+  animation: sealSpin 6s linear infinite;
+}
+
+/* ── Código de barras + texto vertical ───────────────────── */
+
+.barcode {
+  width: 42px;
+  height: 70px;
+  flex: 0 0 auto;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(231, 244, 255, 0.7) 0 2px,
+    transparent 2px 4px,
+    rgba(231, 244, 255, 0.7) 4px 7px,
+    transparent 7px 9px,
+    rgba(231, 244, 255, 0.5) 9px 10px,
+    transparent 10px 13px
+  );
+  opacity: 0.6;
+}
+
+.stubText {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.38em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  user-select: none;
+}
+
+/* ── Conteúdo da parte principal ─────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.eyebrow {
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.serial {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.identityIcon {
+  flex: 0 0 auto;
+  filter: drop-shadow(0 0 14px rgba(139, 92, 246, 0.55));
+}
+
+.identityText {
+  min-width: 0;
+}
+
+.userName {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.memberLabel {
+  margin: 1px 0 0;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  margin: 0;
+  padding: 12px 0 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.metaBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.metaLabel {
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.metaValue {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.metaValueOk {
+  color: #6ee7b7;
+}
+
+.metaValueWarn {
+  color: #fcd34d;
+}
+
+.metaValueInfo {
+  color: #67e8f9;
+}
+
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcut {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.18s, background 0.18s;
+}
+
+a.shortcut:hover {
+  border-color: rgba(167, 139, 250, 0.45);
+  background: rgba(139, 92, 246, 0.08);
+}
+
+.shortcutIcon {
+  flex: 0 0 auto;
+  color: #c4b5fd;
+}
+
+.shortcutLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Estado grátis (bloqueado) ───────────────────────────── */
+
+.lockedArea {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.lockedDesc {
+  margin: -4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.shortcutLocked {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.shortcutLock {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 11px 20px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #7c3aed, #6366f1 50%, #22d3ee);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 0 22px rgba(139, 92, 246, 0.35);
+  transition: filter 0.18s, transform 0.18s;
+}
+
+.cta:hover {
+  filter: brightness(1.12);
+}
+
+.cta:active {
+  transform: scale(0.98);
+}
+
+.cta:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 2px;
+}
+
+.priceLine {
+  margin: -2px 0 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.locked .seal {
+  filter: grayscale(0.35);
+  opacity: 0.85;
+}
+
+/* ── Linhas abaixo do ticket (prévia do selo / Kiwify) ───── */
+
+.below {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 16px;
+}
+
+.badgePreview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.badgePreviewName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.badgeState {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.badgeStateVisible {
+  color: #6ee7b7;
+}
+
+.manageLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.18s;
+}
+
+.manageLink:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.manageNote {
+  margin: 0;
+  max-width: 420px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+/* ── Animações ───────────────────────────────────────────── */
+
+@keyframes ticketIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes stubIn {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ledPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 16px rgba(139, 92, 246, 0.1);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(34, 211, 238, 0.16);
+  }
+}
+
+@keyframes sealShimmer {
+  0% {
+    background-position: 0 0, 0% 50%;
+  }
+  100% {
+    background-position: 0 0, 100% 50%;
+  }
+}
+
+@keyframes sealSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Mobile: canhoto empilhado sob a parte principal ─────── */
+
+@media (max-width: 640px) {
+  .ticket {
+    flex-direction: column;
+  }
+
+  .main {
+    border-radius: 20px 20px 10px 10px;
+    -webkit-mask:
+      radial-gradient(circle var(--notch) at 0 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+      radial-gradient(circle var(--notch) at 100% 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+    -webkit-mask-composite: source-in;
+    mask:
+      radial-gradient(circle var(--notch) at 0 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+      radial-gradient(circle var(--notch) at 100% 100%, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+    mask-composite: intersect;
+  }
+
+  .perforation {
+    flex: 0 0 2px;
+    width: auto;
+    align-self: stretch;
+    background: repeating-linear-gradient(
+      to right,
+      rgba(231, 244, 255, 0.28) 0 5px,
+      transparent 5px 11px
+    );
+  }
+
+  .stubWrap {
+    flex: 0 0 auto;
+  }
+
+  .stub {
+    flex-direction: row;
+    gap: 30px;
+    padding: 18px 16px;
+    border-radius: 10px 10px 20px 20px;
+    -webkit-mask:
+      radial-gradient(circle var(--notch) at 0 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+      radial-gradient(circle var(--notch) at 100% 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+    -webkit-mask-composite: source-in;
+    mask:
+      radial-gradient(circle var(--notch) at 0 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch)),
+      radial-gradient(circle var(--notch) at 100% 0, transparent calc(var(--notch) - 0.5px), #000 var(--notch));
+    mask-composite: intersect;
+  }
+
+  .main:hover ~ .stubWrap .stub {
+    transform: translateY(10px);
+  }
+
+  .stubText {
+    font-size: 10px;
+  }
+}
+
+/* ── Movimento reduzido ──────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket,
+  .stubWrap,
+  .main,
+  .stub,
+  .seal,
+  .seal::after {
+    animation: none;
+  }
+
+  .stub,
+  .perforation {
+    transition: none;
+  }
+
+  .main:hover ~ .stubWrap .stub {
+    transform: none;
+  }
+}

@@ -473,7 +473,7 @@ export default function ConfiguracoesPage() {
                           label: "EnergyOS Prime",
                           colors: ["var(--prime-electric-blue)", "var(--prime-purple)"],
                           icon: <Sparkles size={18} />,
-                          description: "Vidro, profundidade e LED",
+                          description: "Vidro e LED",
                         },
                       ].map((season) => (
                         <SeasonCard
@@ -503,7 +503,7 @@ export default function ConfiguracoesPage() {
                   {isPremium && (
                     <ToggleRow
                       label="Efeitos avançados"
-                      description="Ative ou reduza os efeitos de profundidade, parallax e LED do EnergyOS Prime."
+                      description="Ative ou reduza o brilho LED e os efeitos visuais do EnergyOS Prime."
                       checked={form.primeEffectsEnabled !== false}
                       status={saveStates.primeEffectsEnabled}
                       onChange={(value) => persistField("primeEffectsEnabled", value)}

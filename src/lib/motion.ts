@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
 import {
   useMotionValue,
-  useSpring,
   useReducedMotion,
   type MotionValue,
   type Transition,
@@ -103,11 +101,12 @@ export function useSafeMotion() {
 }
 
 /* ============================================================================
-   Card hover / 3D tilt + specular highlight
+   Card hover — flat by design
    ---------------------------------------------------------------------------
-   Tilt segue o ponteiro (máx ~6º), lift y: -2 ao pairar, highlight
-   especular que acompanha o cursor. Desligado em telas touch e com
-   prefers-reduced-motion.
+   Cards no longer tilt, lift or track the pointer (no 3D rotation or
+   parallax on hover), so text stays sharp and the layout never shifts.
+   This hook keeps its return shape for callers, but
+   every motion value stays at 0 and the handlers are no-ops.
    ============================================================================ */
 
 interface UseCardTiltResult {
@@ -124,75 +123,29 @@ interface UseCardTiltResult {
   highlightY: MotionValue<number>;
 }
 
+// Shared no-op handlers: flat cards never react to pointer movement.
+const flatEvents = {
+  onPointerMove: (_e: React.PointerEvent) => { void _e; },
+  onPointerEnter: () => {},
+  onPointerLeave: () => {},
+} as UseCardTiltResult["events"];
+
 export function useCardTilt({ enabled = true }: { enabled?: boolean } = {}): UseCardTiltResult {
-  const reduced = useReducedMotion();
-
-  const mx = useMotionValue(0);
-  const my = useMotionValue(0);
+  void enabled;
+  const rotateX = useMotionValue(0);
+  const rotateY = useMotionValue(0);
   const lift = useMotionValue(0);
-  const hx = useMotionValue(0);
-  const hy = useMotionValue(0);
-
-  const spring300 = { stiffness: 300, damping: 30 };
-
-  const rotateX = useSpring(my, spring300);
-  const rotateY = useSpring(mx, spring300);
-
-  const active = enabled && !reduced;
-
-  // Detona pointer grosso (touch): sem tilt.
-  const pointerFine = useRef<boolean | null>(null);
-  useEffect(() => {
-    const mq = window.matchMedia("(pointer: fine)");
-    pointerFine.current = mq.matches;
-    const onChange = (e: MediaQueryListEvent) => { pointerFine.current = e.matches; };
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!active || pointerFine.current === false) return;
-    const el = e.currentTarget as HTMLElement;
-    const rect = el.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;   // [-0.5, 0.5]
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    mx.set(nx * 6);   // rotateY ~ ±6º
-    my.set(-ny * 6);  // rotateX ~ ±6º (inverte: cima inclina p/ trás)
-    hx.set(nx * 100); // highlight segue o cursor (px)
-    hy.set(ny * 100);
-  }, [active, mx, my, hx, hy]);
-
-  const onPointerEnter = useCallback(() => {
-    if (!active || pointerFine.current === false) return;
-    lift.set(-2);
-  }, [active, lift]);
-
-  const onPointerLeave = useCallback(() => {
-    if (!active) return;
-    mx.set(0);
-    my.set(0);
-    lift.set(0);
-    hx.set(0);
-    hy.set(0);
-  }, [active, mx, my, lift, hx, hy]);
-
-  const style = {
-    transformPerspective: 800,
-    rotateX: rotateX as unknown as number,
-    rotateY: rotateY as unknown as number,
-    y: lift as unknown as number,
-  } as unknown as React.CSSProperties;
-
-  const events = { onPointerMove, onPointerEnter, onPointerLeave };
+  const highlightX = useMotionValue(0);
+  const highlightY = useMotionValue(0);
 
   return {
-    style,
-    events,
+    style: {},
+    events: flatEvents,
     rotateX,
     rotateY,
     lift,
-    highlightX: hx,
-    highlightY: hy,
+    highlightX,
+    highlightY,
   };
 }
 

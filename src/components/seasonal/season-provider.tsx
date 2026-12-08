@@ -254,91 +254,10 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (themeKey !== "prime" || !isPremium || !primeEffectsEnabled) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse), (max-width: 768px)").matches) return;
-    if ((navigator.hardwareConcurrency || 8) <= 4) return;
-    if (CSS.supports("animation-timeline: scroll(root block)")) return;
-
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const offset = window.scrollY;
-      document.querySelectorAll<HTMLElement>(".prime-parallax-layer").forEach((layer) => {
-        const speed = layer.dataset.parallaxSpeed === "slow" ? 0.018
-          : layer.dataset.parallaxSpeed === "medium" ? -0.035
-            : 0.01;
-        layer.style.transform = `translate3d(0, ${offset * speed}px, 0)`;
-      });
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [themeKey, isPremium, primeEffectsEnabled]);
-
-  useEffect(() => {
-    if (themeKey !== "prime" || !isPremium || !primeEffectsEnabled) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse), (max-width: 768px)").matches) return;
-    if ((navigator.hardwareConcurrency || 8) <= 4) return;
-
-    const selector = ".panel, .question-panel, .metric-card, .insight-panel, .glass-card, .settings-card";
-    let activeCard: HTMLElement | null = null;
-    let frame = 0;
-    let pointer: PointerEvent | null = null;
-    const clear = () => {
-      if (!activeCard) return;
-      activeCard.style.removeProperty("transform");
-      activeCard.style.removeProperty("transition");
-      activeCard.style.removeProperty("--prime-specular-x");
-      activeCard.style.removeProperty("--prime-specular-y");
-      activeCard = null;
-    };
-    const update = () => {
-      frame = 0;
-      const target = pointer?.target;
-      const nearestCard = target instanceof Element ? target.closest<HTMLElement>(selector) : null;
-      const card = nearestCard?.closest(".prime-tilt-card") ? null : nearestCard;
-      if (card !== activeCard) {
-        clear();
-        activeCard = card;
-      }
-      if (!activeCard || !pointer) return;
-      const bounds = activeCard.getBoundingClientRect();
-      const x = (pointer.clientX - bounds.left) / bounds.width;
-      const y = (pointer.clientY - bounds.top) / bounds.height;
-      const rotateY = (x - 0.5) * 12;
-      const rotateX = (0.5 - y) * 12;
-      activeCard.style.setProperty("--prime-specular-x", `${x * 100}%`);
-      activeCard.style.setProperty("--prime-specular-y", `${y * 100}%`);
-      activeCard.style.transition = "transform 90ms linear";
-      activeCard.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
-    };
-    const onMove = (event: PointerEvent) => {
-      if (event.pointerType === "touch") return;
-      pointer = event;
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    const onLeave = (event: PointerEvent) => {
-      if (event.relatedTarget === null) {
-        pointer = null;
-        clear();
-      }
-    };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    document.addEventListener("pointerout", onLeave);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerout", onLeave);
-      if (frame) cancelAnimationFrame(frame);
-      clear();
-    };
-  }, [themeKey, isPremium, primeEffectsEnabled]);
+  // Prime cards are intentionally flat: no pointer-follow tilt or scroll
+  // parallax is applied to them (or to the scene behind them).
+  // The LED border/glow is pure CSS in globals.css (`[data-season="prime"]`
+  // card rules), so it never intercepts pointer events or shifts layout.
   return (
     <SeasonContext.Provider value={value}>
       {/* Content sits above the particle layer so snow/confetti never render

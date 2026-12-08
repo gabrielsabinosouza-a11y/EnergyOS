@@ -482,13 +482,14 @@ export async function adminCreateUser(input: {
     throw new ValidationError("Não foi possível criar a conta no Firebase.");
   }
 
-  const uid = body.localId;
+  // Mesma derivação de id usada por requireAuth (parseProfileId(uid)).
+  const profileId = parseProfileId(body.localId);
   await pool.query(
     `insert into profiles (id, display_name, email) values ($1, $2, $3)
      on conflict (id) do update set display_name = excluded.display_name, email = excluded.email`,
-    [uid, displayName, email],
+    [profileId, displayName, email],
   );
-  return { id: uid, email, displayName };
+  return { id: profileId, email, displayName };
 }
 
 // ── Grupos ───────────────────────────────────────────────────────────────────
@@ -549,9 +550,9 @@ export async function listAdminGroups(): Promise<AdminGroupSummary[]> {
     description: g.description,
     isPublic: g.is_public ?? false,
     createdAt: new Date(g.created_at).toISOString(),
-    memberCount: byGroup.get(g.id)?.length ?? 0,
+    memberCount: byGroup.get(Number(g.id))?.length ?? 0,
     ownerName: g.owner_name,
-    members: byGroup.get(g.id) ?? [],
+    members: byGroup.get(Number(g.id)) ?? [],
   }));
 }
 
@@ -577,7 +578,7 @@ export async function adminCreateGroup(
     await client.query("commit");
     await recordAudit(adminId, "group.create", "group", String(groupId), { name: groupName });
     return {
-      id: groupId,
+      id: Number(groupId),
       name: groupName,
       description,
       isPublic,

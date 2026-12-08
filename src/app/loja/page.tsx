@@ -28,7 +28,7 @@ import { CoinIcon } from "@/components/coin-icon";
 import { PremiumIcon } from "@/components/premium-icon";
 import { XpIcon } from "@/components/xp-icon";
 import { PriceButton } from "@/components/price-button";
-import { publishCoinBalance } from "@/components/coin-balance-chip";
+import { COIN_BALANCE_EVENT, publishCoinBalance } from "@/components/coin-balance-chip";
 import { useRewardNotifications } from "@/lib/reward-notification-context";
 import { formatCoins } from "@/lib/format";
 import { AppShell } from "@/components/app-shell";
@@ -54,6 +54,7 @@ import { AuraStageImage } from "@/components/aura-stage-image";
 import { XP_BOOST_ITEM, XP_BOOST_MAX_HELD, XP_BOOST_DURATION_MS, isXpBoostActive } from "@/lib/xp-boost";
 import { XpBoostCelebration } from "@/components/xp-boost/xp-boost-celebration";
 import { formatRemaining } from "@/components/xp-boost/xp-boost-indicator";
+import { XP_BOOST_INVENTORY_EVENT } from "@/lib/xp-boost-events";
 import { useSeason } from "@/components/seasonal/season-provider";
 import { markStoreSeen } from "@/lib/store-seen";
 import {
@@ -139,7 +140,7 @@ const fadeUp = {
 };
 
 /* ------------------------------------------------------------------ */
-/*  3D tilt-on-hover card (disabled on touch / reduced motion)         */
+/*  Flat store card (no tilt / perspective / mouse-follow movement)     */
 /* ------------------------------------------------------------------ */
 
 function TiltCard({
@@ -151,44 +152,9 @@ function TiltCard({
   reduced: boolean;
   className?: string;
 }) {
-  const [hoverCapable, setHoverCapable] = useState(false);
-
-  useEffect(() => {
-    setHoverCapable(
-      typeof window !== "undefined" && window.matchMedia("(hover: hover)").matches,
-    );
-  }, []);
-
-  const rx = useMotionValue(0);
-  const ry = useMotionValue(0);
-  const srx = useSpring(rx, { stiffness: 260, damping: 22 });
-  const sry = useSpring(ry, { stiffness: 260, damping: 22 });
-
-  const rotateX = useTransform(srx, [-0.5, 0.5], [5, -5]);
-  const rotateY = useTransform(sry, [-0.5, 0.5], [-5, 5]);
-
-  const enabled = !reduced && hoverCapable;
-
-  const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!enabled) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    rx.set((e.clientY - rect.top) / rect.height - 0.5);
-    ry.set((e.clientX - rect.left) / rect.width - 0.5);
-  };
-
-  const onLeave = () => {
-    rx.set(0);
-    ry.set(0);
-  };
-
+  void reduced;
   return (
-    <motion.div
-      onMouseMove={onMove}
-      onMouseLeave={onLeave}
-      whileTap={enabled ? undefined : { scale: 0.97 }}
-      style={{ transformStyle: "preserve-3d", rotateX: enabled ? rotateX : 0, rotateY: enabled ? rotateY : 0, perspective: 900 }}
-      className={className}
-    >
+    <motion.div className={className}>
       {children}
     </motion.div>
   );
@@ -1069,6 +1035,36 @@ export default function LojaPage() {
     fetchStore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
+
+  useEffect(() => {
+    const onCoinBalance = (event: Event) => {
+      const balance = (event as CustomEvent<{ balance?: number }>).detail?.balance;
+      if (typeof balance !== "number") return;
+      setStore((current) => current ? { ...current, balance } : current);
+    };
+    const onXpBoostInventory = (event: Event) => {
+      const detail = (event as CustomEvent<{
+        quantity?: number;
+        boost?: ActiveXPBoost | null;
+      }>).detail;
+      if (typeof detail?.quantity !== "number" || detail.quantity < 0) return;
+      const quantity = detail.quantity;
+      setStore((current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          xpBoostQuantity: quantity,
+          ...(Object.prototype.hasOwnProperty.call(detail, "boost") ? { xpBoost: detail.boost ?? null } : {}),
+        };
+      });
+    };
+    window.addEventListener(COIN_BALANCE_EVENT, onCoinBalance);
+    window.addEventListener(XP_BOOST_INVENTORY_EVENT, onXpBoostInventory);
+    return () => {
+      window.removeEventListener(COIN_BALANCE_EVENT, onCoinBalance);
+      window.removeEventListener(XP_BOOST_INVENTORY_EVENT, onXpBoostInventory);
+    };
+  }, []);
 
   // Re-enable "Usar poção" when the 60-minute timer ends, without a page refresh.
   useEffect(() => {

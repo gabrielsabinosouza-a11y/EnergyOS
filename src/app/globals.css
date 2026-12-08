@@ -3536,7 +3536,10 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   --prime-cyan: #62e5ff;
   --prime-purple: #a879ff;
   --prime-accent-gradient: linear-gradient(110deg, var(--prime-electric-blue), var(--prime-cyan) 58%, var(--prime-purple));
-  --prime-border-gradient: linear-gradient(135deg, rgba(164, 221, 255, .48), rgba(98, 229, 255, .16) 38%, rgba(168, 121, 255, .28) 72%, rgba(164, 221, 255, .12));
+  /* LED border: purple → blue → cyan at low opacity (1px, via border-box). */
+  --prime-border-gradient: linear-gradient(135deg, rgba(168, 121, 255, .42), rgba(84, 139, 255, .34) 48%, rgba(98, 229, 255, .42));
+  --prime-led-glow: 0 0 18px rgba(84, 139, 255, .13);
+  --prime-led-glow-hover: 0 0 22px rgba(84, 139, 255, .19);
   --prime-highlight: rgba(222, 243, 255, .14);
   --prime-glow-blue: 0 0 26px rgba(84, 139, 255, .22);
   --prime-glow-cyan: 0 0 26px rgba(98, 229, 255, .2);
@@ -3601,6 +3604,11 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
     var(--prime-bg-deep);
 }
 
+/* Prime cards: flat glass surfaces with a thin (1px) LED gradient border.
+   The border is rendered in the border-box background layer, so the glow
+   (box-shadow) never covers content, intercepts clicks, or expands layout.
+   No transform/perspective on the card itself — hover only brightens the
+   existing low-opacity glow slightly, so text stays sharp and stationary. */
 [data-season="prime"] :is(.panel, .question-panel, .metric-card, .insight-panel, .glass-card, .settings-card, .time-picker-popover) {
   position: relative;
   border: 1px solid transparent;
@@ -3608,10 +3616,10 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   background:
     linear-gradient(145deg, var(--prime-surface-2), var(--prime-surface-1)) padding-box,
     var(--prime-border-gradient) border-box;
-  box-shadow: var(--prime-shadow-md), var(--prime-glow-blue-sm), inset 0 1px 0 var(--prime-highlight);
+  box-shadow: var(--prime-shadow-md), var(--prime-led-glow), inset 0 1px 0 var(--prime-highlight);
   backdrop-filter: blur(var(--prime-blur-md));
   -webkit-backdrop-filter: blur(var(--prime-blur-md));
-  transition: transform var(--prime-motion-medium) var(--prime-ease);
+  transition: border-color var(--prime-motion-medium) var(--prime-ease), box-shadow var(--prime-motion-medium) var(--prime-ease);
 }
 [data-season="prime"] .prime-modal-panel {
   border: 1px solid transparent !important;
@@ -3623,29 +3631,9 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   -webkit-backdrop-filter: blur(var(--prime-blur-md));
 }
 
-[data-season="prime"] :is(.panel, .question-panel, .metric-card, .insight-panel, .glass-card, .settings-card)::before {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  left: 12%;
-  width: 26%;
-  height: 1px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, var(--prime-electric-blue), var(--prime-cyan), var(--prime-purple), transparent);
-  content: "";
-  opacity: .8;
-  pointer-events: none;
-  animation: prime-card-led-travel 10s var(--prime-ease) infinite;
-}
-@keyframes prime-card-led-travel {
-  0%, 15% { transform: translateX(-120%); opacity: 0; }
-  28% { opacity: .8; }
-  78%, 100% { transform: translateX(320%); opacity: 0; }
-}
-
-[data-season="prime"] :is(.panel, .metric-card, .insight-panel, .settings-card):hover {
+[data-season="prime"] :is(.panel, .metric-card, .insight-panel, .settings-card, .question-panel, .glass-card):hover {
   border-color: transparent;
-  box-shadow: var(--prime-shadow-lg), var(--prime-glow-blue), inset 0 1px 0 var(--prime-highlight);
+  box-shadow: var(--prime-shadow-lg), var(--prime-led-glow-hover), inset 0 1px 0 var(--prime-highlight);
 }
 
 [data-season="prime"] .prime-sidebar,
@@ -3671,11 +3659,10 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
 }
 [data-season="prime"] .settings-lights { display: none; }
 [data-season="prime"] .rank-badge-wrapper > button {
-  transform-style: preserve-3d;
   transition: transform var(--prime-motion-medium) var(--prime-ease);
 }
 [data-season="prime"] .rank-badge-wrapper > button:hover {
-  transform: translateY(-2px) rotateX(4deg) rotateY(-2deg);
+  transform: translateY(-2px);
 }
 
 [data-season="prime"] :is(.primary-button, .settings-switch.is-on) {
@@ -3691,12 +3678,11 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
 
 [data-season="prime"] :is(.premium-badge, [data-rarity="legendary"], [data-rarity="epic"]) {
   box-shadow: var(--prime-shadow-sm), var(--prime-glow-purple);
-  transform-style: preserve-3d;
   transition: transform var(--prime-motion-medium) var(--prime-ease);
 }
 
 [data-season="prime"] :is(.premium-badge, [data-rarity="legendary"], [data-rarity="epic"]):hover {
-  transform: translateY(-2px) rotateX(3deg);
+  transform: translateY(-2px);
 }
 
 [data-season="prime"] button:active:not(:disabled) {
@@ -3744,19 +3730,17 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   mask-image: linear-gradient(to bottom, black, transparent 84%);
 }
 
-@supports (animation-timeline: scroll(root block)) {
-  [data-season="prime"] .prime-parallax-layer[data-parallax-speed="slow"] { animation: prime-parallax-slow linear both; animation-timeline: scroll(root block); }
-  [data-season="prime"] .prime-parallax-layer[data-parallax-speed="medium"] { animation: prime-parallax-medium linear both; animation-timeline: scroll(root block); }
-  [data-season="prime"] .prime-parallax-layer[data-parallax-speed="fast"] { animation: prime-parallax-fast linear both; animation-timeline: scroll(root block); }
-}
-@keyframes prime-parallax-slow { to { transform: translate3d(0, 8vh, 0); } }
-@keyframes prime-parallax-medium { to { transform: translate3d(0, -6vh, 0); } }
-@keyframes prime-parallax-fast { to { transform: translate3d(0, 3vh, 0); } }
+/* Prime scene layers are static decoration — no scroll/pointer parallax. */
 
 .prime-tilt-card {
-  transform-style: preserve-3d;
-  transition: transform var(--prime-motion-medium) var(--prime-ease);
+  transition: border-color var(--prime-motion-medium) var(--prime-ease), box-shadow var(--prime-motion-medium) var(--prime-ease);
 }
+
+/* Habit daily-target card (habit modal): flat under Prime — no 3D tilt host,
+   no cursor-tracking glare. Free (non-Prime) rendering is unchanged. */
+[data-season="prime"] .habit-dt-perspective { perspective: none; }
+[data-season="prime"] .habit-dt-card { transform: none !important; transition: none !important; will-change: auto; }
+[data-season="prime"] .habit-dt-led::after { display: none; }
 .prime-locked-card {
   display: flex;
   align-items: center;
@@ -3785,7 +3769,12 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
 [data-prime-paused][data-season="prime"] * { animation-play-state: paused !important; }
 [data-prime-effects="off"] .prime-scene-orb,
 [data-prime-effects="off"] .prime-scene-grid { display: none; }
-[data-season="prime"][data-prime-effects="off"] :is(.panel, .question-panel, .metric-card, .insight-panel, .glass-card, .settings-card)::before { animation: none; opacity: .35; }
+/* "Advanced effects" off: dim the LED border/glow instead of animating it. */
+html[data-prime-effects="off"] {
+  --prime-border-gradient: linear-gradient(135deg, rgba(168, 121, 255, .14), rgba(84, 139, 255, .12) 48%, rgba(98, 229, 255, .14));
+  --prime-led-glow: 0 0 12px rgba(84, 139, 255, .05);
+  --prime-led-glow-hover: 0 0 14px rgba(84, 139, 255, .08);
+}
 [data-season="prime"] [class*="xp-shimmer"] {
   width: 70% !important;
   background-size: 100% 100% !important;
