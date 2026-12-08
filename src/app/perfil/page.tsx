@@ -1,0 +1,738 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { updateProfile } from "firebase/auth";
+import { useAuthRedirect } from "@/lib/auth-context";
+import { auth } from "@/lib/firebase";
+import { AppShell } from "@/components/app-shell";
+import { Header } from "@/components/navigation";
+import { Modal } from "@/components/modal";
+import { api } from "@/lib/api-client";
+import type { DashboardSnapshot } from "@/lib/api-client";
+import type { AchievementProgress, ProfileData, User } from "@/types";
+import { AVATAR_UPDATED_EVENT } from "@/components/avatar";
+import { CoinIcon } from "@/components/coin-icon";
+import { XpIcon } from "@/components/xp-icon";
+import { uploadToCloudinary } from "@/lib/media";
+import {
+  BedDouble,
+  Lock,
+  X,
+  Check,
+  Loader2,
+  Sparkles,
+  Mail,
+  CalendarDays,
+} from "lucide-react";
+import {
+  CATEGORY_COLORS,
+  AchievementIcon,
+  achievementThresholds,
+} from "@/lib/achievement-ui";
+import { AchievementsGrid, HighlightedAchievements, ProfileHeader, ProfileStats } from "@/components/profile/shared-profile";
+import { toggleFeaturedAchievement } from "@/lib/profile-highlights";
+import { APP_TOAST_EVENT } from "@/lib/focus-conflict";
+import { MonthlyRecapPremium } from "@/components/dashboard/monthly-recap-premium";
+import type { MonthlyRecap as MonthlyRecapType } from "@/types";
+import { formatStat } from "@/lib/format";
+import { todayIso } from "@/lib/db/dates";
+
+// Lê a imagem escolhida e a comprime para uma thumbnail compacta (data URL),
+// evitando depender de serviços externos de upload.
+async function fileToDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  const x = Math.floor((bitmap.width - side) / 2);
+  const y = Math.floor((bitmap.height - side) / 2);
+  const canvas = document.createElement("canvas");
+  canvas.width = 400;
+  canvas.height = 400;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    throw new Error("Canvas não suportado");
+  }
+  ctx.drawImage(bitmap, x, y, side, side, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.82);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Animation variants                                                */
+/* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/*  Achievement detail modal                                          */
+/* ------------------------------------------------------------------ */
+
+function AchievementModal({
+  achievement,
+  onClose,
+  isOwn,
+  onToggleFeatured,
+  saving,
+}: {
+  achievement: AchievementProgress;
+  onClose: () => void;
+  isOwn: boolean;
+  onToggleFeatured?: () => void | Promise<boolean>;
+  saving?: boolean;
+}) {
+  const colors = CATEGORY_COLORS[achievement.category] ?? { primary: "#71d4ff", bg: "rgba(113,212,255,0.12)", glow: "rgba(113,212,255,0.4)" };
+  const isEarned = achievement.unlockedTier > 0;
+  const thresholds = achievementThresholds(achievement);
+  // Active tier is the first not-yet-completed one (where live progress shows);
+  // when the achievement is maxed out, fall back to the last tier.
+  const activeIdx = Math.min(achievement.unlockedTier, thresholds.length - 1);
+
+  return (
+    <Modal onClose={onClose}>
+      <div
+        className="relative max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-primary)] p-6 shadow-2xl shadow-black/50"
+        style={{ border: `1px solid ${colors.primary}22` }}
+      >
+        <button
+          onClick={onClose}
+          className="absolute right-3 top-3 rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--accent-bg)] hover:text-[var(--accent)]"
+        >
+          <X size={16} />
+        </button>
+
+        <div className="mb-4 flex flex-col items-center text-center">
+          {/* Icon displayed without circular background */}
+          <div
+            className="relative mb-3 flex items-center justify-center overflow-hidden"
+            style={{
+              width: 100,
+              height: 100,
+            }}
+          >
+            {isEarned ? (
+              <AchievementIcon id={achievement.id} tier={achievement.unlockedTier} size={100} color={colors.primary} fill />
+            ) : (
+              <Lock size={40} className="text-[var(--text-faint)]" />
+            )}
+          </div>
+
+          <h3 className="font-display text-lg text-[var(--text)]">{achievement.title}</h3>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">{achievement.description}</p>
+          {achievement.id === "top_1_global" && isEarned && (
+            <p className="mt-2 text-xs font-semibold text-amber-300">
+              #1 global {achievement.currentValue} vez(es)
+              {achievement.lastTop1GlobalWeek && (
+                <> · última semana: {new Date(`${achievement.lastTop1GlobalWeek}T12:00:00`).toLocaleDateString("pt-BR")}</>
+              )}
+            </p>
+          )}
+        </div>
+
+        <div className="mb-4">
+          <div className="mb-2 text-xs uppercase tracking-widest text-[var(--text-faint)]">Progresso</div>
+          {thresholds.map((threshold, i) => {
+            const unlocked = i < achievement.unlockedTier;
+            const isLive = i === achievement.unlockedTier;
+            const isCurrent = i === activeIdx;
+            return (
+              <div
+                key={i}
+                className={`mb-1.5 flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs ${
+                  isCurrent ? "bg-white/[0.06]" : ""
+                }`}
+              >
+                {unlocked ? (
+                  <Check size={13} style={{ color: colors.primary }} />
+                ) : (
+                  <span className="h-[13px] w-[13px] rounded-full border border-white/15" />
+                )}
+                <span className={unlocked ? "text-[var(--text)]" : "text-[var(--text-faint)]"}>
+                  {threshold}
+                </span>
+                {unlocked && (
+                  <span className="ml-auto text-[10px]" style={{ color: colors.primary }}>
+                    {threshold}/{threshold}
+                  </span>
+                )}
+                {isLive && (
+                  <span className="ml-auto text-[10px] text-[var(--text-faint)]">
+                    {achievement.currentValue}/{threshold}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {isEarned && achievement.unlockedAt && (
+          <p className="mb-3 text-center text-xs text-[var(--text-faint)]">
+            Desbloqueado em{" "}
+            {new Date(achievement.unlockedAt).toLocaleDateString("pt-BR", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            })}
+          </p>
+        )}
+
+        {isOwn && isEarned && onToggleFeatured && (
+          <button
+            onClick={() => void onToggleFeatured()}
+            disabled={saving}
+            className="w-full rounded-xl py-2.5 text-xs font-semibold transition disabled:opacity-50"
+            style={{
+              background: achievement.isFeatured ? "rgba(248,113,113,0.12)" : colors.bg,
+              color: achievement.isFeatured ? "var(--red)" : colors.primary,
+            }}
+          >
+            {achievement.isFeatured ? "Remover dos destaques" : "Adicionar aos destaques"}
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Page                                                              */
+/* ------------------------------------------------------------------ */
+
+// Nomes dos meses em pt-BR (reutiliza a mesma convenção do restante do app).
+const MONTH_NAMES_PT = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"
+];
+
+function labelMes(anoMes: string): string {
+  const [ano, mes] = anoMes.split("-").map(Number);
+  return `${MONTH_NAMES_PT[mes - 1]} de ${ano}`;
+}
+
+export default function PerfilPage() {
+  const { user, loading } = useAuthRedirect({ ifGuest: "/" });
+  const [editingName, setEditingName] = useState(false);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [nameError, setNameError] = useState("");
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [equippedDecorationId, setEquippedDecorationId] = useState<string | undefined>();
+  const [dashboard, setDashboard] = useState<DashboardSnapshot | null>(null);
+  const [dbUser, setDbUser] = useState<User | null>(null);
+  const [profileData, setProfileData] = useState<ProfileData | null>(null);
+  const [settingsCoins, setSettingsCoins] = useState<number | null>(null);
+  const [showPremiumBadge, setShowPremiumBadge] = useState(true);
+  const [featuredAchievementIds, setFeaturedAchievementIds] = useState<string[]>([]);
+  const [featuredSaving, setFeaturedSaving] = useState(false);
+  const [selectedAchievement, setSelectedAchievement] = useState<AchievementProgress | null>(null);
+  const [recaps, setRecaps] = useState<MonthlyRecapType[]>([]);
+  const [generatingRecap, setGeneratingRecap] = useState(false);
+  const [recapError, setRecapError] = useState("");
+  const [recapSuccess, setRecapSuccess] = useState("");
+  const [bannerSaving, setBannerSaving] = useState(false);
+  const [bannerError, setBannerError] = useState("");
+  const bannerFileRef = useRef<HTMLInputElement>(null);
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    let active = true;
+    Promise.all([
+      api.getDashboard().catch((e) => { console.error("[perfil] falha ao carregar dashboard:", e); return null; }),
+      api.getRecaps().catch((e) => { console.error("[perfil] falha ao carregar recaps:", e); return null; }),
+      api.getProfile().catch((e) => { console.error("[perfil] falha ao carregar perfil:", e); return null; }),
+      api.getProfileData().catch((e) => { console.error("[perfil] falha ao carregar dados do perfil:", e); return null; }),
+      api.getSettings().catch((e) => { console.error("[perfil] falha ao carregar configurações:", e); return null; }),
+    ]).then(([dash, recapResult, profileResult, profileDataResult, settingsResult]) => {
+      if (!active) return;
+      if (dash) setDashboard(dash);
+      if (profileDataResult?.profile) {
+        setProfileData(profileDataResult.profile);
+        setFeaturedAchievementIds(profileDataResult.profile.featuredAchievementIds);
+      }
+      if (recapResult?.recaps) setRecaps(recapResult.recaps);
+      if (profileResult?.user?.photoUrl) setPhotoUrl(profileResult.user.photoUrl);
+      if (profileResult?.user) setDbUser(profileResult.user);
+      setEquippedDecorationId(profileDataResult?.profile.equippedDecorationId ?? profileResult?.user?.equippedDecorationId);
+      if (settingsResult) {
+        setSettingsCoins(settingsResult.coins);
+        setShowPremiumBadge(settingsResult.showPremiumBadge !== false);
+      }
+    });
+    return () => { active = false; };
+  }, [user?.uid]);
+
+  if (loading || !user) {
+    return (
+      <AppShell>
+        <div className="flex min-h-screen items-center justify-center">
+          <Loader2 size={28} className="animate-spin text-[var(--accent)]" />
+        </div>
+      </AppShell>
+    );
+  }
+
+  const displayName = profileData?.displayName ?? user.displayName ?? "Usuário";
+  const currentRecapMonth = `${todayIso().slice(0, 7)}-01`;
+  const avatarSrc = profileData?.photoUrl ?? photoUrl ?? user.photoURL ?? undefined;
+  const createdRaw = profileData?.createdAt ?? dbUser?.createdAt ?? user.metadata.creationTime ?? undefined;
+  const createdAt = createdRaw
+    ? new Date(createdRaw).toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })
+    : "—";
+  const username = profileData?.username ?? dbUser?.username ?? (user as { username?: string }).username;
+  const email = dbUser?.email ?? user.email;
+  const hasBanner = profileData?.hasCustomBanner ?? dbUser?.hasCustomBanner ?? false;
+  const bannerImageUrl = profileData?.bannerImageUrl ?? dbUser?.bannerImageUrl ?? null;
+  const coinBalance = settingsCoins ?? dashboard?.user?.coinBalance;
+
+  const achievements = profileData?.achievements ?? [];
+  const xp = profileData?.xp ?? null;
+  const streak = profileData?.currentStreak ?? 0;
+  const longestStreak = profileData?.longestStreak ?? streak;
+  const lifetimeFocusMinutes = profileData?.lifetimeFocusMinutes ?? 0;
+
+  const unlocked = achievements.filter((a) => a.unlockedTier > 0);
+  const top1GlobalCount = profileData?.timesTop1Global ?? 0;
+
+  function startEdit() {
+    setName(displayName);
+    setNameError("");
+    setEditingName(true);
+  }
+
+  async function saveName() {
+    if (!name.trim() || name.trim() === displayName) { setEditingName(false); return; }
+    if (!auth?.currentUser) return;
+    setSaving(true);
+    setNameError("");
+    try {
+      await updateProfile(auth.currentUser, { displayName: name.trim() });
+      await api.updateDisplayName(name.trim());
+      setProfileData((current) => current ? { ...current, displayName: name.trim() } : current);
+      setSaved(true);
+      setEditingName(false);
+      setTimeout(() => setSaved(false), 2000);
+    } catch {
+      setNameError("Não foi possível atualizar o nome.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function uploadPhoto(file: File) {
+    const nextPhotoUrl = await fileToDataUrl(file);
+    await api.updatePhotoUrl(nextPhotoUrl);
+    if (auth?.currentUser) {
+      try { await updateProfile(auth.currentUser, { photoURL: nextPhotoUrl }); } catch { /* best-effort */ }
+    }
+    setPhotoUrl(nextPhotoUrl);
+    setProfileData((current) => current ? { ...current, photoUrl: nextPhotoUrl } : current);
+    window.dispatchEvent(new CustomEvent(AVATAR_UPDATED_EVENT, { detail: { photoUrl: nextPhotoUrl } }));
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  }
+
+  async function uploadBanner(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
+      setBannerError("Escolha uma imagem de até 5 MB.");
+      return;
+    }
+    setBannerSaving(true);
+    setBannerError("");
+    try {
+      const { secureUrl } = await uploadToCloudinary(file);
+      await api.updateBannerImage(secureUrl);
+      setDbUser((u) => (u ? { ...u, bannerImageUrl: secureUrl, hasCustomBanner: true } : u));
+      setProfileData((current) => current ? { ...current, bannerImageUrl: secureUrl, hasCustomBanner: true } : current);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch {
+      setBannerError("Não foi possível enviar o banner.");
+    } finally {
+      setBannerSaving(false);
+      event.target.value = "";
+    }
+  }
+
+  async function handleToggleFeatured(achievementId: string): Promise<boolean> {
+    if (featuredSaving) return false;
+    const update = toggleFeaturedAchievement(
+      featuredAchievementIds,
+      achievementId,
+      new Set(unlocked.map((achievement) => achievement.id)),
+    );
+    if (!update.ok) {
+      window.dispatchEvent(new CustomEvent(APP_TOAST_EVENT, {
+        detail: { title: "Destaques não atualizados", description: update.error, variant: "error" },
+      }));
+      return false;
+    }
+
+    setFeaturedSaving(true);
+    try {
+      const result = await api.updateFeaturedAchievements({ achievementIds: update.achievementIds });
+      if (!result.ok) {
+        window.dispatchEvent(new CustomEvent(APP_TOAST_EVENT, {
+          detail: { title: "Destaques não salvos", description: result.error, variant: "error" },
+        }));
+        return false;
+      }
+
+      const savedIds = result.featuredAchievementIds;
+      setFeaturedAchievementIds(savedIds);
+      setProfileData((current) => {
+        if (!current) return current;
+        const selected = new Set(savedIds);
+        const nextAchievements: AchievementProgress[] = current.achievements.map((achievement) => ({
+          ...achievement,
+          isFeatured: selected.has(achievement.id),
+          featuredOrder: savedIds.indexOf(achievement.id) + 1 || undefined,
+        }));
+        return {
+          ...current,
+          achievements: nextAchievements,
+          featuredAchievementIds: savedIds,
+          featuredAchievements: savedIds
+            .map((id) => nextAchievements.find((achievement) => achievement.id === id))
+            .filter((achievement): achievement is AchievementProgress => Boolean(achievement)),
+        };
+      });
+      setSelectedAchievement((current) => current
+        ? { ...current, isFeatured: savedIds.includes(current.id) }
+        : current);
+      return true;
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent(APP_TOAST_EVENT, {
+        detail: {
+          title: "Destaques não salvos",
+          description: error instanceof Error ? error.message : "Não foi possível salvar os destaques.",
+          variant: "error",
+        },
+      }));
+      return false;
+    } finally {
+      setFeaturedSaving(false);
+    }
+  }
+
+  async function handleGenerateRecap() {
+    // Mês CORRENTE em America/Sao_Paulo (nunca o mês anterior, nunca UTC).
+    // O servidor decide qual mês gerar - não enviamos parâmetro de mês.
+    setGeneratingRecap(true);
+    setRecapError("");
+    setRecapSuccess("");
+    try {
+      const result = await api.generateRecap();
+      if (result?.recap) {
+        setRecaps((prev) => {
+          const exists = prev.some((r) => r.recapMonth === result.recap.recapMonth);
+          if (exists) return prev.map((r) => r.recapMonth === result.recap.recapMonth ? result.recap : r);
+          return [result.recap, ...prev];
+        });
+        setRecapSuccess(`Recap de ${labelMes(result.recap.recapMonth)} atualizado com sucesso.`);
+        setTimeout(() => setRecapSuccess(""), 4000);
+      }
+    } catch (e) {
+      // Repassa o motivo real do servidor (ex.: mês futuro, conta muito nova, erro do banco).
+      setRecapError(e instanceof Error ? e.message : "Erro ao gerar recap.");
+    } finally {
+      setGeneratingRecap(false);
+    }
+  }
+
+  const metrics = [
+    { icon: "bed", color: "#71d4ff", label: "Sono", kind: "sleep" as const, unit: "h" },
+  ];
+  const nameEditor = editingName ? (
+    <div className="flex items-center justify-center gap-2 sm:justify-start">
+      <input
+        autoFocus
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") void saveName();
+          if (event.key === "Escape") setEditingName(false);
+        }}
+        className="auth-input !py-1.5 !text-base flex-1"
+      />
+      <button onClick={() => void saveName()} disabled={saving} className="icon-button small">
+        {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+      </button>
+      <button onClick={() => setEditingName(false)} className="icon-button small">
+        <X size={13} />
+      </button>
+    </div>
+  ) : undefined;
+
+  return (
+    <AppShell>
+      <main className="min-h-screen px-5 py-10 sm:px-8 lg:px-12">
+        <div className="mx-auto max-w-3xl">
+          <Header eyebrow="CONTA" title="Meu perfil" />
+
+          <input
+            ref={bannerFileRef}
+            type="file"
+            accept="image/*"
+            onChange={uploadBanner}
+            className="sr-only"
+            disabled={bannerSaving}
+          />
+
+          <ProfileHeader
+            isOwner
+            displayName={displayName}
+            username={username}
+            createdAt={createdRaw}
+            photoUrl={avatarSrc}
+            equippedDecorationId={profileData?.equippedDecorationId ?? equippedDecorationId}
+            hasCustomBanner={hasBanner}
+            bannerImageUrl={bannerImageUrl}
+            role={profileData?.role ?? dbUser?.role ?? dashboard?.user?.role}
+            isPremium={Boolean((profileData?.isPremium ?? dbUser?.isPremium) && showPremiumBadge)}
+            top1GlobalCount={top1GlobalCount}
+            xp={xp}
+            unlockedAchievements={unlocked.length}
+            totalAchievements={achievements.length}
+            maxRankTier={profileData?.maxRankTier ?? dbUser?.maxRankTier}
+            seenRankTier={profileData?.seenRankTier ?? dbUser?.seenRankTier}
+            loadingRank={!profileData}
+            onMarkRankSeen={async (tier) => {
+              const result = await api.updateSeenRankTier(tier);
+              setDbUser(result.user);
+              setProfileData((current) => current ? { ...current, seenRankTier: result.user.seenRankTier } : current);
+            }}
+            onAvatarUpload={uploadPhoto}
+            onEditBanner={() => bannerFileRef.current?.click()}
+            bannerSaving={bannerSaving}
+            nameEditor={nameEditor}
+            onStartEditName={startEdit}
+            savedMessage={saved ? "Salvo!" : undefined}
+            nameError={nameError}
+            bannerError={bannerError}
+          />
+          <ProfileStats
+            currentStreak={streak}
+            longestStreak={longestStreak}
+            unlockedAchievements={unlocked.length}
+            totalAchievements={achievements.length}
+            lifetimeFocusMinutes={lifetimeFocusMinutes}
+            reduced={!!reduced}
+          />
+          <HighlightedAchievements
+            isOwner
+            achievements={achievements}
+            featuredAchievementIds={featuredAchievementIds}
+            saving={featuredSaving}
+            reduced={!!reduced}
+            onToggle={handleToggleFeatured}
+            onSelect={setSelectedAchievement}
+          />
+          <AchievementsGrid
+            achievements={achievements}
+            featuredAchievementIds={featuredAchievementIds}
+            reduced={!!reduced}
+            onSelect={setSelectedAchievement}
+          />
+
+          {/* ─── Monthly Recaps ─────────────────────────────────── */}
+          <motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.15 }}
+            className="glass-card relative mb-6 overflow-hidden p-6 sm:p-8"
+          >
+            <div className="relative mb-5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sparkles size={16} className="text-[var(--purple)]" />
+                <span className="text-xs uppercase tracking-[0.15em] text-[var(--purple)]">Recap mensal</span>
+              </div>
+              <button
+                onClick={handleGenerateRecap}
+                disabled={generatingRecap}
+                className="primary-button !text-xs !py-1.5 !px-3"
+              >
+                {generatingRecap ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                {generatingRecap ? "Gerando…" : "Gerar recap"}
+              </button>
+            </div>
+            {recapError && (
+              <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-400">
+                {recapError}
+              </div>
+            )}
+            {recapSuccess && (
+              <div className="mb-4 rounded-lg border border-green-500/30 bg-green-500/5 p-3 text-xs text-green-400">
+                {recapSuccess}
+              </div>
+            )}
+            {recaps.length === 0 ? (
+              <p className="relative py-6 text-center text-sm text-[var(--text-muted)]">
+                Nenhum recap disponível. Gere o recap do mês atual!
+              </p>
+            ) : (
+              <div className="relative space-y-3">
+                {recaps.map((recap) => (
+                  <MonthlyRecapPremium
+                    key={`${recap.id}-${recap.generatedAt}`}
+                    recap={{
+                      id: recap.id,
+                      recapMonth: recap.recapMonth,
+                      totalFocusMinutes: recap.totalFocusMinutes,
+                      longestStreak: recap.longestStreak,
+                      leagueTier: recap.leagueTier,
+                      leaguePromoted: recap.leaguePromoted,
+                      productivityTag: recap.productivityTag,
+                      gardenCount: recap.gardenCount,
+                      totalXp: recap.totalXp,
+                      coinsGained: recap.coinsGained,
+                      coinsSpent: recap.coinsSpent,
+                      missionsCompleted: recap.missionsCompleted,
+                      goalsCompleted: recap.goalsCompleted,
+                      achievementsUnlocked: recap.achievementsUnlocked,
+                      topFocusCategory: recap.topFocusCategory,
+                      hasBeenShared: recap.hasBeenShared,
+                      profileId: recap.profileId,
+                      streakStartDate: recap.streakStartDate,
+                      streakEndDate: recap.streakEndDate,
+                      streakIsAlive: recap.streakIsAlive,
+                      leagueAtStart: recap.leagueAtStart,
+                      xpSources: recap.xpSources,
+                      generatedAt: recap.generatedAt,
+                      finalizedAt: recap.finalizedAt,
+                    }}
+                    status={recap.status}
+                    isLive={recap.recapMonth === currentRecapMonth}
+                    userName={displayName}
+                    userPhotoUrl={user.photoURL ?? undefined}
+                    onCoinsAwarded={(_amount, _newBalance) => {
+                      // coin balance lives in dashboard page state
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </motion.section>
+
+          {/* ─── Private Section ────────────────────────────────── */}
+          <motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.3 }}
+            className="glass-card p-6 sm:p-8"
+          >
+            <div className="mb-4 flex items-center gap-2">
+              <span className="text-xs uppercase tracking-[0.15em] text-[var(--purple)]">Dados pessoais</span>
+            </div>
+
+            <div className="mb-6">
+              <span className="eyebrow muted mb-4 block">MÉDIAS DA SEMANA</span>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {metrics.map(({ icon, color, label, kind, unit }) => {
+                  const metric = dashboard?.metrics.find((m) => m.kind === kind);
+                  const hasData = metric && metric.value >= 0;
+                  const displayValue = hasData ? formatStat(metric.value, unit) : "Sem dados";
+                  return (
+                    <div key={label} className="metric-card flex items-center gap-3">
+                      <div className="metric-icon" style={{ color }}>
+                        {icon === "bed" ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src="/bed_icon.png" alt={label} width={28} height={28} style={{ objectFit: "contain" }} />
+                        ) : (
+                          <BedDouble size={15} />
+                        )}
+                      </div>
+                      <div>
+                        <div className="metric-caption">{label}</div>
+                        <div className="font-display text-base text-[var(--text-secondary)]">
+                          {displayValue}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="metric-card flex items-center gap-3">
+                  <div className="metric-icon" style={{ color: "var(--purple)" }}><XpIcon size={28} /></div>
+                  <div>
+                    <div className="metric-caption">Foco</div>
+                    <div className="font-display text-base text-[var(--text-secondary)]">
+                      {dashboard?.weeklyFocusMinutes != null && dashboard.weeklyFocusMinutes > 0
+                        ? `${dashboard.weeklyFocusMinutes} min`
+                        : "Sem dados"}
+                    </div>
+                  </div>
+                </div>
+                <div className="metric-card flex items-center gap-3">
+                  <div className="metric-icon" style={{ color: "var(--orange)" }}><CoinIcon size={28} /></div>
+                  <div>
+                    <div className="metric-caption">Moedas</div>
+                    <div className="font-display text-base text-[var(--text-secondary)]">
+                      {coinBalance != null ? `${coinBalance}` : "—"}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p className="mt-4 text-xs text-[var(--text-faint)]">
+                Médias calculadas conforme você registrar check-ins diários e sessões de foco.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <motion.div
+                whileHover={reduced ? undefined : { y: -2 }}
+                transition={{ duration: 0.15 }}
+                className="metric-card"
+                style={{ boxShadow: "0 0 20px -8px rgba(182,156,255,0.12)" }}
+              >
+                <div className="metric-caption mb-1" style={{ color: "var(--purple)" }}>E-mail</div>
+                <div className="truncate font-display text-sm text-[var(--text-secondary)]">
+                  {email || "—"}
+                </div>
+              </motion.div>
+
+              <motion.div
+                whileHover={reduced ? undefined : { y: -2 }}
+                transition={{ duration: 0.15 }}
+                className="metric-card"
+                style={{ boxShadow: "0 0 20px -8px rgba(113,212,255,0.12)" }}
+              >
+                <div className="metric-caption mb-1" style={{ color: "var(--accent)" }}>Membro desde</div>
+                <div className="flex items-center gap-1.5 font-display text-sm text-[var(--text-secondary)]">
+                  <CalendarDays size={13} />
+                  <span>{createdAt}</span>
+                </div>
+              </motion.div>
+
+              <motion.div
+                whileHover={reduced ? undefined : { y: -2 }}
+                transition={{ duration: 0.15 }}
+                className="metric-card"
+                style={{ boxShadow: "0 0 20px -8px rgba(113,212,255,0.12)" }}
+              >
+                <div className="metric-caption mb-1" style={{ color: "var(--accent)" }}>Nome de usuário</div>
+                <div className="flex items-center gap-1.5 font-display text-sm text-[var(--text-secondary)]">
+                  <Mail size={13} />
+                  <span>{username ? `@${username}` : "—"}</span>
+                </div>
+              </motion.div>
+            </div>
+          </motion.section>
+        </div>
+      </main>
+
+      {/* ─── Achievement Detail Modal ────────────────────────────── */}
+      {selectedAchievement && (
+        <AchievementModal
+          key={selectedAchievement.id}
+          achievement={selectedAchievement}
+          onClose={() => setSelectedAchievement(null)}
+          isOwn
+          saving={featuredSaving}
+          onToggleFeatured={() => handleToggleFeatured(selectedAchievement.id)}
+        />
+      )}
+
+    </AppShell>
+  );
+}

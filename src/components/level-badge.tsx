@@ -1,0 +1,64 @@
+"use client";
+
+import { rankByTier, rankForLevel } from "@/lib/ranks";
+import { levelFromXP } from "@/lib/xp-levels";
+import { RankEmblem } from "@/components/rank-emblem";
+
+export type LevelBadgeSize = "xs" | "sm" | "md" | "lg" | "xl";
+
+const SIZE_PX: Record<LevelBadgeSize, number> = {
+  xs: 16,
+  sm: 24,
+  md: 40,
+  lg: 64,
+  xl: 88,
+};
+
+export function levelTitleFor(levelOrXP: number, isXP = false): string {
+  const level = isXP ? levelFromXP(levelOrXP).level : Math.min(Math.max(Math.floor(levelOrXP) || 1, 1), 4);
+  return rankByTier(rankForLevel(level)).name;
+}
+
+interface LevelBadgeProps {
+  /** XP level 1-4 (from levelFromXP) or, with `xp`, derived automatically. */
+  level?: number;
+  /** Total XP — alternative to `level`; level is derived via levelFromXP. */
+  xp?: number;
+  size?: LevelBadgeSize;
+  /** Soft accent glow behind the icon (default true for md+). */
+  glow?: boolean;
+  className?: string;
+}
+
+/**
+ * Level icon (public/Niveis) with the rank title as alt text.
+ * Fixed width/height — no layout shift. Respects reduced motion (static).
+ */
+export function LevelBadge({ level, xp, size = "md", glow, className }: LevelBadgeProps) {
+  const resolved = xp !== undefined ? levelFromXP(xp).level : (level ?? 1);
+  const tier = rankForLevel(resolved);
+  const rank = rankByTier(tier);
+  const px = SIZE_PX[size];
+  const showGlow = glow ?? px >= 40;
+  return (
+    <span
+      className={`relative inline-grid shrink-0 place-items-center ${className ?? ""}`}
+      style={{ width: px, height: px }}
+      title={`${rank.name} · Nível ${resolved}`}
+    >
+      {showGlow && (
+        <span
+          aria-hidden
+          className="absolute inset-0 rounded-full"
+          style={{ background: `radial-gradient(circle, ${rank.glow} 0%, transparent 68%)`, filter: "blur(6px)" }}
+        />
+      )}
+      <RankEmblem
+        rank={rank}
+        size={px}
+        className="relative h-full w-full object-contain"
+        style={{ filter: `drop-shadow(0 0 ${px >= 64 ? 10 : 4}px ${rank.glow})` }}
+      />
+    </span>
+  );
+}
