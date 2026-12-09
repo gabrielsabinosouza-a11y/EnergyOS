@@ -8,6 +8,7 @@ create table if not exists profiles (
 );
 alter table profiles add column if not exists times_top_1_global integer not null default 0;
 alter table profiles add column if not exists last_top_1_global_week date;
+alter table profiles add column if not exists bio text check (length(bio) <= 100);
 
 -- ── Unified category system (metas + tarefas + Kanban + plano semanal) ──────
 -- user_id null = categoria padrão do sistema, disponível para todos.

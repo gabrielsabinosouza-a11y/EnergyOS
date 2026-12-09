@@ -24,9 +24,10 @@ interface ProfileRow {
   times_top_1_global: number | null;
   max_rank_tier: number | null;
   seen_rank_tier: number | null;
+  bio: string | null;
 }
 
-const PROFILE_COLUMNS = `id, display_name, email, username, photo_url, created_at, last_active_at, current_streak, longest_streak, role, equipped_decoration_id, equipped_shield_design_id, has_custom_banner, banner_image_url, featured_achievements, times_top_1_global, max_rank_tier, seen_rank_tier`;
+const PROFILE_COLUMNS = `id, display_name, email, username, photo_url, created_at, last_active_at, current_streak, longest_streak, role, equipped_decoration_id, equipped_shield_design_id, has_custom_banner, banner_image_url, featured_achievements, times_top_1_global, max_rank_tier, seen_rank_tier, bio`;
 
 function mapToUser(row: ProfileRow): User {
   return {
@@ -48,6 +49,7 @@ function mapToUser(row: ProfileRow): User {
     timesTop1Global: Number(row.times_top_1_global ?? 0),
     maxRankTier: row.max_rank_tier ?? 1,
     seenRankTier: row.seen_rank_tier ?? 1,
+    bio: row.bio ?? undefined,
   };
 }
 
@@ -322,4 +324,19 @@ export async function getAccountGate(profileId: string): Promise<AccountGate> {
     bannedUntil: row?.banned_until ?? null,
     banReason: row?.ban_reason ?? null,
   };
+}
+
+export async function updateBio(profileId: string, bio: string): Promise<User> {
+  parseProfileId(profileId);
+  const trimmed = bio.trim();
+  if (trimmed.length > 100) throw new ValidationError("Bio não pode exceder 100 caracteres.");
+  // Sanitize: remove any HTML/script tags by escaping
+  const sanitized = trimmed.replace(/[<>"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
+  const result = await pool.query<ProfileRow>(
+    `update profiles set bio = $2 where id = $1
+     returning ${PROFILE_COLUMNS}`,
+    [profileId, sanitized || null],
+  );
+  if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
+  return mapToUser(result.rows[0]);
 }

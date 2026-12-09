@@ -42,6 +42,8 @@ export interface User {
   seenRankTier?: number;
   /** Assinatura Premium ativa (badge + entitlements). */
   isPremium?: boolean;
+  /** User bio (max 100 characters). */
+  bio?: string;
 }
 
 export type FriendshipStatus = "pending" | "accepted";

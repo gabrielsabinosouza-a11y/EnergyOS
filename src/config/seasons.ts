@@ -222,18 +222,30 @@ export function isSeasonPurchasable(season: SeasonDef | null, now: Date = new Da
  * Server-side purchase gate for seasonal items. `seasonId` null/undefined
  * means the item is not seasonal and is always purchasable. A dev override
  * (outside production) bypasses the real window for the overridden season.
+ * 
+ * Premium users get 72-hour early access: they can purchase starting 72 hours
+ * before the normal season start time.
  */
 export function isSeasonPurchasableNow(
   seasonId: string | null | undefined,
   now: Date = new Date(),
   env: Record<string, string | undefined> = {},
+  isPremium: boolean = false,
 ): boolean {
   if (!seasonId) return true;
   const season = SEASONS.find((s) => s.id === seasonId);
   if (!season) return false;
   const override = getSeasonOverride(env);
   if (override) return override === seasonId;
-  return isSeasonPurchasable(season, now);
+  
+  const t = now.getTime();
+  const [year] = spDateKey(now).split("-").map(Number);
+  const { start, end } = seasonWindowForYear(season, year);
+  
+  // Premium users: 72 hours early access
+  const premiumStart = isPremium ? start.getTime() - 72 * 60 * 60 * 1000 : start.getTime();
+  
+  return t >= premiumStart && t <= end.getTime();
 }
 
 /* ------------------------------------------------------------------ */
@@ -420,4 +432,17 @@ export function getDevNow(
   if (!raw) return null;
   const t = Date.parse(raw);
   return Number.isFinite(t) ? new Date(t) : null;
+}
+
+
+/**
+ * Premium early access start time: 72 hours before the season's normal start.
+ * Returns the same as getNextSeasonStart() if the season is not active.
+ */
+export function getPremiumEarlyAccessStart(season: SeasonDef, now: Date = new Date()): Date {
+  const [year] = spDateKey(now).split("-").map(Number);
+  const shift = season.southernHemisphereShift ?? 0;
+  const current = seasonWindowForYear(season, year, shift);
+  const nextStart = now.getTime() < current.start.getTime() ? current.start : seasonWindowForYear(season, year + 1, shift).start;
+  return new Date(nextStart.getTime() - 72 * 60 * 60 * 1000);
 }

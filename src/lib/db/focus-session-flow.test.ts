@@ -134,7 +134,6 @@ const SELECT_WINNER = "from focus_sessions where profile_id = $1 and ended_at is
 
 describe("startFocusSession", () => {
   it("auto-closes a stale session and starts a new one instead of returning 409", async () => {
-    const startedAt = new Date(Date.now() - 60 * 60 * 1000); // 1h ago, far past target
     const fresh: FakeSessionRow = sessionRow({ id: 42, started_at: new Date() });
     const handle = useScript([
       { match: SELECT_PROFILES, rows: [{ id: PROFILE_ID }] },

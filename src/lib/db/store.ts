@@ -67,24 +67,25 @@ export async function purchaseDecoration(
 ): Promise<{ balance: number }> {
   parseProfileId(profileId);
 
-  const decoration = await pool.query<{ price: number; season_id: string | null }>(
-    `select price, season_id from avatar_decorations where id = $1 and is_active = true`,
-    [decorationId],
-  );
+  const [decoration, entitlements] = await Promise.all([
+    pool.query<{ price: number; season_id: string | null }>(
+      `select price, season_id from avatar_decorations where id = $1 and is_active = true`,
+      [decorationId],
+    ),
+    getEntitlements(profileId),
+  ]);
   if (!decoration.rows[0]) throw new NotFoundError("Decoração não encontrada.");
   const price = decoration.rows[0].price;
 
   // Seasonal frames may only be bought while their season window is active.
-  // The check runs on the server clock — the client date is never trusted.
-  // Dev-only overrides (SEASON_OVERRIDE / NEXT_PUBLIC_FORCE_SEASON outside
-  // production) let QA exercise the flow on any day.
+  // Premium users get 72-hour early access. The check runs on the server clock.
   if (
     decoration.rows[0].season_id &&
     !isSeasonPurchasableNow(decoration.rows[0].season_id, new Date(), {
       NODE_ENV: process.env.NODE_ENV,
       SEASON_OVERRIDE: process.env.SEASON_OVERRIDE,
       NEXT_PUBLIC_FORCE_SEASON: process.env.NEXT_PUBLIC_FORCE_SEASON,
-    })
+    }, entitlements.isPremium)
   ) {
     throw new ForbiddenError("Esta edição acabou.");
   }
@@ -93,16 +94,12 @@ export async function purchaseDecoration(
   try {
     await client.query("begin");
 
-    // Authoritative, race-safe balance check: the guarded deduction only
-    // succeeds when the balance covers the price, atomically.
     const deduct = await client.query<{ coins: number }>(
       `update user_settings set coins = coins - $1 where profile_id = $2 and coins >= $1 returning coins`,
       [price, profileId],
     );
     if (!deduct.rows[0]) throw new ForbiddenError("Moedas insuficientes.");
 
-    // Ownership is enforced inside the same transaction; a concurrent double
-    // purchase can no longer charge twice for one item.
     const inserted = await client.query<{ decoration_id: string }>(
       `insert into user_decorations (profile_id, decoration_id) values ($1, $2)
        on conflict (profile_id, decoration_id) do nothing returning decoration_id`,
@@ -462,6 +459,7 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
     NEXT_PUBLIC_FORCE_SEASON: process.env.NEXT_PUBLIC_FORCE_SEASON,
   });
   const activeSeason = getActiveSeason(now, override);
+  const isPremium = entitlements.isPremium;
 
   // Visibility rule: out-of-season seasonal items the user does NOT own are
   // never sent to the client (devtools must not reveal them). Owned seasonal
@@ -502,7 +500,11 @@ export async function purchaseAura(
   if (!AURA_TYPES.includes(auraType)) {
     throw new NotFoundError("Energia não encontrada.");
   }
+  
+  const entitlements = await getEntitlements(profileId);
+  
   // Seasonal auras can only be bought while their season is active (server clock).
+  // Premium users get 72-hour early access.
   const auraSeasonId = SEASONAL_AURA_SEASON.get(auraType);
   if (
     auraSeasonId &&
@@ -510,10 +512,11 @@ export async function purchaseAura(
       NODE_ENV: process.env.NODE_ENV,
       SEASON_OVERRIDE: process.env.SEASON_OVERRIDE,
       NEXT_PUBLIC_FORCE_SEASON: process.env.NEXT_PUBLIC_FORCE_SEASON,
-    })
+    }, entitlements.isPremium)
   ) {
     throw new ForbiddenError("Esta edição acabou.");
   }
+  
   const price = AURA_PRICES[auraType];
   if (price <= 0) throw new ConflictError("Esta energia já está disponível.");
 
