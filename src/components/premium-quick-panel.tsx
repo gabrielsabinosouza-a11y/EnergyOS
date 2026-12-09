@@ -115,6 +115,7 @@ export function PremiumQuickPanel({
   const [boost, setBoost] = useState<BoostStatus | null>(null);
   const [shields, setShields] = useState<number | null>(null);
   const [calendar, setCalendar] = useState<CalendarStatus | null>(null);
+  const [cooldownDays, setCooldownDays] = useState(0);
   const [activationStep, setActivationStep] = useState(false);
   const [endDate, setEndDate] = useState("");
   const [ending, setEnding] = useState(false);
@@ -135,6 +136,9 @@ export function PremiumQuickPanel({
     let failed = false;
     if (vacationResult.status === "fulfilled") {
       setVacation(vacationResult.value);
+      setCooldownDays(vacationResult.value.cooldownUntil
+        ? Math.max(1, Math.ceil((Date.parse(vacationResult.value.cooldownUntil) - Date.now()) / 86_400_000))
+        : 0);
       onVacationChange?.(vacationResult.value);
     } else failed = true;
     if (boostResult.status === "fulfilled") setBoost(boostResult.value);
@@ -148,7 +152,12 @@ export function PremiumQuickPanel({
   }
 
   useEffect(() => {
-    if (open && isPremium) void loadPanel();
+    if (!open || !isPremium) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) void loadPanel();
+    });
+    return () => { active = false; };
     // Load only when the popover opens; action handlers refresh their own data.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, isPremium]);
@@ -395,7 +404,7 @@ export function PremiumQuickPanel({
                       <p>{message("oldestRelease", { date: formatDate(vacation.budget.oldestReleaseDate, locale) })}</p>
                     )}
                     {vacation.state === "unavailable" && vacation.unavailableReason === "cooldown" && vacation.cooldownUntil && (
-                      <p>{message("cooldown", { days: Math.max(1, Math.ceil((Date.parse(vacation.cooldownUntil) - Date.now()) / 86_400_000)) })}</p>
+                      <p>{message("cooldown", { days: cooldownDays })}</p>
                     )}
                     {vacation.state === "unavailable" && vacation.unavailableReason === "budget_exhausted" && vacation.budget.oldestReleaseDate && (
                       <p>{message("budgetExhausted", { date: formatDate(vacation.budget.oldestReleaseDate, locale) })}</p>
@@ -557,7 +566,6 @@ export function VacationBanner({
   const locale = language === "en" ? "en-US" : language;
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
   if (!status?.active) return null;
 
   const end = async () => {
@@ -610,6 +618,7 @@ export function VacationWelcomeModal({
   const { language } = useLanguage();
   const copy = getPremiumQuickCopy(language);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
   const router = useRouter();
   const welcome = status?.welcomeBack;
   if (!welcome) return null;

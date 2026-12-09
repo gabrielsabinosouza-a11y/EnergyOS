@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   motion,
@@ -51,42 +52,50 @@ import type { PremiumPlan } from "@/config/premium";
 
 const BENEFITS = [
   {
+    img: null as null | string,
     icon: PremiumIcon,
     title: "Selo Premium ao lado do seu nome",
     desc: "O ícone EnergyOS Premium visível no perfil, amigos, chat, grupos e rankings.",
   },
   {
-    icon: Sparkles,
+    img: "/PREMIUM_PAGE/custom_themes.png",
+    icon: null,
     title: "Temas exclusivos para o app",
     desc: "Visuais premium para o energyOS, sazonais e colecionáveis.",
   },
   {
-    icon: Sparkles,
+    img: "/PREMIUM_PAGE/synthwave_theme.png",
+    icon: null,
     title: "Tema Prime: visual premium com efeitos 3D, vidro e LED",
     desc: "Personalize o EnergyOS com superfícies de vidro, profundidade e detalhes luminosos.",
   },
   {
-    icon: Shield,
+    img: "/PREMIUM_PAGE/shields_slots.png",
+    icon: null,
     title: `${PREMIUM_LIMITS.SHIELD_SLOTS_PREMIUM} espaços de escudo`,
     desc: `O plano grátis tem ${PREMIUM_LIMITS.SHIELD_SLOTS_FREE}. Premium libera +2 espaços — os escudos continuam comprados com moedas na Loja.`,
   },
   {
-    icon: Palmtree,
+    img: "/PREMIUM_PAGE/vacation_mode.png",
+    icon: null,
     title: "Modo férias",
-    desc: `Pause sua sequência por até ${PREMIUM_LIMITS.VACATION_MAX_DAYS_PER_YEAR} dias por ano sem perder o progresso.`,
+    desc: `Pause sua sequência por até ${PREMIUM_LIMITS.VACATION_MAX_DAYS_PER_180_DAYS} dias a cada 6 meses sem perder o progresso.`,
   },
   {
-    icon: FlaskConical,
+    img: "/PREMIUM_PAGE/poison_slot.png",
+    icon: null,
     title: "Slot extra de poção XP em dobro",
     desc: "Guarde mais uma poção de XP em dobro no inventário e ative quando quiser.",
   },
   {
-    icon: InfinityIcon,
+    img: "/PREMIUM_PAGE/no_ads.png",
+    icon: null,
     title: "Sem anúncios",
     desc: "Foco total, sem distrações.",
   },
   {
-    icon: CalendarSync,
+    img: "/PREMIUM_PAGE/google_calendar.png",
+    icon: null,
     title: "Sincronização com Google Calendar",
     desc: "Suas tarefas e sessões de foco aparecem no seu calendário — e o contrário também.",
   },
@@ -543,7 +552,7 @@ export default function PremiumPage() {
         <section id="beneficios" className="mt-20 scroll-mt-24">
           <h2 className="text-center text-2xl font-bold tracking-tight text-white">Tudo que o Premium libera</h2>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {BENEFITS.map(({ icon: Icon, title, desc }, i) => (
+            {BENEFITS.map(({ img, icon: Icon, title, desc }, i) => (
               <motion.div
                 key={title}
                 initial={reduced ? false : { opacity: 0, y: 16 }}
@@ -553,10 +562,14 @@ export default function PremiumPage() {
                 className="glass-card group p-5 transition-transform duration-300 hover:-translate-y-1"
               >
                 <div
-                  className="mb-3 grid h-10 w-10 place-items-center rounded-xl transition-shadow group-hover:shadow-[0_0_20px_rgba(139,92,246,.4)]"
+                  className="mb-3 grid h-10 w-10 place-items-center rounded-xl overflow-hidden transition-shadow group-hover:shadow-[0_0_20px_rgba(139,92,246,.4)]"
                   style={{ background: "linear-gradient(135deg,rgba(124,58,237,.25),rgba(34,211,238,.15))" }}
                 >
-                  <Icon size={18} className="text-violet-300" />
+                  {img ? (
+                    <Image src={img} alt="" width={40} height={40} className="h-10 w-10 object-cover" />
+                  ) : Icon ? (
+                    <Icon size={18} className="text-violet-300" />
+                  ) : null}
                 </div>
                 <h3 className="text-sm font-semibold text-white">{title}</h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">{desc}</p>

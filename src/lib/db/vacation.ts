@@ -25,6 +25,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 interface VacationRow extends VacationBudgetPeriod {
   id: string | number;
   user_id: string;
+  days_used: number;
   start_at: Date | string;
   planned_end_at: Date | string;
   ended_at: Date | string | null;
