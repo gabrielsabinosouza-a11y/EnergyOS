@@ -98,7 +98,7 @@ export async function getDailyFocusLeaderboardRows(
          from private_ranked
         where user_id = $2 and not visible
      )
-     select bucket, user_id, display_name, avatar_url, badge, level,
+     select bucket, user_id, display_name, avatar_url, badge,
             total_minutes, reached_at, visible, rank
        from response_rows
       order by case when bucket = 'top' then 0 else 1 end, rank`,

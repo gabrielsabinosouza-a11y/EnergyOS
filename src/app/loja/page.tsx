@@ -62,6 +62,7 @@ import {
   SEASONS,
   SEASONAL_AURAS,
   getNextSeasonStart,
+  getSeasonEndDate,
   getSeasonalAura,
   isSeasonalAuraId,
   type SeasonDef,
@@ -991,7 +992,7 @@ export default function LojaPage() {
   const { notifyReward } = useRewardNotifications();
   const [equippedShieldIconUrl, setEquippedShieldIconUrl] = useState<string | null>(null);
   const [seasonalSeen, setSeasonalSeen] = useState<Set<string>>(new Set());
-  const { season: activeSeason, isActive: seasonIsActive, endsAt: ctxSeasonEndsAt } = useSeason();
+  const { calendarSeason, endsAt: ctxSeasonEndsAt } = useSeason();
 
   // Visiting the store (sidebar click or direct URL) permanently dismisses
   // the "Novidades sazonais" dot in the navigation.
@@ -1127,22 +1128,28 @@ export default function LojaPage() {
   }, [storeItems, ownedAuras, ownedItemIds]);
 
   const displaySeason = useMemo<SeasonDef | null>(() => {
-    if (seasonIsActive && activeSeason) return activeSeason;
+    // Purchasability follows the calendar window, not the user's theme
+    // choice — Premium users on the Prime theme must still see the active
+    // season's items as buyable.
+    if (calendarSeason) return calendarSeason;
     const owned = SEASONS.filter((s) => ownedSeasonIds.has(s.id));
     if (!owned.length) return null;
     return owned.reduce((a, b) =>
       getNextSeasonStart(a).getTime() <= getNextSeasonStart(b).getTime() ? a : b,
     );
-  }, [seasonIsActive, activeSeason, ownedSeasonIds]);
+  }, [calendarSeason, ownedSeasonIds]);
 
   // Prefer the server-validated end instant from /api/store; fall back to the
   // client-side season clock (same SP window math, used only for display).
-  const seasonEndsAt = store?.season?.endsAt ? new Date(store.season.endsAt) : ctxSeasonEndsAt;
+  const seasonEndsAt = store?.season?.endsAt
+    ? new Date(store.season.endsAt)
+    : displaySeason
+      ? getSeasonEndDate(displaySeason)
+      : ctxSeasonEndsAt;
   const seasonCountdown = useSeasonCountdown(seasonEndsAt);
   const seasonPurchasable =
     !!displaySeason &&
-    seasonIsActive &&
-    activeSeason?.id === displaySeason.id &&
+    calendarSeason?.id === displaySeason.id &&
     !seasonCountdown.expired;
   const seasonalReturnLabel = displaySeason
     ? `${t("store.seasonal.returnsIn", "Volta em")} ${formatSeasonMonthYear(getNextSeasonStart(displaySeason))}`

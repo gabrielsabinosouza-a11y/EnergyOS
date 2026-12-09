@@ -31,6 +31,9 @@ import { ParallaxLayer } from "@/components/prime/primitives";
 export interface SeasonContextValue {
   /** Season whose window is active right now (dev override applied). */
   season: SeasonDef | null;
+  /** Season active by the calendar right now — ignores the user's theme
+   *  choice (Prime/manual). Store purchasability must use this, never `season`. */
+  calendarSeason: SeasonDef | null;
   /** Season that should drive the store "Edição Limitada" section. */
   storeSeason: SeasonDef | null;
   /** True while a season window is active. */
@@ -47,6 +50,7 @@ export interface SeasonContextValue {
 
 const SeasonContext = createContext<SeasonContextValue>({
   season: null,
+  calendarSeason: null,
   storeSeason: null,
   isActive: false,
   endsAt: null,
@@ -165,13 +169,14 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
     const season = resolved && resolved !== "prime"
       ? SEASONS.find((item) => item.id === resolved) ?? null
       : null;
-    const calendarSeason = getActiveSeason(now);
+    const calendarSeason = getActiveSeason(now, devOverride);
     // For the store section: active season wins; otherwise fall back to the
     // next upcoming season so "Volta em …" can be shown for owned items.
     const storeSeason = season ?? calendarSeason ?? SEASONS.find((s) => getNextSeasonStart(s, now).getTime() > now.getTime()) ?? null;
     const primeActive = resolved === "prime";
     return {
       season,
+      calendarSeason,
       storeSeason,
       isActive: !!season,
       endsAt: season ? getSeasonEndDate(season, now) : null,
