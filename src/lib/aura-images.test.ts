@@ -29,6 +29,23 @@ test("fallback is derived from the aura's legacy icon", () => {
   assert.ok(iceDie[1]); // ice only ships a legacy "gave_up" icon — must exist
 });
 
+test("Premium aura stages use their shipped level-specific artwork", () => {
+  const assets = {
+    coconut_tree: ["coconut1", "coconut2", "coconut3", "coconut_dead"],
+    hotel: ["hotel1", "hotel2", "hotel3", "hotel_dead"],
+    sun: ["sun1", "sun2", "sun3", "sun_dead"],
+  } as const;
+  const stages = ["begin", "mid", "full", "die"] as const;
+
+  for (const [auraId, names] of Object.entries(assets)) {
+    stages.forEach((stage, index) => {
+      const [asset] = auraStageImageCandidates(auraId, stage);
+      assert.equal(asset, `/energies/PREMIUM/${auraId}/${names[index]}.png`);
+      assert.ok(existsSync(join(process.cwd(), "public", asset)), `${auraId} ${stage}: ${asset}`);
+    });
+  }
+});
+
 test("seasonal auras resolve stage images under /assets/seasons/", () => {
   // santa_hat is a Christmas seasonal aura — its stage art ships next to the
   // aura's existing asset under /assets/seasons/christmas/auras/.

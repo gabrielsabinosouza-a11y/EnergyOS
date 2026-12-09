@@ -46,6 +46,7 @@ import {
   AURA_RARITY_LABELS,
   ENERGY_CONFIGS,
   ENERGY_TYPES,
+  PREMIUM_AURA_TYPES,
   type EnergyType,
 } from "@/lib/energy-assets";
 import type { StoreItem, DecorationRarity, ActiveXPBoost } from "@/types";
@@ -69,7 +70,7 @@ import {
 /*  Rarity colour system (unified)                                     */
 /* ------------------------------------------------------------------ */
 
-type StoreRarity = DecorationRarity | "uncommon";
+type StoreRarity = DecorationRarity | "uncommon" | "premium";
 
 const RARITY_COLORS: Record<
   StoreRarity,
@@ -104,6 +105,12 @@ const RARITY_COLORS: Record<
     bg: "rgba(255,215,107,0.08)",
     label: "Lendária",
     glow: "rgba(255,215,107,0.4)",
+  },
+  premium: {
+    border: "#d8a8ff",
+    bg: "rgba(216,168,255,0.10)",
+    label: "Premium",
+    glow: "rgba(216,168,255,0.36)",
   },
 };
 
@@ -1997,6 +2004,14 @@ export default function LojaPage() {
                           <div className="mt-auto w-full">
                             <PriceButton price={info.price} state="owned" onClick={() => {}} itemName={info.label} />
                           </div>
+                        ) : (PREMIUM_AURA_TYPES as readonly string[]).includes(type) ? (
+                          <Link
+                            href="/premium"
+                            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#d8a8ff]/30 bg-[#d8a8ff]/10 px-3 py-2.5 text-xs font-semibold text-[#d8a8ff] transition hover:bg-[#d8a8ff]/20"
+                          >
+                            <PremiumIcon size={15} alt="" />
+                            Desbloquear com Premium
+                          </Link>
                         ) : (
                           <div className="mt-auto w-full">
                             <PriceButton

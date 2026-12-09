@@ -12,6 +12,7 @@ import {
   AURA_RARITY_LABELS,
   ENERGY_CONFIGS,
   ENERGY_TYPES,
+  PREMIUM_AURA_TYPES,
   type AuraRarity,
   type EnergyType,
 } from "@/lib/energy-assets";
@@ -31,8 +32,8 @@ interface EnergyPickerModalProps {
   onClose: () => void;
 }
 
-// Ordem de exibição: das auras mais comuns às lendárias, com cabeçalho por raridade.
-const RARITY_ORDER: AuraRarity[] = ["common", "uncommon", "rare", "epic", "legendary"];
+// Ordem de exibição: das auras comuns às Premium, com cabeçalho por categoria.
+const RARITY_ORDER: AuraRarity[] = ["common", "uncommon", "rare", "epic", "legendary", "premium"];
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -99,7 +100,9 @@ export function EnergyPickerModal({
     }
     // Aura bloqueada → leva direto à seção de Auras da Loja.
     onClose();
-    router.push("/loja?section=auras");
+    router.push((PREMIUM_AURA_TYPES as readonly string[]).includes(type)
+      ? "/premium"
+      : "/loja?section=auras");
   }
 
   function handleStoreLink() {
@@ -283,7 +286,7 @@ export function EnergyPickerModal({
         {/* Footer */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-t border-white/10 px-5 py-3">
           <p className="text-[10px] text-[var(--text-faint)]">
-            Auras bloqueadas podem ser compradas na Loja
+            Auras bloqueadas podem ser desbloqueadas na Loja ou no Premium
           </p>
           <button
             type="button"

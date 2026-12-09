@@ -327,6 +327,35 @@ export const api = {
   updateDailyFocusRankingVisible: (visible: boolean) =>
     request<UserSettings>("/api/settings", { method: "PATCH", body: JSON.stringify({ dailyFocusRankingVisible: visible }) }),
 
+  // Premium Smart Reminders
+  getPremiumReminders: () =>
+    request<import("@/types").PremiumReminderSettingsState>("/api/premium/reminders"),
+  savePremiumReminders: (input: Partial<Omit<import("@/types").PremiumReminderSettingsState, "slots" | "pushActive" | "isPremium">> & {
+    slots?: Array<{ reminderType: import("@/types").PremiumReminderType; slotIndex: 1 | 2; enabled?: boolean; time?: string }>;
+  }) =>
+    request<import("@/types").PremiumReminderSettingsState>("/api/premium/reminders", { method: "PUT", body: JSON.stringify(input) }),
+  reducePremiumNotifications: () =>
+    request<import("@/types").PremiumReminderSettingsState>("/api/premium/reminders", { method: "PATCH", body: JSON.stringify({ reduce: true }) }),
+  acceptPremiumSuggestion: (reminderType: import("@/types").PremiumReminderType, slotIndex: 1 | 2) =>
+    request<import("@/types").PremiumReminderSettingsState>("/api/premium/reminders", {
+      method: "PATCH",
+      body: JSON.stringify({ acceptSuggestion: { reminderType, slotIndex } }),
+    }),
+  testPremiumReminder: (type: import("@/types").PremiumReminderType = "focus", slotIndex: 1 | 2 = 1) =>
+    request<{ title: string; body: string; url: string }>("/api/premium/reminders/test", {
+      method: "POST",
+      body: JSON.stringify({ type, slotIndex }),
+    }),
+  getPremiumReminderSchedule: () =>
+    request<{ enabled: boolean; slots: import("@/types").PremiumReminderScheduleSlot[] }>("/api/premium/reminders/schedule"),
+  getPushStatus: () => request<{ configured: boolean; publicKey: string | null }>("/api/push/subscribe"),
+  subscribePush: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    request<{ ok: boolean }>("/api/push/subscribe", { method: "POST", body: JSON.stringify(subscription) }),
+  unsubscribePush: (endpoint: string) =>
+    request<{ ok: boolean }>("/api/push/subscribe", { method: "DELETE", body: JSON.stringify({ endpoint }) }),
+  reportReminderEvent: (deliveryKey: string, event: "opened" | "clicked" | "dismissed") =>
+    request<{ ok: boolean }>("/api/push/events", { method: "POST", body: JSON.stringify({ deliveryKey, event }) }),
+
   // Premium
   getPremiumStatus: () =>
     request<import("@/lib/premium").PremiumStatus>("/api/premium"),

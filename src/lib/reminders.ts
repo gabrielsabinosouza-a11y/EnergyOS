@@ -23,6 +23,23 @@ export interface ReminderConfig {
   focusTime?: string; // "HH:MM"
   sleepTime?: string; // "HH:MM"
   timezone?: string;
+  /**
+   * Premium Smart Reminders local fallback: when web push is not active
+   * (permission denied, no subscription), these slots fire as local OS
+   * notifications while the app/service worker is alive.
+   */
+  premiumSlots?: PremiumLocalSlot[];
+}
+
+export interface PremiumLocalSlot {
+  reminderType: "focus" | "checkin" | "sleep";
+  slotIndex: 1 | 2;
+  /** "HH:MM" */
+  time: string;
+  title: string;
+  body: string;
+  url: string;
+  deliveryKey: string;
 }
 
 let timers: ReturnType<typeof setTimeout>[] = [];
@@ -44,23 +61,23 @@ function canNotify(): boolean {
 }
 
 /** Show an OS notification, preferring the service-worker channel. */
-export function osNotify(title: string, body: string, tag: string, url = "/dashboard") {
+export function osNotify(title: string, body: string, tag: string, url = "/dashboard", deliveryKey?: string) {
   if (!canNotify()) return;
   try {
-    const payload = { type: "REMINDER", title, body, tag, icon: "/Icons_energy_OS/icon-192.png", url };
+    const payload = { type: "REMINDER", title, body, tag, icon: "/Icons_energy_OS/icon-192.png", url, deliveryKey };
     if (navigator.serviceWorker?.controller) {
       void navigator.serviceWorker.controller.postMessage(payload);
     } else if (navigator.serviceWorker) {
       void navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage(payload));
     } else {
-      fallbackNotify(title, body, tag, url);
+      fallbackNotify(title, body, tag, url, deliveryKey);
     }
   } catch {
-    fallbackNotify(title, body, tag, url);
+    fallbackNotify(title, body, tag, url, deliveryKey);
   }
 }
 
-function fallbackNotify(title: string, body: string, tag: string, url: string) {
+function fallbackNotify(title: string, body: string, tag: string, url: string, deliveryKey?: string) {
   try {
     const n = new Notification(title, { body, tag, icon: "/Icons_energy_OS/icon-192.png", badge: "/Icons_energy_OS/icon-192.png" });
     n.onclick = () => {
@@ -68,6 +85,13 @@ function fallbackNotify(title: string, body: string, tag: string, url: string) {
         window.focus();
       } catch { /* ignore */ }
       n.close();
+      if (deliveryKey) {
+        // Same contract as the SW click path: the page reports the engagement.
+        const target = new URL(url, window.location.origin);
+        target.searchParams.set("reminder", deliveryKey);
+        window.location.href = target.pathname + target.search;
+        return;
+      }
       if (url) window.location.href = url;
     };
   } catch { /* notifications unavailable */ }
@@ -109,6 +133,22 @@ function scheduleAll(cfg: ReminderConfig) {
   scheduleOne("checkinEnabled", cfg);
   scheduleOne("focusEnabled", cfg);
   scheduleOne("sleepEnabled", cfg);
+  schedulePremiumSlots(cfg);
+}
+
+/** Premium two-slot schedule (local fallback channel when push is inactive). */
+function schedulePremiumSlots(cfg: ReminderConfig) {
+  if (!cfg.notificationsEnabled || !cfg.premiumSlots) return;
+  for (const slot of cfg.premiumSlots) schedulePremiumSlot(slot, cfg);
+}
+
+function schedulePremiumSlot(slot: PremiumLocalSlot, cfg: ReminderConfig) {
+  const timer = setTimeout(() => {
+    osNotify(slot.title, slot.body, `premium-${slot.reminderType}-${slot.slotIndex}`, slot.url, slot.deliveryKey);
+    timers = timers.filter((t) => t !== timer);
+    schedulePremiumSlot(slot, cfg);
+  }, getReminderDelay(slot.time, cfg.timezone));
+  timers.push(timer);
 }
 
 function clearReminderTimers() {

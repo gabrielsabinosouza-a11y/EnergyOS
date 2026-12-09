@@ -579,6 +579,44 @@ export interface UserSettings {
   language?: "pt-BR" | "es" | "en";
 }
 
+// ── Premium Smart Reminders ─────────────────────────────────────────────────
+
+export type PremiumReminderType = "focus" | "checkin" | "sleep";
+
+export interface PremiumReminderSlotState {
+  reminderType: PremiumReminderType;
+  slotIndex: 1 | 2;
+  enabled: boolean;
+  /** "HH:MM" */
+  time: string;
+  /** Scheduler-suggested new time ("HH:MM") after repeated ignores, if any. */
+  suggestedTime: string | null;
+}
+
+export interface PremiumReminderSettingsState {
+  enabled: boolean;
+  /** "HH:MM" — notifications outside this window are suppressed. */
+  quietStart: string;
+  quietEnd: string;
+  /** Hard daily cap (4–12). */
+  dailyCap: number;
+  vacationMode: boolean;
+  slots: PremiumReminderSlotState[];
+  /** True when at least one active web-push subscription exists. */
+  pushActive: boolean;
+  isPremium: boolean;
+}
+
+export interface PremiumReminderScheduleSlot {
+  reminderType: PremiumReminderType;
+  slotIndex: 1 | 2;
+  time: string;
+  title: string;
+  body: string;
+  url: string;
+  deliveryKey: string;
+}
+
 export interface Metric {
   kind: MetricKind;
   label: string;

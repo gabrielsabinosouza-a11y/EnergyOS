@@ -112,8 +112,13 @@ self.addEventListener("message", (event) => {
 });
 
 self.addEventListener("notificationclick", (event) => {
-  const target = (event.notification.data && event.notification.data.url) || "/dashboard";
+  const data = event.notification.data || {};
+  const base = data.url || "/dashboard";
   event.notification.close();
+  broadcastEngagement(data, "clicked");
+  // Deep link carries the delivery key so the page can also report the click
+  // (the SW itself has no auth token for /api/*).
+  const target = data.deliveryKey ? appendParam(base, "reminder", data.deliveryKey) : base;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
@@ -126,3 +131,64 @@ self.addEventListener("notificationclick", (event) => {
     })
   );
 });
+
+/* ============================================================
+   WEB PUSH (Premium Smart Reminders): pushes arrive even with
+   the tab closed. Payload JSON: {title, body, tag, url, icon,
+   deliveryKey, settingsUrl}.
+   ============================================================ */
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch { /* malformed payload */ }
+  if (!payload || !payload.title) return;
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body || "",
+      tag: payload.tag || "premium-reminder",
+      icon: payload.icon || "/Icons_energy_OS/icon-192.png",
+      badge: "/Icons_energy_OS/icon-192.png",
+      data: {
+        url: payload.url || "/dashboard",
+        deliveryKey: payload.deliveryKey,
+        settingsUrl: payload.settingsUrl,
+      },
+      requireInteraction: false,
+    })
+  );
+});
+
+// Only user dismissals reach here; notificationclick sets data.clicked first.
+self.addEventListener("notificationclose", (event) => {
+  const data = event.notification.data || {};
+  if (data.clicked) return;
+  broadcastEngagement(data, "dismissed");
+});
+
+/**
+ * Engagement goes through the page (which holds the auth token): the SW has
+ * no Firebase ID token, so /api/push/events is called by the app after it
+ * receives this message or sees the ?reminder= URL param.
+ */
+function broadcastEngagement(data, event) {
+  if (!data || !data.deliveryKey) return;
+  if (event === "clicked") data.clicked = true;
+  const message = { type: "REMINDER_ENGAGEMENT", deliveryKey: data.deliveryKey, event: event };
+  try {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        try { client.postMessage(message); } catch { /* client gone */ }
+      }
+    });
+  } catch { /* best-effort */ }
+}
+
+function appendParam(url, key, value) {
+  try {
+    const parsed = new URL(url, self.location.origin);
+    parsed.searchParams.set(key, value);
+    return parsed.pathname + parsed.search;
+  } catch { return url; }
+}

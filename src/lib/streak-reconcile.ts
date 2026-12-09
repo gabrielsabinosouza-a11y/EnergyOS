@@ -20,6 +20,8 @@ export interface ReconcileStreakInput {
   focusDays: string[];
   /** Days (YYYY-MM-DD) previously protected by a shield. */
   protectedDays: string[];
+  /** Days frozen by vacation mode; they preserve the streak without adding to it. */
+  vacationDays?: string[];
   /** Shields currently available. */
   shields: number;
   /** Today as YYYY-MM-DD (America/Sao_Paulo). Never treated as missed. */
@@ -70,15 +72,18 @@ export function needsStreakReconciliation({
 export function reconcileStreak({
   focusDays,
   protectedDays,
+  vacationDays = [],
   shields,
   today,
 }: ReconcileStreakInput): ReconcileStreakResult {
   const focusSet = new Set(focusDays);
   const protectedSet = new Set(protectedDays);
+  const vacationSet = new Set(vacationDays);
   const newProtectedDays: string[] = [];
   let remainingShields = shields;
 
-  const isAlive = (day: string) => focusSet.has(day) || protectedSet.has(day);
+  const isAlive = (day: string) =>
+    vacationSet.has(day) || focusSet.has(day) || protectedSet.has(day);
 
   // Identify the most recent alive day (focus or protected), scanning back
   // from today. Today itself may be pending — that's not a gap.
@@ -105,7 +110,10 @@ export function reconcileStreak({
 
   if (missedRegion.length === 0) {
     // No gap — nothing to bridge.
-  } else if (lastAlive === null || (hasAnyStreak(focusSet, protectedSet, today, MAX_WINDOW_DAYS) === false)) {
+  } else if (
+    lastAlive === null
+    || !hasAnyStreak(focusSet, protectedSet, vacationSet, today, MAX_WINDOW_DAYS)
+  ) {
     // No live streak to protect — never spend shields.
     lostDays = missedRegion;
   } else if (remainingShields >= missedRegion.length) {
@@ -133,18 +141,18 @@ export function reconcileStreak({
   for (let i = 0; i <= MAX_WINDOW_DAYS; i += 1) {
     const day = shiftIso(today, -i);
     if (i === 0 && !isAlive(day)) continue; // today still open
-    if (focusSet.has(day)) {
+    if (vacationSet.has(day) || protectedSet.has(day)) {
+      // Vacation and shield days keep the run alive but do not add to its count.
+    } else if (focusSet.has(day)) {
       currentStreak += 1;
-    } else if (protectedSet.has(day)) {
-      // alive but +0
     } else {
       break;
     }
   }
 
   // Best streak: longest run where consecutive days are alive (focus or
-  // protected); only focus days increment.
-  const bestStreak = computeBest(focusSet, protectedSet);
+  // protected or vacation); only non-vacation focus days increment.
+  const bestStreak = computeBest(focusSet, protectedSet, vacationSet);
 
   const status: ReconcileStreakResult["status"] =
     currentStreak === 0
@@ -169,17 +177,22 @@ export function reconcileStreak({
   };
 }
 
-function computeBest(focusSet: Set<string>, protectedSet: Set<string>): number {
-  const alive = [...new Set([...focusSet, ...protectedSet])].sort();
+function computeBest(
+  focusSet: Set<string>,
+  protectedSet: Set<string>,
+  vacationSet: Set<string>,
+): number {
+  const alive = [...new Set([...focusSet, ...protectedSet, ...vacationSet])].sort();
   let best = 0;
   let run = 0;
   let prev: string | null = null;
   for (const day of alive) {
     const consecutive = prev !== null && shiftIso(prev, 1) === day;
+    const counts = focusSet.has(day) && !vacationSet.has(day);
     if (consecutive) {
-      if (focusSet.has(day)) run += 1;
+      if (counts) run += 1;
     } else {
-      run = focusSet.has(day) ? 1 : 0;
+      run = counts ? 1 : 0;
     }
     if (run > best) best = run;
     prev = day;
@@ -187,10 +200,17 @@ function computeBest(focusSet: Set<string>, protectedSet: Set<string>): number {
   return best;
 }
 
-function hasAnyStreak(focusSet: Set<string>, protectedSet: Set<string>, today: string, windowDays: number): boolean {
+function hasAnyStreak(
+  focusSet: Set<string>,
+  protectedSet: Set<string>,
+  vacationSet: Set<string>,
+  today: string,
+  windowDays: number,
+): boolean {
   const floor = shiftIso(today, -windowDays);
   for (const day of focusSet) if (day >= floor && day <= today) return true;
   for (const day of protectedSet) if (day >= floor && day <= today) return true;
+  for (const day of vacationSet) if (day >= floor && day <= today) return true;
   return false;
 }
 

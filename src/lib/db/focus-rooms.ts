@@ -6,6 +6,7 @@ import { todayIso } from "./dates";
 import { endFocusSession } from "./focus";
 import { clearAllGroupRoomPresence, clearGroupRoomPresence, ensureGroupRoomPresenceSchema } from "./group-room-presence";
 import { FOCUS_DURATION_MIN_MINUTES, FOCUS_DURATION_MAX_MINUTES, isValidFocusDurationMinutes } from "../focus-duration";
+import { assertPremiumAuraAccess } from "./store";
 import {
   canCancelFocusSession,
   focusPhaseAt,
@@ -157,6 +158,7 @@ export async function createFocusRoom(
   energyType?: string
 ): Promise<FocusRoom> {
   parseProfileId(hostProfileId);
+  await assertPremiumAuraAccess(hostProfileId, energyType);
   if (!hostProfileId) throw new ValidationError("Host profile ID is required");
   if (!isValidFocusDurationMinutes(durationMinutes)) {
     throw new ValidationError(`Duração deve ser entre ${FOCUS_DURATION_MIN_MINUTES} e ${FOCUS_DURATION_MAX_MINUTES} minutos, em passos de 5.`);
@@ -302,6 +304,7 @@ export async function getFocusRoomById(profileId: string, roomId: number): Promi
 
     export async function createJoinRequest(roomId: number, profileId: string, selectedEnergyType?: string): Promise<RoomJoinRequest> {
       parseProfileId(profileId);
+      await assertPremiumAuraAccess(profileId, selectedEnergyType);
       const client = await pool.connect();
       try {
         await client.query("begin");
@@ -370,6 +373,7 @@ export async function getFocusRoomById(profileId: string, roomId: number): Promi
             }
           }
           const req = await client.query<{ requester_profile_id: string; selected_energy_type: string | null }>(`select requester_profile_id, selected_energy_type from room_join_requests where id = $1`, [requestId]);
+          await assertPremiumAuraAccess(req.rows[0].requester_profile_id, req.rows[0].selected_energy_type);
           const participantStatus = row.room_status === "waiting" ? "waiting" : "focusing";
           await client.query(`insert into room_participants (room_id, profile_id, session_status, selected_energy_type) values ($1, $2, $3, $4) on conflict (room_id, profile_id) do update set selected_energy_type = coalesce(excluded.selected_energy_type, room_participants.selected_energy_type)`, [row.room_id, req.rows[0].requester_profile_id, participantStatus, req.rows[0].selected_energy_type]);
           await client.query(`update room_join_requests set status = 'accepted', responded_at = now(), responded_by_profile_id = $2 where id = $1`, [requestId, ownerProfileId]);
@@ -436,6 +440,7 @@ export async function getRoomParticipants(roomId: number): Promise<RoomParticipa
 // Update a participant's selected energy type
 export async function updateParticipantEnergyType(roomId: number, profileId: string, energyType: string): Promise<RoomParticipant> {
   parseProfileId(profileId);
+  await assertPremiumAuraAccess(profileId, energyType);
   
   const result = await pool.query<RoomParticipantRow>(
     `update room_participants 
@@ -520,6 +525,7 @@ export async function updateRoomDuration(roomId: number, hostProfileId: string, 
 // their selected energy type if one was provided.
 export async function addParticipantToRoom(roomId: number, profileId: string, selectedEnergyType?: string): Promise<RoomParticipant> {
   parseProfileId(profileId);
+  await assertPremiumAuraAccess(profileId, selectedEnergyType);
 
   // Lock the room row so concurrent join attempts cannot both pass the
   // capacity check and admit an eleventh participant.

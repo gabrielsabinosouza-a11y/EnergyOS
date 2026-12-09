@@ -15,13 +15,16 @@ export type EnergyType =
   | "flame" | "water" | "earth" | "wind" | "thunder" | "ice"
   | "shadow" | "light" | "crystal" | "cosmic"
   | "metal" | "poison"
+  | "coconut_tree" | "hotel" | "sun"
   // Seasonal event auras (purchasable only during their season window)
   | "jack_o_lantern" | "ghost" | "witch_hat"
   | "santa_hat" | "xmas_wreath" | "xmas_tree"
   | "fireworks" | "champagne" | "midnight_clock"
   | "easter_egg" | "bunny" | "easter_basket";
 
-export type AuraRarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
+export const PREMIUM_AURA_TYPES = ["coconut_tree", "hotel", "sun"] as const satisfies readonly EnergyType[];
+
+export type AuraRarity = "common" | "uncommon" | "rare" | "epic" | "legendary" | "premium";
 
 export interface AuraInfo {
   rarity: AuraRarity;
@@ -35,6 +38,7 @@ export const AURA_RARITY_LABELS: Record<AuraRarity, string> = {
   rare: "Rara",
   epic: "Épica",
   legendary: "Lendária",
+  premium:  "Premium",
 };
 
 export const AURA_RARITY_COLORS: Record<AuraRarity, { border: string; bg: string; glow: string }> = {
@@ -43,6 +47,7 @@ export const AURA_RARITY_COLORS: Record<AuraRarity, { border: string; bg: string
   rare:     { border: "#b69cff",   bg: "rgba(182,156,255,0.08)",   glow: "rgba(182,156,255,0.3)" },
   epic:     { border: "#ffd76b",   bg: "rgba(255,215,107,0.08)",   glow: "rgba(255,215,107,0.3)" },
   legendary:{ border: "#ff9e5e",   bg: "rgba(255,158,94,0.08)",   glow: "rgba(255,158,94,0.3)" },
+  premium:  { border: "#d8a8ff",   bg: "rgba(216,168,255,0.10)",   glow: "rgba(216,168,255,0.36)" },
 };
 
 export const AURA_DEFS: Record<EnergyType, AuraInfo> = {
@@ -59,6 +64,9 @@ export const AURA_DEFS: Record<EnergyType, AuraInfo> = {
   light:   { rarity: "epic",     price: 1000,  label: "Light" },
   shadow:  { rarity: "epic",     price: 1000,  label: "Shadow" },
   crystal: { rarity: "epic",     price: 1000,  label: "Crystal" },
+  coconut_tree: { rarity: "premium", price: 0, label: "Coqueiro" },
+  hotel:        { rarity: "premium", price: 0, label: "Hotel" },
+  sun:          { rarity: "premium", price: 0, label: "Sol" },
   // Seasonal auras — price/label mirror src/config/seasons.ts (single source
   // of truth for names/prices lives there; these entries exist so the
   // Record<EnergyType, …> maps stay exhaustive).
@@ -90,6 +98,9 @@ export const ENERGY_THEME_COLORS: Record<EnergyType, string> = {
   shadow:  "#6B21A8",
   cosmic:  "#818CF8",
   crystal: "#C084FC",
+  coconut_tree: "#55C995",
+  hotel: "#F4B86A",
+  sun: "#FFD76B",
   // Seasonal accents
   jack_o_lantern: "#FF8A3D",
   ghost:         "#BFE3FF",
@@ -136,6 +147,9 @@ export const ENERGY_CONFIGS: Record<EnergyType, EnergyConfig> = {
   shadow:  { ...AURA_DEFS.shadow,  locked: true,  accent: ENERGY_THEME_COLORS.shadow,  glow: glowOf("shadow"),  assets: { spark: "/energies/shadow/shadow_begin.png", forming: "/energies/shadow/shadow_mid.png", full: "/energies/shadow/shadow_full.png", extinguished: "/energies/shadow/shadow_die.png" } },
   cosmic:  { ...AURA_DEFS.cosmic,  locked: true,  accent: ENERGY_THEME_COLORS.cosmic,  glow: glowOf("cosmic"),  assets: { spark: "/energies/cosmic/cosmic_begin.png", forming: "/energies/cosmic/cosmic_mid.png", full: "/energies/cosmic/cosmic_full.png", extinguished: "/energies/cosmic/cosmic_die.png" } },
   crystal: { ...AURA_DEFS.crystal, locked: true,  accent: ENERGY_THEME_COLORS.crystal, glow: glowOf("crystal"), assets: { spark: "/energies/crystal/crystal_begin.png", forming: "/energies/crystal/crystal_mid.png", full: "/energies/crystal/crystal_full.png", extinguished: "/energies/crystal/crystal_die.png" } },
+  coconut_tree: { ...AURA_DEFS.coconut_tree, locked: true, accent: ENERGY_THEME_COLORS.coconut_tree, glow: glowOf("coconut_tree"), assets: { spark: "/energies/PREMIUM/coconut_tree/coconut1.png", forming: "/energies/PREMIUM/coconut_tree/coconut2.png", full: "/energies/PREMIUM/coconut_tree/coconut3.png", extinguished: "/energies/PREMIUM/coconut_tree/coconut_dead.png" } },
+  hotel:        { ...AURA_DEFS.hotel,        locked: true, accent: ENERGY_THEME_COLORS.hotel,        glow: glowOf("hotel"),        assets: { spark: "/energies/PREMIUM/hotel/hotel1.png",                forming: "/energies/PREMIUM/hotel/hotel2.png",                full: "/energies/PREMIUM/hotel/hotel3.png",                extinguished: "/energies/PREMIUM/hotel/hotel_dead.png" } },
+  sun:          { ...AURA_DEFS.sun,          locked: true, accent: ENERGY_THEME_COLORS.sun,          glow: glowOf("sun"),          assets: { spark: "/energies/PREMIUM/sun/sun1.png",                    forming: "/energies/PREMIUM/sun/sun2.png",                    full: "/energies/PREMIUM/sun/sun3.png",                    extinguished: "/energies/PREMIUM/sun/sun_dead.png" } },
   // Seasonal auras — single artwork per item used for every energy stage.
   jack_o_lantern: { ...AURA_DEFS.jack_o_lantern, locked: true, accent: ENERGY_THEME_COLORS.jack_o_lantern, glow: glowOf("jack_o_lantern"), assets: { spark: "/assets/seasons/halloween/auras/jack_o_lantern.png", forming: "/assets/seasons/halloween/auras/jack_o_lantern.png", full: "/assets/seasons/halloween/auras/jack_o_lantern.png", extinguished: "/assets/seasons/halloween/auras/jack_o_lantern.png" } },
   ghost:         { ...AURA_DEFS.ghost,         locked: true, accent: ENERGY_THEME_COLORS.ghost,         glow: glowOf("ghost"),         assets: { spark: "/assets/seasons/halloween/auras/ghost.png",         forming: "/assets/seasons/halloween/auras/ghost.png",         full: "/assets/seasons/halloween/auras/ghost.png",         extinguished: "/assets/seasons/halloween/auras/ghost.png"         } },

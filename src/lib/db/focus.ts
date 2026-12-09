@@ -3,7 +3,8 @@ import type { FocusSession } from "@/types";
 import { ConflictError, NotFoundError } from "../errors";
 import { ValidationError, parseProfileId } from "./validation";
 import { todayIso, APP_TIMEZONE, dayInTz } from "./dates";
-import { ENERGY_TYPES, type GardenStatus } from "@/lib/energy-assets";
+import { ENERGY_TYPES, PREMIUM_AURA_TYPES, type GardenStatus } from "@/lib/energy-assets";
+import { assertPremiumAuraAccess } from "./store";
 import {
   CANCEL_LATENCY_TOLERANCE_SECONDS,
   GRACE_PERIOD_SECONDS,
@@ -318,6 +319,9 @@ export async function startFocusSession(
   // stamped on the session (energy_type) and planted in the garden, so a later
   // aura change never rewrites an ongoing or past session. Any known aura —
   // including seasonal ones — is valid; unknown ids are ignored.
+  if (energyType && (PREMIUM_AURA_TYPES as readonly string[]).includes(energyType)) {
+    await assertPremiumAuraAccess(profileId, energyType);
+  }
   const energy = energyType && (ENERGY_TYPES as readonly string[]).includes(energyType) ? energyType : null;
   if (roomId !== undefined) {
     const participant = await pool.query(

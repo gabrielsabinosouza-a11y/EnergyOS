@@ -5,7 +5,8 @@ import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
 import type { AchievementProgress, UserSettings } from "@/types";
 import { registerServiceWorker } from "@/lib/sw-register";
-import { startReminders, stopReminders, type ReminderConfig } from "@/lib/reminders";
+import { startReminders, stopReminders, type PremiumLocalSlot, type ReminderConfig } from "@/lib/reminders";
+import { installReminderEngagementListener } from "@/lib/push-client";
 import { OnboardingTour } from "./onboarding-tour";
 import { EnvBadge } from "./env-badge";
 import { AchievementUnlockModal } from "./achievement-unlock-modal";
@@ -140,6 +141,7 @@ export function AppExtras() {
 
   useEffect(() => {
     registerServiceWorker();
+    installReminderEngagementListener();
   }, []);
 
   useEffect(() => {
@@ -149,7 +151,25 @@ export function AppExtras() {
     async function apply() {
       try {
         const s = await api.getSettings();
-        if (mounted) startReminders(toReminderConfig(s));
+        let premiumSlots: PremiumLocalSlot[] | undefined;
+        try {
+          const premium = await api.getPremiumReminders();
+          if (premium.enabled && premium.isPremium && !premium.pushActive) {
+            // Local fallback: no active push subscription, so the client fires
+            // the premium slots itself with the server-generated copy.
+            const schedule = await api.getPremiumReminderSchedule();
+            premiumSlots = schedule.slots.map((slot) => ({
+              reminderType: slot.reminderType,
+              slotIndex: slot.slotIndex,
+              time: slot.time,
+              title: slot.title,
+              body: slot.body,
+              url: slot.url,
+              deliveryKey: slot.deliveryKey,
+            }));
+          }
+        } catch { /* premium schedule is optional */ }
+        if (mounted) startReminders({ ...toReminderConfig(s), premiumSlots });
       } catch { /* silent — reminders are best-effort */ }
     }
 

@@ -4,6 +4,8 @@ import { NotFoundError, ConflictError, ForbiddenError } from "../errors";
 import { ValidationError, parseProfileId } from "./validation";
 import { SHIELD_COST } from "@/lib/streak-shields";
 import { getEntitlements } from "@/lib/db/subscriptions";
+import { resolveOwnedAuras } from "@/lib/premium-auras";
+import { PREMIUM_AURA_TYPES } from "@/lib/energy-assets";
 import {
   SEASONAL_AURAS,
   getActiveSeason,
@@ -359,14 +361,28 @@ const SEASONAL_AURA_SEASON = new Map<string, SeasonId>(
 );
 
 const AURA_TYPES = Object.keys(AURA_PRICES);
+const PREMIUM_AURA_SET = new Set<string>(PREMIUM_AURA_TYPES);
+
+export async function assertPremiumAuraAccess(
+  profileId: string,
+  auraType: string | null | undefined,
+): Promise<void> {
+  if (!auraType || !PREMIUM_AURA_SET.has(auraType)) return;
+  if (!(await getEntitlements(profileId)).isPremium) {
+    throw new ForbiddenError("Esta energia é exclusiva do Premium.");
+  }
+}
 
 export async function getOwnedAuras(profileId: string): Promise<string[]> {
   parseProfileId(profileId);
-  const result = await pool.query<{ aura_type: string }>(
-    `select aura_type from user_auras where profile_id = $1`,
-    [profileId],
-  );
-  return result.rows.map((r) => r.aura_type);
+  const [result, entitlements] = await Promise.all([
+    pool.query<{ aura_type: string }>(
+      `select aura_type from user_auras where profile_id = $1`,
+      [profileId],
+    ),
+    getEntitlements(profileId),
+  ]);
+  return resolveOwnedAuras(result.rows.map((r) => r.aura_type), entitlements.isPremium);
 }
 
 export async function ensureDefaultAuras(profileId: string): Promise<void> {
@@ -469,7 +485,11 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
   const visibleItems = items.filter((it) =>
     isSeasonalItemVisible(it.seasonId as SeasonId | null, it.owned, now, override),
   );
-  const ownedAuraSet = new Set(auras.rows.map((row) => row.aura_type));
+  const ownedAuras = resolveOwnedAuras(
+    auras.rows.map((row) => row.aura_type),
+    entitlements.isPremium,
+  );
+  const ownedAuraSet = new Set(ownedAuras);
   const seasonalAuraIds = SEASONAL_AURAS.filter((a) =>
     isSeasonalItemVisible(a.seasonId, ownedAuraSet.has(a.id), now, override),
   ).map((a) => a.id);
@@ -488,7 +508,7 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
     shieldCount: Number(profile?.streak_shield_count ?? 0),
     maxShieldSlots: entitlements.maxShieldSlots,
     maxXpBoostSlots: entitlements.maxXpBoostSlots,
-    ownedAuras: auras.rows.map((row) => row.aura_type),
+    ownedAuras,
     seasonalAuraIds,
     season,
   };

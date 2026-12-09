@@ -116,6 +116,35 @@ test("protected days preserve the streak but do not increase its count or spend 
   assert.equal(result.shields, 3);
 });
 
+test("vacation days freeze the streak and do not consume shields", () => {
+  const result = reconcileStreak({
+    focusDays: addDays("2026-10-01", 3),
+    protectedDays: [],
+    vacationDays: ["2026-10-04", "2026-10-05"],
+    shields: 3,
+    today: "2026-10-06",
+  });
+
+  assert.equal(result.currentStreak, 3);
+  assert.equal(result.bestStreak, 3);
+  assert.equal(result.shields, 3);
+  assert.deepEqual(result.newProtectedDays, []);
+  assert.deepEqual(result.lostDays, []);
+});
+
+test("streak growth resumes after vacation ends", () => {
+  const result = reconcileStreak({
+    focusDays: [...addDays("2026-10-01", 3), "2026-10-06"],
+    protectedDays: [],
+    vacationDays: ["2026-10-04", "2026-10-05"],
+    shields: 2,
+    today: "2026-10-06",
+  });
+
+  assert.equal(result.currentStreak, 4);
+  assert.equal(result.shields, 2);
+});
+
 test("reaching 14 focus days leaves all three shields untouched", () => {
   const focusDays = addDays("2026-10-01", 14);
   const result = reconcileStreak({

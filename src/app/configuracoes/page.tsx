@@ -13,12 +13,14 @@ import {
   Sparkles, Sun, Trash2, Users, Zap, CalendarSync,
 } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import type { UserSettings } from "@/types";
+import type { UserSettings, PremiumReminderSettingsState, PremiumReminderScheduleSlot, PremiumReminderType } from "@/types";
 import { api } from "@/lib/api-client";
 import { AppShell } from "@/components/app-shell";
 import { Header } from "@/components/navigation";
-import { notificationPermission, requestNotificationPermission } from "@/lib/reminders";
+import { notificationPermission, requestNotificationPermission, osNotify } from "@/lib/reminders";
+import { subscribeToPush } from "@/lib/push-client";
 import { getActiveSeason, SEASONS } from "@/config/seasons";
 import { normalizeSettingsTime, sleepDurationMinutes } from "@/lib/settings-time";
 import { GoogleCalendarCard } from "@/components/settings/google-calendar-card";
@@ -286,8 +288,15 @@ export default function ConfiguracoesPage() {
     setPermissionVersion((version) => version + 1);
   }
 
-  function sendTestNotification() {
+  async function sendTestNotification() {
     try {
+      if (isPremium) {
+        // Premium users test a real personalized reminder message.
+        const message = await api.testPremiumReminder("focus", 1);
+        osNotify(message.title, message.body, "energyos-test-premium", message.url);
+        setTestNotificationMessage("Notificação de teste Premium enviada.");
+        return;
+      }
       const notification = new Notification("Notificação de teste", {
         body: "Os lembretes do energyOS estão funcionando.",
         tag: "energyos-test",
@@ -649,6 +658,7 @@ export default function ConfiguracoesPage() {
                     <p className="settings-permission-hint">Ao ativar um lembrete, o navegador solicitará permissão para notificações.</p>
                   )}
                   {testNotificationMessage && <p role="status" aria-live="polite" className="settings-permission-hint">{testNotificationMessage}</p>}
+                  <PremiumRemindersCard isPremium={isPremium} />
                 </SettingsSection>
 
                 <SettingsSection id="premium" title="Premium" kicker="EXCLUSIVO" icon={<PremiumIcon size={22} alt="" />} delay={0.18} reducedMotion={reduceMotion}>
@@ -960,6 +970,404 @@ function SaveStatus({ state }: { state?: SaveState }) {
       {state === "saved" && <Check size={12} aria-hidden="true" />}
       {label}
     </span>
+  );
+}
+
+// ── Premium Smart Reminders ─────────────────────────────────────────────────
+
+const PREMIUM_REMINDER_META: Record<PremiumReminderType, { label: string; slot1: string; slot2: string }> = {
+  focus: { label: "Foco", slot1: "Manhã — iniciar o dia focado", slot2: "Tarde — segunda rodada de foco" },
+  checkin: { label: "Check-in", slot1: "Manhã — registrar sono e energia", slot2: "Noite — registrar estudo e revisar o dia" },
+  sleep: { label: "Hora de dormir", slot1: "Desacelerar — 1h antes de deitar", slot2: "Chamada final — na hora de dormir" },
+};
+
+function SlotChip({
+  slot,
+  reminderType,
+  slotIndex,
+  disabled,
+  busy,
+  onChange,
+  onTimeChange,
+}: {
+  slot: PremiumReminderSettingsState["slots"][number] | undefined;
+  reminderType: PremiumReminderType;
+  slotIndex: 1 | 2;
+  disabled: boolean;
+  busy: boolean;
+  onChange: (value: boolean) => void;
+  onTimeChange: (value: string) => void;
+}) {
+  const enabled = slot?.enabled ?? false;
+  return (
+    <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${enabled ? "border-violet-300/30 bg-violet-500/[.08]" : "border-white/10 bg-white/[.03]"}`}>
+      <div className="flex flex-col">
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Slot {slotIndex}</span>
+        <TimeField
+          label={`Slot ${slotIndex}`}
+          value={slot?.time ?? "08:00"}
+          icon={<Clock3 size={13} />}
+          onChange={(value) => onTimeChange(value)}
+        />
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        aria-label={`${PREMIUM_REMINDER_META[reminderType].label} slot ${slotIndex}`}
+        disabled={disabled || busy}
+        onClick={() => onChange(!enabled)}
+        className={`settings-switch ${enabled ? "is-on" : ""} ${disabled || busy ? "opacity-50" : ""}`}
+      >
+        <span className="settings-switch-thumb" style={{ transform: enabled ? "translateX(20px)" : "translateX(0)" }} />
+      </button>
+    </div>
+  );
+}
+
+function PremiumRemindersCard({ isPremium }: { isPremium: boolean }) {
+  const [settings, setSettings] = useState<PremiumReminderSettingsState | null>(null);
+  const [schedule, setSchedule] = useState<PremiumReminderScheduleSlot[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [error, setError] = useState("");
+  const [pushHint, setPushHint] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [reduceBusy, setReduceBusy] = useState(false);
+  const [reduceDone, setReduceDone] = useState(false);
+
+  const reloadSchedule = useCallback(async (enabled: boolean) => {
+    if (!enabled) {
+      setSchedule([]);
+      return;
+    }
+    try {
+      const next = await api.getPremiumReminderSchedule();
+      setSchedule(next.slots ?? []);
+    } catch {
+      setSchedule([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getPremiumReminders()
+      .then((next) => {
+        if (!active) return;
+        setSettings(next);
+        void reloadSchedule(next.enabled);
+      })
+      .catch(() => active && setLoadFailed(true));
+    return () => {
+      active = false;
+    };
+  }, [isPremium, reloadSchedule]);
+
+  async function save(input: Parameters<typeof api.savePremiumReminders>[0], optimistic: PremiumReminderSettingsState) {
+    setBusy(true);
+    setError("");
+    const previous = settings;
+    setSettings(optimistic);
+    try {
+      const next = await api.savePremiumReminders(input);
+      setSettings(next);
+      void reloadSchedule(next.enabled);
+      window.dispatchEvent(new Event("energyos:settings-changed"));
+    } catch (saveError) {
+      setSettings(previous);
+      setError(saveError instanceof Error ? saveError.message : "Não foi possível salvar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleMaster(value: boolean) {
+    if (!settings) return;
+    if (value) {
+      let permission = notificationPermission();
+      if (permission === "default") permission = await requestNotificationPermission();
+      if (permission !== "granted") {
+        setError("Ative a permissão de notificações no navegador para receber os lembretes Premium.");
+        return;
+      }
+      // Web push: the browser that subscribed receives reminders with the tab
+      // closed. Without it, reminders fall back to local scheduling.
+      const push = await subscribeToPush();
+      setPushHint(
+        push.ok
+          ? "Push ativo — você recebe lembretes mesmo com o energyOS fechado."
+          : "Sem push neste navegador: os lembretes Premium funcionam enquanto o energyOS estiver aberto.",
+      );
+    }
+    await save({ enabled: value }, { ...settings, enabled: value });
+  }
+
+  async function toggleSlot(reminderType: PremiumReminderType, slotIndex: 1 | 2, value: boolean) {
+    if (!settings) return;
+    await save(
+      { slots: [{ reminderType, slotIndex, enabled: value }] },
+      {
+        ...settings,
+        slots: settings.slots.map((slot) =>
+          slot.reminderType === reminderType && slot.slotIndex === slotIndex ? { ...slot, enabled: value } : slot,
+        ),
+      },
+    );
+  }
+
+  async function changeSlotTime(reminderType: PremiumReminderType, slotIndex: 1 | 2, time: string) {
+    if (!settings) return;
+    await save(
+      { slots: [{ reminderType, slotIndex, time }] },
+      {
+        ...settings,
+        slots: settings.slots.map((slot) =>
+          slot.reminderType === reminderType && slot.slotIndex === slotIndex ? { ...slot, time } : slot,
+        ),
+      },
+    );
+  }
+
+  async function reduceNotifications() {
+    setReduceBusy(true);
+    try {
+      const next = await api.reducePremiumNotifications();
+      setSettings(next);
+      void reloadSchedule(next.enabled);
+      setReduceDone(true);
+      window.dispatchEvent(new Event("energyos:settings-changed"));
+    } catch (reduceError) {
+      setError(reduceError instanceof Error ? reduceError.message : "Não foi possível reduzir as notificações.");
+    } finally {
+      setReduceBusy(false);
+    }
+  }
+
+  async function acceptSuggestion(reminderType: PremiumReminderType, slotIndex: 1 | 2) {
+    if (!settings) return;
+    setBusy(true);
+    setError("");
+    try {
+      const next = await api.acceptPremiumSuggestion(reminderType, slotIndex);
+      setSettings(next);
+      void reloadSchedule(next.enabled);
+      window.dispatchEvent(new Event("energyos:settings-changed"));
+    } catch (acceptError) {
+      setError(acceptError instanceof Error ? acceptError.message : "Não foi possível aceitar a sugestão.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!isPremium) {
+    return (
+      <div className="mt-4 rounded-xl border border-violet-300/20 bg-violet-500/[.06] p-4">
+        <div className="flex items-center gap-2">
+          <Sparkles size={16} className="text-violet-300" />
+          <p className="text-sm font-semibold text-white">Premium Smart Reminders</p>
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
+          Recurso exclusivo Premium: dois horários por lembrete, mensagens personalizadas com seu streak, XP e Liga,
+          além de notificações mesmo com o energyOS fechado.
+        </p>
+        <Link
+          href="/premium"
+          className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-cyan-200 hover:underline"
+        >
+          Conhecer o Premium <ExternalLink size={13} />
+        </Link>
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="settings-inline-warning mt-4" role="status">
+        <AlertCircle size={16} /> Não foi possível carregar os Premium Smart Reminders. Tente novamente mais tarde.
+      </div>
+    );
+  }
+
+  if (!settings) {
+    return (
+      <div className="mt-4 flex items-center gap-2 text-xs text-[var(--text-muted)]" role="status">
+        <Loader2 size={14} className="animate-spin" /> Carregando Premium Smart Reminders…
+      </div>
+    );
+  }
+
+  const types: PremiumReminderType[] = ["focus", "checkin", "sleep"];
+  const preview = schedule[0];
+
+  return (
+    <div className="mt-4 rounded-xl border border-violet-300/20 bg-violet-500/[.06] p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Sparkles size={16} className="text-violet-300" /> Premium Smart Reminders
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
+            Dois horários por lembrete, com mensagens montadas a partir do seu streak, XP, Liga e escudos.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.enabled}
+          aria-label="Premium Smart Reminders"
+          disabled={busy}
+          onClick={() => void toggleMaster(!settings.enabled)}
+          className={`settings-switch shrink-0 ${settings.enabled ? "is-on" : ""} ${busy ? "opacity-50" : ""}`}
+        >
+          <span className="settings-switch-thumb" style={{ transform: settings.enabled ? "translateX(20px)" : "translateX(0)" }} />
+        </button>
+      </div>
+
+      {settings.enabled && (
+        <>
+          {settings.vacationMode ? (
+            <div className="settings-inline-warning mt-3" role="status">
+              <AlertCircle size={16} /> Modo férias ativo — os lembretes estão pausados.
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 space-y-3">
+                {types.map((type) => {
+                  const meta = PREMIUM_REMINDER_META[type];
+                  const slot1 = settings.slots.find((slot) => slot.reminderType === type && slot.slotIndex === 1);
+                  const slot2 = settings.slots.find((slot) => slot.reminderType === type && slot.slotIndex === 2);
+                  const rowPreview = schedule.find((slot) => slot.reminderType === type);
+                  return (
+                    <div key={type} className="rounded-xl border border-white/10 bg-white/[.03] p-3">
+                      <p className="text-sm font-semibold text-[var(--text)]">{meta.label}</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{meta.slot1} · {meta.slot2}</p>
+                      <div className="mt-2 flex flex-wrap items-stretch gap-2">
+                        <SlotChip
+                          slot={slot1}
+                          reminderType={type}
+                          slotIndex={1}
+                          disabled={busy}
+                          busy={busy}
+                          onChange={(value) => void toggleSlot(type, 1, value)}
+                          onTimeChange={(value) => void changeSlotTime(type, 1, value)}
+                        />
+                        <SlotChip
+                          slot={slot2}
+                          reminderType={type}
+                          slotIndex={2}
+                          disabled={busy}
+                          busy={busy}
+                          onChange={(value) => void toggleSlot(type, 2, value)}
+                          onTimeChange={(value) => void changeSlotTime(type, 2, value)}
+                        />
+                      </div>
+                      {slot1?.suggestedTime && (
+                        <div className="mt-2 flex items-center gap-2 text-[11px] text-cyan-200" role="status">
+                          <Sparkles size={12} />
+                          <span>Ignoramos este horário algumas vezes. Sugestão: {slot1.suggestedTime}.</span>
+                          <button
+                            type="button"
+                            onClick={() => void acceptSuggestion(type, 1)}
+                            className="settings-secondary-button !px-2 !py-1 !text-[11px]"
+                          >
+                            Aceitar
+                          </button>
+                        </div>
+                      )}
+                      {slot2?.suggestedTime && (
+                        <div className="mt-2 flex items-center gap-2 text-[11px] text-cyan-200" role="status">
+                          <Sparkles size={12} />
+                          <span>Sugestão para o slot 2: {slot2.suggestedTime}.</span>
+                          <button
+                            type="button"
+                            onClick={() => void acceptSuggestion(type, 2)}
+                            className="settings-secondary-button !px-2 !py-1 !text-[11px]"
+                          >
+                            Aceitar
+                          </button>
+                        </div>
+                      )}
+                      {rowPreview && (
+                        <div className="mt-3 flex items-start gap-2 rounded-lg border border-white/10 bg-black/30 p-2.5">
+                          <Image src="/Icons_energy_OS/icon-192.png" alt="" width={28} height={28} className="mt-0.5 rounded-md" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-white">{rowPreview.title}</p>
+                            <p className="text-[11px] leading-snug text-[var(--text-muted)]">{rowPreview.body}</p>
+                          </div>
+                          <span className="ml-auto shrink-0 text-[10px] text-[var(--text-muted)]">prévia</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-semibold text-[var(--text)]">Silêncio a partir de</p>
+                  <TimeField label="Silêncio a partir de" value={settings.quietStart} icon={<Moon size={14} />} onChange={(value) => void save({ quietStart: value }, { ...settings, quietStart: value })} />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-[var(--text)]">Silêncio até</p>
+                  <TimeField label="Silêncio até" value={settings.quietEnd} icon={<Sun size={14} />} onChange={(value) => void save({ quietEnd: value }, { ...settings, quietEnd: value })} />
+                </div>
+              </div>
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                Nenhuma notificação nesse intervalo — exceto a sua Hora de dormir, que nunca é bloqueada.
+              </p>
+
+              <div className="mt-3">
+                <p className="text-xs font-semibold text-[var(--text)]">Limite diário de notificações</p>
+                <div className="mt-1 flex items-center gap-2">
+                  <select
+                    aria-label="Limite diário de notificações"
+                    value={settings.dailyCap}
+                    disabled={busy}
+                    onChange={(event) => void save({ dailyCap: Number(event.target.value) }, { ...settings, dailyCap: Number(event.target.value) })}
+                    className="rounded-lg border border-white/10 bg-white/[.04] px-2 py-1.5 text-xs text-[var(--text)]"
+                  >
+                    {Array.from({ length: 9 }, (_, index) => index + 4).map((value) => (
+                      <option key={value} value={value} className="bg-[#1a1030] text-white">
+                        {value} por dia
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-[11px] text-[var(--text-muted)]">mínimo de 45 minutos entre notificações</span>
+                </div>
+              </div>
+
+              {pushHint && <p className="mt-3 text-[11px] text-[var(--text-muted)]">{pushHint}</p>}
+              {!settings.pushActive && (
+                <p className="mt-1 text-[11px] text-amber-200/80">
+                  Push não está ativo neste navegador: os lembretes chegam enquanto o energyOS estiver aberto. Toque em um
+                  toggle acima para solicitar a permissão de push.
+                </p>
+              )}
+
+              <div className="mt-4">
+                <button type="button" onClick={() => void reduceNotifications()} disabled={reduceBusy} className="settings-secondary-button">
+                  {reduceBusy ? <Loader2 size={13} className="animate-spin" /> : <Bell size={13} />}
+                  {reduceDone ? "Notificações reduzidas" : "Reduzir notificações (1 toque)"}
+                </button>
+                <span className="ml-2 text-[11px] text-[var(--text-muted)]">Desliga o slot 2 e baixa o limite para 4/dia.</span>
+              </div>
+
+              {preview && (
+                <p className="mt-3 text-[11px] text-[var(--text-muted)]">
+                  Prévia gerada com seus dados de hoje — atualiza todos os dias.
+                </p>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {error && (
+        <p className="mt-3 text-xs text-red-300" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

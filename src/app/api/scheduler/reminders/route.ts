@@ -3,6 +3,7 @@ import { handleRoute, jsonOk } from "@/lib/http";
 import pool from "@/lib/db";
 import { tryCreateNotification } from "@/lib/db/notifications";
 import { getActiveSeason, getNextSeasonStart, getSeasonEndDate, spDateKey } from "@/config/seasons";
+import { runPremiumReminderSweep } from "@/lib/premium-reminder-dispatch";
 
 /**
  * Scheduler endpoint for sending reminders.
@@ -226,11 +227,24 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Premium Smart Reminders: per-timezone two-slot sweep with cap,
+    // quiet hours, min gap and skip-if-done (idempotent via delivery log).
+    let premiumSweep: Awaited<ReturnType<typeof runPremiumReminderSweep>> | null = null;
+    let premiumError: string | null = null;
+    try {
+      premiumSweep = await runPremiumReminderSweep(new Date());
+    } catch (error) {
+      premiumError = error instanceof Error ? error.message : String(error);
+      console.error("[scheduler] Premium reminder sweep failed.", premiumError);
+    }
+
     return jsonOk({
       success: true,
       remindersSent: sentReminders.length,
       streakWarningsSent: streakWarnings.rowCount ?? 0,
       reminders: sentReminders,
+      premiumSweep,
+      premiumError,
     });
   });
 }
