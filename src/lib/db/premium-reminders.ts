@@ -16,6 +16,7 @@ import {
 } from "../premium-reminder-schedule";
 import { generatePremiumReminder, slotKindFor, rotationSeed, type ReminderUserContext } from "../premium-reminder-messages";
 import { levelFromXP } from "../xp-levels";
+import { getVacationStatus } from "./vacation";
 
 export type SlotType = "focus" | "checkin" | "sleep";
 const SLOT_TYPES: SlotType[] = ["focus", "checkin", "sleep"];
@@ -101,13 +102,11 @@ export async function getPremiumReminderSettings(profileId: string): Promise<Pre
     reminder_quiet_start: string;
     reminder_quiet_end: string;
     reminder_daily_cap: number;
-    vacation_mode: boolean;
   }>(
     `select premium_reminders_enabled,
             to_char(reminder_quiet_start, 'HH24:MI') as reminder_quiet_start,
             to_char(reminder_quiet_end, 'HH24:MI') as reminder_quiet_end,
-            reminder_daily_cap,
-            coalesce(vacation_mode, false) as vacation_mode
+            reminder_daily_cap
      from user_settings where profile_id = $1`,
     [profileId],
   );
@@ -124,12 +123,13 @@ export async function getPremiumReminderSettings(profileId: string): Promise<Pre
     `select count(*)::text as count from push_subscriptions where profile_id = $1 and disabled_at is null`,
     [profileId],
   );
+  const vacation = await getVacationStatus(profileId);
   return {
     enabled: row?.premium_reminders_enabled ?? false,
     quietStart: row?.reminder_quiet_start ?? DEFAULT_QUIET_START,
     quietEnd: row?.reminder_quiet_end ?? DEFAULT_QUIET_END,
     dailyCap: clampDailyCap(row?.reminder_daily_cap ?? DEFAULT_DAILY_CAP),
-    vacationMode: row?.vacation_mode ?? false,
+    vacationMode: vacation.state === "active",
     slots: slots.rows.map(mapSlot),
     pushActive: Number(push.rows[0]?.count ?? 0) > 0,
     isPremium: await isPremiumUser(profileId),
@@ -141,7 +141,6 @@ export interface SavePremiumRemindersInput {
   quietStart?: string;
   quietEnd?: string;
   dailyCap?: number;
-  vacationMode?: boolean;
   /** Slot upserts keyed as `${type}:${slotIndex}`. */
   slots?: Array<{ reminderType: SlotType; slotIndex: 1 | 2; enabled?: boolean; time?: string }>;
 }
@@ -195,7 +194,6 @@ export async function savePremiumReminderSettings(profileId: string, input: Save
     if (input.quietStart !== undefined) add("reminder_quiet_start", input.quietStart);
     if (input.quietEnd !== undefined) add("reminder_quiet_end", input.quietEnd);
     if (input.dailyCap !== undefined) add("reminder_daily_cap", clampDailyCap(input.dailyCap));
-    if (input.vacationMode !== undefined) add("vacation_mode", input.vacationMode);
     if (updates.length > 0) {
       await client.query(`update user_settings set ${updates.join(", ")} where profile_id = $1`, values);
     }
@@ -294,7 +292,12 @@ export async function listActivePremiumSlots(): Promise<DueCandidate[]> {
      join premium_reminder_slots sl on sl.profile_id = s.profile_id and sl.enabled
      where s.notifications_enabled = true
        and s.premium_reminders_enabled = true
-       and coalesce(s.vacation_mode, false) = false
+       and not exists (
+         select 1 from vacation_periods vacation
+          where vacation.user_id = s.profile_id
+            and vacation.status = 'active'
+            and vacation.planned_end_at > now()
+       )
        and exists (
          select 1 from subscriptions sub
          where sub.profile_id = s.profile_id

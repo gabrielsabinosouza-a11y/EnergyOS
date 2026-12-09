@@ -1,4 +1,5 @@
 import pool from "../db";
+import type { Pool, PoolClient } from "pg";
 import { parseProfileId, ValidationError } from "./validation";
 import { ACCESS_GRANTING_STATUSES, type PremiumPlan, type SubscriptionStatus } from "@/config/premium";
 import { AppError } from "@/lib/errors";
@@ -122,9 +123,12 @@ export async function getPremiumProfileIds(profileIds: string[]): Promise<Set<st
 }
 
 /** Atalho booleano para um único usuário. */
-export async function isPremiumUser(profileId: string): Promise<boolean> {
+export async function isPremiumUser(
+  profileId: string,
+  db: Pool | PoolClient = pool,
+): Promise<boolean> {
   parseProfileId(profileId);
-  const result = await pool.query<{ ok: boolean }>(
+  const result = await db.query<{ ok: boolean }>(
     `select exists(
        select 1 from subscriptions
        where profile_id = $2 and ${ACTIVE_SQL}

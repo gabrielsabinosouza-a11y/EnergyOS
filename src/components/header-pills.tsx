@@ -3,9 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
-import Link from "next/link";
 import { CoinIcon } from "@/components/coin-icon";
-import { PremiumIcon } from "@/components/premium-icon";
 import { XpIcon, xpLevelImage } from "@/components/xp-icon";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { api } from "@/lib/api-client";
@@ -13,6 +11,8 @@ import { SPRING } from "@/lib/design-tokens";
 import { useRouter } from "next/navigation";
 import { levelFromXP } from "@/lib/xp-levels";
 import { NotificationCenter } from "./notification-center";
+import { PremiumQuickPanel } from "./premium-quick-panel";
+import type { VacationStatus } from "@/lib/vacation";
 
 export const COIN_BALANCE_EVENT = "energyos:coin-balance";
 export const XP_BALANCE_EVENT = "energyos:xp-balance";
@@ -33,6 +33,9 @@ interface HeaderPillsProps {
   onXpChange?: (xp: number) => void;
   onBoostChange?: (expiresAt: string | null) => void;
   boostExpiresAt?: string | null;
+  streak?: number;
+  onVacationChange?: (status: VacationStatus) => void;
+  onNotice?: (message: string, type: "success" | "error") => void;
 }
 
 export function HeaderPills({
@@ -42,6 +45,9 @@ export function HeaderPills({
   onXpChange,
   onBoostChange,
   boostExpiresAt,
+  streak = 0,
+  onVacationChange,
+  onNotice,
 }: HeaderPillsProps) {
   const navigate = useRouter();
   const reduced = useReducedMotion();
@@ -285,17 +291,14 @@ export function HeaderPills({
           </AnimatePresence>
         </div>
       )}
-      {isPremium === false && (
-        <Link
-          href="/premium"
-          className="flex items-center gap-1.5 rounded-full border border-violet-400/40 bg-gradient-to-r from-violet-500/20 to-cyan-400/15 px-3 py-1.5 text-xs font-bold text-violet-200 shadow-[0_0_16px_rgba(139,92,246,.35)] backdrop-blur-md transition hover:scale-[1.04] hover:border-violet-300/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
-          aria-label="Conhecer o EnergyOS Premium"
-          title="Conhecer o Premium"
-        >
-          <PremiumIcon size={16} alt="" />
-          Premium
-        </Link>
-      )}
+      <PremiumQuickPanel
+        isPremium={isPremium}
+        streak={streak}
+        onCoinsChange={onCoinsChange}
+        onBoostChange={onBoostChange}
+        onVacationChange={onVacationChange}
+        onNotice={onNotice}
+      />
       <NotificationCenter />
     </div>
   );

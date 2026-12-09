@@ -33,7 +33,6 @@ export async function PUT(request: NextRequest) {
       quietStart: body.quietStart as string | undefined,
       quietEnd: body.quietEnd as string | undefined,
       dailyCap: body.dailyCap as number | undefined,
-      vacationMode: body.vacationMode === undefined ? undefined : body.vacationMode === true,
       slots: Array.isArray(body.slots)
         ? (body.slots as Array<{ reminderType: SlotType; slotIndex: 1 | 2; enabled?: boolean; time?: string }>).filter(
             (slot) => SLOT_TYPES.includes(slot.reminderType) && (slot.slotIndex === 1 || slot.slotIndex === 2),

@@ -60,8 +60,8 @@ export const REFUND_POLICY_URL = httpsUrl(process.env.NEXT_PUBLIC_REFUND_POLICY_
 export const SHIELD_SLOTS_FREE = 3;
 export const SHIELD_SLOTS_PREMIUM = 5;
 
-/** Máximo de dias de modo férias por ano (protege a sequência sem check-in). */
-export const VACATION_MAX_DAYS_PER_YEAR = 30;
+/** Orçamento de modo férias em qualquer janela móvel de 180 dias. */
+export const VACATION_MAX_DAYS_PER_180_DAYS = 15;
 
 /** Máximo de poções de XP em dobro guardadas no inventário (plano grátis). */
 export const XP_BOOST_SLOTS_FREE = 2;

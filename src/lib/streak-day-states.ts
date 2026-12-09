@@ -37,6 +37,8 @@ export interface StreakDayStatesInput {
   focusDays: readonly string[];
   /** Dias (yyyy-MM-dd local) em que um escudo foi realmente consumido. */
   protectedDays: readonly string[];
+  /** Dias de férias: preservam a sequência sem contar como foco ou escudo. */
+  vacationDays?: readonly string[];
 }
 
 /**
@@ -49,12 +51,14 @@ export function computeStreakDayStates({
   monthEndExclusive,
   focusDays,
   protectedDays,
+  vacationDays = [],
 }: StreakDayStatesInput): Record<string, StreakCalendarDayState> {
   const focusSet = new Set(focusDays);
   const protectedSet = new Set(protectedDays);
+  const vacationSet = new Set(vacationDays);
 
   // Primeira atividade = primeiro dia com foco (ou escudo, se anterior).
-  const knownDays = [...focusSet, ...protectedSet].sort();
+  const knownDays = [...focusSet, ...protectedSet, ...vacationSet].sort();
   const firstActivity = knownDays[0] ?? null;
 
   const states: Record<string, StreakCalendarDayState> = {};
@@ -62,6 +66,8 @@ export function computeStreakDayStates({
   while (cursor < monthEndExclusive) {
     if (cursor > today) {
       states[cursor] = "future";
+    } else if (vacationSet.has(cursor)) {
+      states[cursor] = "protected";
     } else if (focusSet.has(cursor)) {
       // Foco completo vence escudo (nunca rebaixa um dia com foco real).
       states[cursor] = "alive";

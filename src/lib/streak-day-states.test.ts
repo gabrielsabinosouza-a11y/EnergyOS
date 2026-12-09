@@ -69,6 +69,20 @@ test("(b) dia coberto por escudo real é protected e não quebra a streak", () =
   assert.equal(counts[11], 4);
 });
 
+test("vacation dates are protected even when the user completed focus on them", () => {
+  const states = computeStreakDayStates({
+    today: "2026-12-05",
+    monthStart: "2026-12-01",
+    monthEndExclusive: "2027-01-01",
+    focusDays: ["2026-12-03", "2026-12-04"],
+    protectedDays: [],
+    vacationDays: ["2026-12-03", "2026-12-04"],
+  });
+
+  assert.equal(states["2026-12-03"], "protected");
+  assert.equal(states["2026-12-04"], "protected");
+});
+
 test("(c) dia perdido sem foco e sem escudo, após a primeira atividade, é lost", () => {
   const focusDays = ["2026-12-01", "2026-12-02", "2026-12-05"];
   const today = "2026-12-05";

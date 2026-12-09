@@ -19,6 +19,7 @@ export interface ReminderConfig {
   checkinEnabled: boolean;
   focusEnabled: boolean;
   sleepEnabled: boolean;
+  vacationMode?: boolean;
   checkinTime?: string; // "HH:MM"
   focusTime?: string; // "HH:MM"
   sleepTime?: string; // "HH:MM"
@@ -130,6 +131,7 @@ function scheduleOne(key: "checkinEnabled" | "focusEnabled" | "sleepEnabled", cf
 
 function scheduleAll(cfg: ReminderConfig) {
   clearReminderTimers();
+  if (cfg.vacationMode) return;
   scheduleOne("checkinEnabled", cfg);
   scheduleOne("focusEnabled", cfg);
   scheduleOne("sleepEnabled", cfg);

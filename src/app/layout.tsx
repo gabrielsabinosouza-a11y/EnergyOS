@@ -5,6 +5,7 @@ import { AuthProvider } from "@/lib/auth-context";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { SeasonProvider } from "@/components/seasonal/season-provider";
 import { RewardNotificationProvider } from "@/lib/reward-notification-context";
+import { LanguageProvider } from "@/lib/language-context";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-landing-body", display: "swap" });
 const instrumentSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", variable: "--font-landing-display", display: "swap" });
@@ -56,11 +57,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={inter.className} suppressHydrationWarning>
         <ThemeProvider>
           <AuthProvider>
-            <SeasonProvider>
-              <RewardNotificationProvider>
-                {children}
-              </RewardNotificationProvider>
-            </SeasonProvider>
+            <LanguageProvider>
+              <SeasonProvider>
+                <RewardNotificationProvider>
+                  {children}
+                </RewardNotificationProvider>
+              </SeasonProvider>
+            </LanguageProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>

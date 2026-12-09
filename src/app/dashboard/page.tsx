@@ -26,7 +26,11 @@ import { RewardClaimModal } from "@/components/reward-claim-modal";
 import { StreakCalendarModal } from "@/components/dashboard/streak-calendar-modal";
 import { useSeason } from "@/components/seasonal/season-provider";
 import { HeaderPills } from "@/components/header-pills";
+import { VacationBanner, VacationWelcomeModal } from "@/components/premium-quick-panel";
 import { useRewardNotifications } from "@/lib/reward-notification-context";
+import type { VacationStatus } from "@/lib/vacation";
+import { useLanguage } from "@/lib/language-context";
+import { getPremiumQuickCopy } from "@/lib/premium-quick-copy";
 
 import type { Variants } from "framer-motion";
 
@@ -139,6 +143,8 @@ export default function DashboardPage() {
 
 function DashboardContent() {
   const { user, loading } = useAuthRedirect({ ifGuest: "/" });
+  const { language } = useLanguage();
+  const vacationCopy = getPremiumQuickCopy(language);
   const reduced = useReducedMotion();
   const { season, isActive: seasonActive, themesEnabled } = useSeason();
   // Centralized, reactive quest state — shared with DailyQuestsWidget,
@@ -154,6 +160,7 @@ function DashboardContent() {
   const [focusData, setFocusData] = useState<{ history: FocusSession[]; todayStats: { minutesFocused: number; coinsEarned: number }; xp: UserXP } | null>(null);
   const [coins, setCoins] = useState(0);
   const [xpBoostUntil, setXpBoostUntil] = useState<string | null>(null);
+  const [vacationStatus, setVacationStatus] = useState<VacationStatus | null>(null);
   const [loadingPage, setLoadingPage] = useState(true);
   const [toast, setToast] = useState<DashboardToast | null>(null);
   const [rewardModal, setRewardModal] = useState<{ coins: number; xp: number; balance?: number } | null>(null);
@@ -202,6 +209,18 @@ function DashboardContent() {
   const showSuccessAction = useCallback((message: string, label: string, onClick: () => void) => {
     setToast({ message, type: "success", action: { label, onClick } });
   }, []);
+
+  useEffect(() => {
+    if (loading || !user) return;
+    let active = true;
+    api.getVacationStatus()
+      .then((status) => { if (active) setVacationStatus(status); })
+      .catch((error) => {
+        console.error("Could not load vacation status.", error);
+        if (active) showError(vacationCopy.error);
+      });
+    return () => { active = false; };
+  }, [loading, user?.uid, showError, vacationCopy]);
 
   async function fetchDashboard() {
     try {
@@ -1038,15 +1057,25 @@ function DashboardContent() {
               xp={focusData?.xp?.totalXP ?? null}
               coins={coins}
               boostExpiresAt={xpBoostUntil}
+              streak={snapshot?.streak.currentStreak ?? 0}
               onCoinsChange={setCoins}
               onBoostChange={setXpBoostUntil}
+              onVacationChange={setVacationStatus}
+              onNotice={(message, type) => type === "success" ? showSuccess(message) : showError(message)}
             />
             {xpBoostUntil && <XpBoostIndicator expiresAt={xpBoostUntil} />}
           </div>
         </header>
 
+        <VacationBanner
+          status={vacationStatus}
+          onVacationChange={setVacationStatus}
+          onNotice={(message, type) => type === "success" ? showSuccess(message) : showError(message)}
+        />
+
         {/* Check-in + Streak */}
         <motion.section
+          id="daily-check-in"
           variants={fadeUp} initial="hidden" animate="visible"
           className="question-panel relative mb-8 overflow-hidden p-6 sm:p-8"
         >
@@ -1177,6 +1206,10 @@ function DashboardContent() {
       </AnimatePresence>
 
       <RewardClaimModal reward={rewardModal} onClose={() => setRewardModal(null)} />
+      <VacationWelcomeModal
+        status={vacationStatus}
+        onClose={() => setVacationStatus((current) => current ? { ...current, welcomeBack: null } : current)}
+      />
 
       <StreakCalendarModal
         open={streakCalendarOpen}

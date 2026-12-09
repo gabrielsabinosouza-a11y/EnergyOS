@@ -18,6 +18,28 @@ export interface VacationBudget {
   oldestReleaseDate: string | null;
 }
 
+export interface VacationStatus {
+  premium: boolean;
+  state: "active" | "off" | "unavailable";
+  unavailableReason: "premium_required" | "budget_exhausted" | "cooldown" | null;
+  timezone: string;
+  budget: VacationBudget;
+  cooldownUntil: string | null;
+  active: {
+    id: string;
+    startAt: string;
+    plannedEndAt: string;
+    plannedEndDate: string;
+    daysLeft: number;
+    streakAtFreeze: number;
+  } | null;
+  welcomeBack: {
+    id: string;
+    endedAt: string;
+    streakAtFreeze: number;
+  } | null;
+}
+
 export interface VacationStreakPeriod extends VacationBudgetPeriod {
   startAt: Date | string;
 }

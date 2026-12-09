@@ -151,10 +151,11 @@ export function AppExtras() {
     async function apply() {
       try {
         const s = await api.getSettings();
+        const vacation = await api.getVacationStatus();
         let premiumSlots: PremiumLocalSlot[] | undefined;
         try {
           const premium = await api.getPremiumReminders();
-          if (premium.enabled && premium.isPremium && !premium.pushActive) {
+          if (!vacation.active && premium.enabled && premium.isPremium && !premium.pushActive) {
             // Local fallback: no active push subscription, so the client fires
             // the premium slots itself with the server-generated copy.
             const schedule = await api.getPremiumReminderSchedule();
@@ -169,8 +170,17 @@ export function AppExtras() {
             }));
           }
         } catch { /* premium schedule is optional */ }
-        if (mounted) startReminders({ ...toReminderConfig(s), premiumSlots });
-      } catch { /* silent — reminders are best-effort */ }
+        if (mounted) {
+          startReminders({
+            ...toReminderConfig(s),
+            vacationMode: vacation.state === "active",
+            premiumSlots,
+          });
+        }
+      } catch (error) {
+        stopReminders();
+        console.error("[reminders] Could not verify vacation status; reminders remain paused.", error);
+      }
     }
 
     void apply();

@@ -359,6 +359,23 @@ export const api = {
   // Premium
   getPremiumStatus: () =>
     request<import("@/lib/premium").PremiumStatus>("/api/premium"),
+  getVacationStatus: () =>
+    request<import("@/lib/vacation").VacationStatus>("/api/vacation", { cache: "no-store" }),
+  activateVacation: (endDate: string, activationKey: string) =>
+    request<import("@/lib/vacation").VacationStatus>("/api/vacation/activate", {
+      method: "POST",
+      body: JSON.stringify({ endDate, activationKey }),
+    }),
+  endVacation: (periodId: string) =>
+    request<import("@/lib/vacation").VacationStatus>("/api/vacation/end", {
+      method: "POST",
+      body: JSON.stringify({ periodId }),
+    }),
+  acknowledgeVacationWelcomeBack: (periodId: string) =>
+    request<{ ok: true }>("/api/vacation/welcome-back", {
+      method: "POST",
+      body: JSON.stringify({ periodId }),
+    }),
   /** Dev-only (bloqueado em produção / sem DEV_PREMIUM_TOOLS). */
   devSetPremium: (grant: boolean, plan: "monthly" | "annual" = "monthly") =>
     request<import("@/lib/premium").PremiumStatus>("/api/premium/dev", {
@@ -778,6 +795,8 @@ export const api = {
     request<{ ok: true }>("/api/store/banner", { method: "POST", body: JSON.stringify({ action: "update", imageUrl }) }),
   purchaseShield: () =>
     request<{ balance: number; shieldCount: number }>("/api/store/shields", { method: "POST" }),
+  getStreakShieldCount: () =>
+    request<{ shieldCount: number }>("/api/store/shields"),
   getStreakShieldDesigns: () =>
     request<{ designs: import("@/types").StreakShieldDesign[]; owned: string[]; equipped: string | null }>("/api/store/shield-designs"),
   purchaseStreakShieldDesign: (shieldDesignId: string) =>

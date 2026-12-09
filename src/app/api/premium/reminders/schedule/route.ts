@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const dateKey = localDateKey(timezone) ?? new Date().toISOString().slice(0, 10);
     const settings = await getPremiumReminderSettings(profileId);
     const userSettings = await getSettings(profileId);
-    if (!settings.enabled) {
+    if (!settings.enabled || settings.vacationMode) {
       return jsonOk({ enabled: false, slots: [] });
     }
     const slots = [];

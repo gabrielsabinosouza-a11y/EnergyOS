@@ -4,6 +4,7 @@ import pool from "@/lib/db";
 import { tryCreateNotification } from "@/lib/db/notifications";
 import { getActiveSeason, getNextSeasonStart, getSeasonEndDate, spDateKey } from "@/config/seasons";
 import { runPremiumReminderSweep } from "@/lib/premium-reminder-dispatch";
+import { endExpiredVacations } from "@/lib/db/vacation";
 
 /**
  * Scheduler endpoint for sending reminders.
@@ -19,6 +20,8 @@ export async function POST(request: NextRequest) {
     if (!expectedSecret || authHeader !== `Bearer ${expectedSecret}`) {
       return jsonOk({ error: "Unauthorized" }, 401);
     }
+
+    const vacationsEnded = await endExpiredVacations();
 
     // Get current time in America/Sao_Paulo
     const nowInSP = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
@@ -77,6 +80,12 @@ export async function POST(request: NextRequest) {
       select * from reminder_window
       where reminder_offset_min is not null
         and start_time is not null
+        and not exists (
+          select 1 from vacation_periods vacation
+           where vacation.user_id = reminder_window.profile_id
+             and vacation.status = 'active'
+             and vacation.planned_end_at > now()
+        )
     `);
 
     const dueReminders = result.rows;
@@ -154,6 +163,12 @@ export async function POST(request: NextRequest) {
          from user_settings s
          where s.notifications_enabled = true
            and (s.reminder_sleep_enabled or s.reminder_focus_enabled)
+           and not exists (
+             select 1 from vacation_periods vacation
+              where vacation.user_id = s.profile_id
+                and vacation.status = 'active'
+                and vacation.planned_end_at > now()
+           )
        )
        select p.id as profile_id, p.current_streak,
               to_char(clock.local_now::date, 'YYYY-MM-DD') as today
@@ -197,7 +212,14 @@ export async function POST(request: NextRequest) {
     const activeSeason = getActiveSeason(seasonNow);
     if (activeSeason) {
       const recipients = await pool.query<{ profile_id: string }>(
-        `select profile_id from user_settings where notifications_enabled = true`,
+        `select s.profile_id from user_settings s
+          where s.notifications_enabled = true
+            and not exists (
+              select 1 from vacation_periods vacation
+               where vacation.user_id = s.profile_id
+                 and vacation.status = 'active'
+                 and vacation.planned_end_at > now()
+            )`,
       );
       const start = getNextSeasonStart(activeSeason, new Date(seasonNow.getTime() - 60_000));
       const end = getSeasonEndDate(activeSeason, seasonNow);
@@ -240,6 +262,7 @@ export async function POST(request: NextRequest) {
 
     return jsonOk({
       success: true,
+      vacationsEnded,
       remindersSent: sentReminders.length,
       streakWarningsSent: streakWarnings.rowCount ?? 0,
       reminders: sentReminders,

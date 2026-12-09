@@ -1245,6 +1245,36 @@ create table if not exists streak_day_log (
   primary key (profile_id, log_date)
 );
 
+-- Premium vacation mode. The timezone and local dates are snapshotted so a
+-- later profile timezone change cannot rewrite days already spent.
+create table if not exists vacation_periods (
+  id bigserial primary key,
+  user_id text not null references profiles(id) on delete cascade,
+  start_at timestamptz not null,
+  planned_end_at timestamptz not null,
+  ended_at timestamptz,
+  days_used integer not null default 0 check (days_used between 0 and 15),
+  streak_at_freeze integer not null check (streak_at_freeze >= 0),
+  status text not null check (status in ('active', 'ended', 'cancelled')),
+  timezone text not null,
+  start_date date not null,
+  planned_end_date date not null,
+  activation_key uuid not null,
+  welcome_back_seen_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (planned_end_at > start_at),
+  check (planned_end_date >= start_date),
+  check (days_used <= planned_end_date - start_date + 1),
+  unique (user_id, activation_key)
+);
+
+create unique index if not exists vacation_periods_one_active_uidx
+  on vacation_periods (user_id) where status = 'active';
+create index if not exists vacation_periods_user_end_idx
+  on vacation_periods (user_id, ended_at desc);
+create index if not exists vacation_periods_expiry_idx
+  on vacation_periods (planned_end_at) where status = 'active';
+
 -- ── XP Booster (Poção de XP Duplo) ─────────────────────────────────────────
 -- Inventory of consumable potions. quantity is capped by application logic
 -- (see XP_BOOST_MAX), not by a raw counter.
