@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLanguage } from "@/lib/language-context";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -36,6 +37,7 @@ function SoundIcon({ iconSrc, icon: FallbackIcon, active }: { iconSrc?: string; 
  * ring/aura paint over it.
  */
 export function AmbientSoundButton({ sessionActive }: { sessionActive: boolean }) {
+  const { t } = useLanguage();
   const { mix, toggleSound, setSoundVolume, silence, unsilence, muted } = useAmbientMix();
   const [open, setOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -115,7 +117,7 @@ export function AmbientSoundButton({ sessionActive }: { sessionActive: boolean }
           primeAmbientAudio();
           setOpen((o) => !o);
         }}
-        aria-label={anyEnabled ? "Sons ambiente ativados" : "Sons ambiente"}
+        aria-label={anyEnabled ? t("dashboard.ambientSoundsOn", "Sons ambiente ativados") : t("dashboard.ambientSounds", "Sons ambiente")}
         aria-pressed={anyEnabled}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -126,7 +128,7 @@ export function AmbientSoundButton({ sessionActive }: { sessionActive: boolean }
         }`}
       >
         {anyEnabled ? <Volume2 size={12} /> : <VolumeX size={12} />}
-        Som
+        {t("dashboard.ambientSounds", "Sons ambiente")}
       </button>
 
       {typeof document !== "undefined" &&
@@ -136,7 +138,7 @@ export function AmbientSoundButton({ sessionActive }: { sessionActive: boolean }
               <motion.div
                 ref={popRef}
                 role="dialog"
-                aria-label="Sons ambiente"
+                aria-label={t("dashboard.ambientSounds", "Sons ambiente")}
                 initial={reducedMotion ? false : { opacity: 0, y: -6, scale: 0.97 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
@@ -161,7 +163,7 @@ export function AmbientSoundButton({ sessionActive }: { sessionActive: boolean }
                   }}
                 />
                 <p className="mb-2.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">
-                  Sons ambiente{sessionActive ? "" : " — prévia"}
+                  {t("dashboard.ambientSounds", "Sons ambiente")}{sessionActive ? "" : ` ${t("dashboard.ambientPreviewSuffix", "— prévia")}`}
                 </p>
                 <div className="space-y-1">
                   {AMBIENT_SOUNDS.map((def) => {
@@ -189,7 +191,7 @@ export function AmbientSoundButton({ sessionActive }: { sessionActive: boolean }
                             type="button"
                             role="switch"
                             aria-checked={enabled}
-                            aria-label={`${def.label}: ${enabled ? "ativado" : "desativado"}`}
+                            aria-label={`${def.label}: ${enabled ? t("dashboard.ambientOn", "ativado") : t("dashboard.ambientOff", "desativado")}`}
                             onClick={() => {
                               primeAmbientAudio();
                               toggleSound(def.id);
@@ -227,7 +229,7 @@ export function AmbientSoundButton({ sessionActive }: { sessionActive: boolean }
                                   value={vol}
                                   onChange={(e) => setSoundVolume(def.id, Number(e.target.value))}
                                   className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
-                                  aria-label={`Volume d${def.id === "rain" ? "a chuva" : "a lareira"}`}
+                                  aria-label={def.id === "rain" ? t("dashboard.ambientVolumeRainAria", "Volume da chuva") : t("dashboard.ambientVolumeFireAria", "Volume da lareira")}
                                 />
                               </div>
                             </motion.div>
@@ -253,7 +255,7 @@ export function AmbientSoundButton({ sessionActive }: { sessionActive: boolean }
                     ) : (
                       <Image src="/sounds_imgs/muted.png" alt="" width={14} height={14} unoptimized className="h-3.5 w-3.5 object-contain" />
                     )}
-                    {muted ? "Reativar" : "Silenciar"}
+                    {muted ? t("dashboard.ambientReactivate", "Reativar") : t("dashboard.ambientMute", "Silenciar")}
                   </button>
                 </div>
                 {loadError && (
@@ -261,7 +263,7 @@ export function AmbientSoundButton({ sessionActive }: { sessionActive: boolean }
                 )}
                 {!sessionActive && anyEnabled && (
                   <p className="mt-2 text-[11px] text-[var(--text-secondary)]">
-                    Prévia de ~4s; o loop começa com a sessão.
+                    {t("dashboard.ambientPreviewNote", "Prévia de ~4s; o loop começa com a sessão.")}
                   </p>
                 )}
               </motion.div>

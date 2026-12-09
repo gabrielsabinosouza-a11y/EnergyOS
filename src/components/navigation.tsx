@@ -10,32 +10,7 @@ import { SeasonalLogoAccessory } from "@/components/seasonal/seasonal-decoration
 import { useStoreSeen } from "@/lib/store-seen";
 import { SidebarProfile } from "@/components/sidebar-profile";
 import { PremiumSidebarCard } from "@/components/premium-sidebar-card";
-import { ShieldCheck } from "lucide-react";
 import { useLanguage } from "@/lib/language-context";
-import { getMyRole, type AdminRole } from "@/lib/api-client";
-
-/** Papel admin/owner buscado uma vez por sessão — a exibição do link é
- * cosmética; toda rota /admin revalida a permissão no servidor. */
-let adminRolePromise: Promise<AdminRole> | null = null;
-function fetchAdminRole(): Promise<AdminRole> {
-  adminRolePromise ??= getMyRole().catch(() => "user" as AdminRole);
-  return adminRolePromise;
-}
-
-function useIsAdmin() {
-  const [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    fetchAdminRole().then((role) => {
-      if (!cancelled) setIsAdmin(role !== "user");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return isAdmin;
-}
-
 function iconPath(icon: NavigationItem["icon"]) {
   if (icon === "social") return "/icons/social.png";
   return `/sidebar_menu/${icon === "league" ? "leaderboard" : icon}.png`;
@@ -98,7 +73,6 @@ export function Sidebar({ pathname }: { pathname: string }) {
   const reduced = useReducedMotion();
   const unreadCounts = useUnreadCounts();
   const storeSeen = useStoreSeen();
-  const isAdmin = useIsAdmin();
   const { t } = useLanguage();
 
   return (
@@ -171,38 +145,6 @@ export function Sidebar({ pathname }: { pathname: string }) {
             </Link>
           );
         })}
-
-        {isAdmin && (
-          <Link
-            href="/admin"
-            className={`nav-item group relative ${pathname === "/admin" || pathname.startsWith("/admin/") ? "active" : ""}`}
-            aria-label={t("navigation.admin", "Painel Admin")}
-          >
-            {pathname === "/admin" && !reduced && (
-              <motion.span
-                layoutId="nav-pill"
-                className="absolute inset-0 rounded-lg bg-[var(--accent-bg)]"
-                transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                aria-hidden
-              />
-            )}
-            {pathname === "/admin" && (
-              <motion.span
-                layoutId={reduced ? undefined : "nav-bar"}
-                className="absolute left-0 top-[6px] bottom-[6px] w-[3px] rounded-r-[3px] bg-[var(--accent)]"
-                style={{ boxShadow: "0 0 10px var(--accent-glow)" }}
-                transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                aria-hidden
-              />
-            )}
-            <span className="relative z-10 flex items-center gap-[13px]">
-              <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center text-[#9d7bff] transition-transform duration-200 group-hover:scale-110">
-                <ShieldCheck size={26} aria-hidden />
-              </span>
-              <span>{t("navigation.admin", "Painel Admin")}</span>
-            </span>
-          </Link>
-        )}
       </nav>
 
       {/* Entry point Premium */}

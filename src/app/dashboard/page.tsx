@@ -14,7 +14,6 @@ import { api } from "@/lib/api-client";
 import { todayIso, weekStartIso } from "@/lib/db/dates";
 import { DailyQuestsProvider, useDailyQuests } from "@/lib/quest-store";
 import { GoalsCard } from "@/components/dashboard/goals-card";
-import { showFocusConflictAlertWithSession } from "@/lib/focus-conflict";
 import type { GoalDraft } from "@/components/dashboard/goals-modals";
 import { KanbanBoard } from "@/components/dashboard/kanban-board";
 import { FocusTimer } from "@/components/dashboard/focus-timer";
@@ -697,22 +696,16 @@ function DashboardContent() {
       const result = await api.startFocus(targetDurationMinutes, taskId, energyType);
       return result;
     } catch (error: any) {
-      // Handle 409 session conflict - show friendly alert with "Retomar sessão" option
-      if (error.status === 409 && error.body?.session) {
-        const { session } = error.body;
-        // Show the enhanced conflict alert with remaining time
-        showFocusConflictAlertWithSession(Date.now(), {
-          startedAt: session.startedAt,
-          plannedDurationSec: session.plannedDurationSec,
-          remainingSec: session.remainingSec,
-        });
-      } else {
-        // Generic error - show generic message
-        setToast({
-          message: error.message || t("dashboard.errorStartFocus", "Não foi possível iniciar a sessão de foco."),
-          type: "error",
-        });
+      // ACTIVE_SESSION conflicts are surfaced by the focus timer's own modal
+      // (Resume / Cancel session). Don't stack a duplicate toast here.
+      if (error?.status === 409 && error?.body?.code === "ACTIVE_SESSION") {
+        throw error;
       }
+      // Generic error - show generic message
+      setToast({
+        message: error.message || t("dashboard.errorStartFocus", "Não foi possível iniciar a sessão de foco."),
+        type: "error",
+      });
       throw error; // Re-throw so caller can handle UI state
     } finally {
       setIsStartingFocus(false);

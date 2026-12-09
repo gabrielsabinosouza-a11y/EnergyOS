@@ -211,6 +211,9 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   const [cancelNotice, setCancelNotice] = useState("");
   const [giveUpNotice, setGiveUpNotice] = useState("");
   const [actionError, setActionError] = useState("");
+  // Genuinely running session returned by an ACTIVE_SESSION 409 — drives the
+  // Resume/Cancel modal so a conflict never fails silently.
+  const [conflictSession, setConflictSession] = useState<FocusSession | null>(null);
   // Growth stages of the timer's tree: begin → mid → full while focusing,
   // die when the user gives up. Derived from wall-clock elapsed (server-stamped
   // session start), not a counter — survives reloads and throttling.
@@ -721,7 +724,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
     clearSessionState();
   }
 
-  async function handleStart() {
+  async function handleStart(isRetry = false) {
     // Refresh permission state, but NEVER solicit it here — the contextual
     // in-app prompt (shown while the session runs) drives the actual request.
     if (typeof window !== "undefined" && "Notification" in window) {
@@ -734,33 +737,117 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
     ambientEngine.prime();
     try {
       const result = await onStart(duration, undefined, selectedEnergyRef.current);
-      const startedAt = new Date(result.session.startedAt).getTime();
-      sessionRef.current = { id: result.session.id, startedAt };
-      // The aura equipped when the session starts is the tree for this run.
-      growthAuraRef.current = result.session.energyType ?? selectedEnergyRef.current;
-      stageBurstSeqRef.current = 0;
-      setStageBurst(null);
-      setGrowthStage("begin");
-      preloadAuraStageImages(growthAuraRef.current);
+      applyStartedSession(result.session);
+    } catch (error) {
+      const err = error as { status?: number; body?: { code?: string; session?: FocusSession }; session?: FocusSession };
+      const conflict = err?.body?.session ?? err?.session;
+      if (err?.status !== 409 || !conflict?.startedAt) {
+        setActionError(err instanceof Error ? err.message : "");
+        return;
+      }
+      // The server found an active session. Decide between transparent retry
+      // (stale session the server auto-closes on the next start) and an
+      // explicit Resume/Cancel modal (genuinely running session).
+      const targetSec = (conflict.targetDurationMinutes || duration) * 60;
+      const elapsedSec = (Date.now() - new Date(conflict.startedAt).getTime()) / 1000;
+      const remainingSec = targetSec - elapsedSec;
+      if (remainingSec <= 0) {
+        if (isRetry) {
+          setActionError(t("dashboard.errorStartFocus", "Não foi possível iniciar a sessão de foco."));
+          return;
+        }
+        try {
+          const retry = await onStart(duration, undefined, selectedEnergyRef.current);
+          applyStartedSession(retry.session);
+        } catch (retryError) {
+          const retryErr = retryError as { status?: number; body?: { session?: FocusSession } };
+          const retryConflict = retryErr?.body?.session ?? (retryError as { session?: FocusSession })?.session;
+          if (retryErr?.status === 409 && retryConflict?.startedAt) {
+            setConflictSession(retryConflict);
+          } else {
+            setActionError(retryError instanceof Error ? retryError.message : t("dashboard.errorStartFocus", "Não foi possível iniciar a sessão de foco."));
+          }
+        }
+        return;
+      }
+      setConflictSession(conflict);
+    }
+  }
 
-      const totalSec = duration * 60;
-      completedRef.current = false;
-      pausedCountRef.current = 0;
-      remainingMsRef.current = totalSec * 1000;
-      runningSinceRef.current = Date.now();
-      remainingRef.current = totalSec;
-      setRemaining(totalSec);
-      setCelebration(null);
-      setIsExtinguished(false);
-      setPromptDismissed(false);
+  /** Central place to adopt a server-created session into the local timer. */
+  function applyStartedSession(started: FocusSession) {
+    const startedAt = new Date(started.startedAt).getTime();
+    sessionRef.current = { id: started.id, startedAt };
+    // The aura equipped when the session starts is the tree for this run.
+    growthAuraRef.current = started.energyType ?? selectedEnergyRef.current;
+    stageBurstSeqRef.current = 0;
+    setStageBurst(null);
+    setGrowthStage("begin");
+    preloadAuraStageImages(growthAuraRef.current);
 
-      setState("running");
-      stateRef.current = "running";
-      startInterval();
-      ambientEngine.setSessionRunning(true);
+    const totalSec = duration * 60;
+    completedRef.current = false;
+    pausedCountRef.current = 0;
+    remainingMsRef.current = totalSec * 1000;
+    runningSinceRef.current = Date.now();
+    remainingRef.current = totalSec;
+    setRemaining(totalSec);
+    setCelebration(null);
+    setIsExtinguished(false);
+    setPromptDismissed(false);
 
-      // Persistence is handled by the useEffect that watches state changes
-    } catch { /* handled by parent */ }
+    setState("running");
+    stateRef.current = "running";
+    startInterval();
+    ambientEngine.setSessionRunning(true);
+
+    // Persistence is handled by the useEffect that watches state changes
+  }
+
+  /**
+   * Adopt an existing server-side session (from the ACTIVE_SESSION 409) into
+   * this timer: the countdown is derived from the server-stamped start, so
+   * resuming after a closed tab or on another device just works.
+   */
+  function resumeConflictSession() {
+    const conflict = conflictSession;
+    setConflictSession(null);
+    if (!conflict) return;
+    const startedAt = new Date(conflict.startedAt).getTime();
+    const totalMs = (conflict.targetDurationMinutes || duration) * 60 * 1000;
+    const remainingMs = Math.max(0, totalMs - (Date.now() - startedAt));
+    if (remainingMs <= 0) return;
+    sessionRef.current = { id: conflict.id, startedAt };
+    growthAuraRef.current = conflict.energyType ?? selectedEnergyRef.current;
+    preloadAuraStageImages(growthAuraRef.current);
+    completedRef.current = false;
+    remainingMsRef.current = remainingMs;
+    remainingRef.current = Math.ceil(remainingMs / 1000);
+    setRemaining(Math.ceil(remainingMs / 1000));
+    runningSinceRef.current = Date.now();
+    setState("running");
+    stateRef.current = "running";
+    startInterval();
+    updateGrowthStage();
+    ambientEngine.setSessionRunning(true);
+  }
+
+  /** End the conflicting session without rewards (gave_up), then start fresh. */
+  async function cancelConflictSessionAndStart() {
+    const conflict = conflictSession;
+    setConflictSession(null);
+    if (!conflict) return;
+    setActionError("");
+    try {
+      // A give-up end works at any point in the session and awards nothing.
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - new Date(conflict.startedAt).getTime()) / 1000));
+      await onEnd(conflict.id, elapsedSec, 0, "gave_up");
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("dashboard.errorCancelFocus", "Não foi possível cancelar a sessão."));
+      return;
+    }
+    clearPendingCelebration();
+    await handleStart(true);
   }
 
   async function handlePause() {
@@ -771,7 +858,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
     try {
       await onPause(sess.id);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Não foi possível pausar a sessão.");
+      setActionError(error instanceof Error ? error.message : t("dashboard.errorPauseFocus", "Não foi possível pausar a sessão."));
       return;
     }
     // Freeze the remaining time at this instant; the run segment is over.
@@ -791,7 +878,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
     try {
       await onResume(sess.id);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Não foi possível retomar a sessão.");
+      setActionError(error instanceof Error ? error.message : t("dashboard.errorResumeFocus", "Não foi possível retomar a sessão."));
       return;
     }
     // Start a fresh run segment; remaining continues from the frozen value.
@@ -808,7 +895,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
     try {
       await onCancel(sess.id);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Não foi possível cancelar a sessão.");
+      setActionError(error instanceof Error ? error.message : t("dashboard.errorCancelFocus", "Não foi possível cancelar a sessão."));
       return;
     }
     stopInterval();
@@ -823,7 +910,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
     remainingRef.current = durationRef.current * 60;
     setRemaining(durationRef.current * 60);
     clearSessionState();
-    setCancelNotice("Sessão cancelada");
+    setCancelNotice(t("dashboard.sessionCancelled", "Sessão cancelada"));
     if (noticeTimeoutRef.current) clearTimeout(noticeTimeoutRef.current);
     noticeTimeoutRef.current = setTimeout(() => setCancelNotice(""), 2500);
   }
@@ -850,7 +937,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
       // Ambient bed fades quickly; silence matches the dead-tree moment.
       ambientEngine.fadeOutQuick();
       setIsExtinguished(true);
-      setGiveUpNotice("Você consegue mais na próxima.");
+      setGiveUpNotice(t("dashboard.giveUpEncouragement", "Você consegue mais na próxima."));
       // Shake + crossfade to the dead tree.
       setGrowthStage("die");
       setStageEnter((e) => e + 1);
@@ -863,7 +950,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
         setGrowthStage("full");
       }, 3500);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Não foi possível desistir da sessão.");
+      setActionError(error instanceof Error ? error.message : t("dashboard.errorGiveUpFocus", "Não foi possível desistir da sessão."));
       runningSinceRef.current = stateRef.current === "running" ? Date.now() : null;
       startInterval();
       return;
@@ -891,7 +978,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
       <div className="relative z-10 mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Timer size={16} className="text-[var(--accent)]" />
-          <span className="eyebrow muted">FOCO</span>
+          <span className="eyebrow muted">{t("dashboard.focusEyebrow", "FOCO")}</span>
         </div>
         {/* Notification permission — manual opt-in, never requested on load */}
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
@@ -900,7 +987,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
               onClick={() => void activateNotifications()}
               className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] px-2.5 py-1 text-[10px] text-[var(--text-faint)] transition hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             >
-              <Bell size={10} /> Ativar notificações
+              <Bell size={10} /> {t("dashboard.activateNotifications", "Ativar notificações")}
             </button>
           )}
           <AmbientSoundButton sessionActive={isActive} />
@@ -972,7 +1059,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
         )}
 
         {state === "idle" && !celebration && (
-          <p className="mt-2 text-[11px] text-[var(--text-secondary)]">Arraste o aro para definir a duração</p>
+          <p className="mt-2 text-[11px] text-[var(--text-secondary)]">{t("dashboard.dragRingHint", "Arraste o aro para definir a duração")}</p>
         )}
 
         {!celebration && (
@@ -982,6 +1069,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
           active={isActive}
           paused={isPaused}
           runningLabel={sessionStatusText}
+          idleLabel={t("dashboard.focusMinutesLabel", "minutos de foco")}
           fontSize={44}
         />
         )}
@@ -998,20 +1086,20 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
           >
             <Bell size={14} className="shrink-0 text-[var(--accent)]" />
             <p className="flex-1 text-[10px] leading-snug text-[var(--text-muted)]">
-              Quer receber uma notificação quando sua sessão de foco terminar?
+              {t("dashboard.notifPromptQuestion", "Quer receber uma notificação quando sua sessão de foco terminar?")}
             </p>
             <button
               onClick={() => void activateNotifications()}
               className="shrink-0 rounded-full px-3 py-1 text-[10px] font-bold text-[var(--bg-primary)] hover:opacity-90 transition-opacity"
               style={{ background: cfg.accent }}
             >
-              Ativar
+              {t("dashboard.notifPromptActivate", "Ativar")}
             </button>
             <button
               onClick={() => setPromptDismissed(true)}
               className="shrink-0 text-[10px] text-[var(--text-faint)] hover:text-[var(--text)] transition-colors"
             >
-              Agora não
+              {t("dashboard.notifPromptLater", "Agora não")}
             </button>
           </motion.div>
         )}
@@ -1020,7 +1108,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
         {!isActive && !celebration && (
           <div className="mt-3 flex items-center gap-1.5 text-[11px] text-[var(--text-faint)]">
             <CoinIcon size={12} />
-            <span>{calculateCoins(duration)} moedas se completar</span>
+            <span>{t("dashboard.coinsIfCompleted", "{n} moedas se completar").replace("{n}", String(calculateCoins(duration)))}</span>
           </div>
         )}
 
@@ -1030,11 +1118,11 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
           {state === "idle" && (
             <motion.button
               whileTap={{ scale: 0.92 }}
-              onClick={handleStart}
+              onClick={() => void handleStart()}
               className="flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold text-[var(--bg-primary)] hover:opacity-90 transition-opacity"
               style={{ background: cfg.accent, transition: "background-color 0.4s ease, opacity 0.2s" }}
             >
-              <Play size={14} fill="currentColor" /> Iniciar foco
+              <Play size={14} fill="currentColor" /> {t("dashboard.startFocus", "Iniciar foco")}
             </motion.button>
           )}
 
@@ -1042,9 +1130,9 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
             <>
               {!isGracePeriod && (
                 <motion.button whileTap={{ scale: 0.92 }} onClick={() => void handlePause()}
-                  aria-label="Pausar sessão de foco"
+                  aria-label={t("dashboard.pauseSessionAria", "Pausar sessão de foco")}
                   className="flex items-center gap-2 rounded-full bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] px-4 py-2 text-xs font-bold text-[var(--text)] hover:bg-[var(--bg-surface-active)] transition-colors">
-                  <Pause size={14} /> Pausar
+                  <Pause size={14} /> {t("dashboard.pause", "Pausar")}
                 </motion.button>
               )}
               <AnimatePresence mode="wait" initial={false}>
@@ -1057,8 +1145,8 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
                   whileTap={{ scale: 0.92 }}
                   onClick={() => isGracePeriod ? void handleCancel() : setShowGiveUpConfirm(true)}
                   aria-label={isGracePeriod
-                    ? `Cancelar sessão sem penalidade, ${graceSecondsRemaining} segundos restantes`
-                    : "Desistir da sessão de foco"}
+                    ? t("dashboard.cancelAria", "Cancelar sessão sem penalidade, {seconds} segundos restantes").replace("{seconds}", String(graceSecondsRemaining))
+                    : t("dashboard.giveUpSessionAria", "Desistir da sessão de foco")}
                   className={`relative flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
                     isGracePeriod
                       ? "border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] text-[var(--text)]"
@@ -1067,7 +1155,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
                 >
                   {isGracePeriod ? (
                     <>
-                      <span>Cancelar ({graceSecondsRemaining}s)</span>
+                      <span>{t("dashboard.cancelShort", "Cancelar ({seconds}s)").replace("{seconds}", String(graceSecondsRemaining))}</span>
                       <svg aria-hidden="true" className="-mr-1 h-5 w-5 -rotate-90" viewBox="0 0 24 24">
                         <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="2" />
                         <circle
@@ -1079,7 +1167,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
                     </>
                   ) : (
                     <>
-                      <Square size={12} fill="currentColor" /> Desistir
+                      <Square size={12} fill="currentColor" /> {t("dashboard.giveUp", "Desistir")}
                     </>
                   )}
                 </motion.button>
@@ -1092,12 +1180,12 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
               <motion.button whileTap={{ scale: 0.92 }} onClick={() => void handleResume()}
                 className="flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-[var(--bg-primary)] hover:opacity-90 transition-opacity"
                 style={{ background: cfg.accent, transition: "background-color 0.4s ease, opacity 0.2s" }}>
-                <Play size={14} fill="currentColor" /> Continuar
+                <Play size={14} fill="currentColor" /> {t("dashboard.resume", "Continuar")}
               </motion.button>
               <motion.button whileTap={{ scale: 0.92 }} onClick={() => setShowGiveUpConfirm(true)}
-                aria-label="Desistir da sessão pausada"
+                aria-label={t("dashboard.giveUpPausedAria", "Desistir da sessão pausada")}
                 className="flex items-center gap-2 rounded-full bg-[#ff9c6b] px-4 py-2 text-xs font-bold text-[var(--bg-primary)] hover:opacity-90 transition-opacity">
-                <Square size={12} fill="currentColor" /> Desistir
+                <Square size={12} fill="currentColor" /> {t("dashboard.giveUp", "Desistir")}
               </motion.button>
             </>
           )}
@@ -1123,20 +1211,20 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
       <div className="grid grid-cols-2 gap-2 mt-4 sm:mt-6">
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-3 text-center">
           <div className="text-lg font-mono font-bold" style={{ color: cfg.accent, transition: "color 0.4s ease" }}>{formatDurationPt(todayStats.minutesFocused)}</div>
-          <div className="text-[10px] text-[var(--text-faint)]">foco hoje</div>
+          <div className="text-[10px] text-[var(--text-faint)]">{t("dashboard.focusToday", "foco hoje")}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-3 text-center">
           <div className="flex items-center justify-center gap-1.5 text-lg font-mono font-bold text-[#ffb86b]">
             <CoinIcon size={15} />
             <AnimatedNumber value={todayStats.coinsEarned} />
           </div>
-          <div className="text-[10px] text-[var(--text-faint)]">moedas hoje</div>
+          <div className="text-[10px] text-[var(--text-faint)]">{t("dashboard.coinsToday", "moedas hoje")}</div>
         </div>
       </div>
 
       {/* Recent sessions */}
       <div className="mt-4">
-        <span className="text-[10px] text-[var(--text-faint)] uppercase tracking-wider">Sessões recentes</span>
+        <span className="text-[10px] text-[var(--text-faint)] uppercase tracking-wider">{t("dashboard.recentSessions", "Sessões recentes")}</span>
         {history.length > 0 ? (
           <div className="mt-2 space-y-1">
             {history.slice(0, 3).map((s) => (
@@ -1151,7 +1239,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
                 <span className={s.endReason === "gave_up" ? "text-[var(--text-faint)]" : "text-[var(--text-muted)]"}>
                   {s.endReason === "gave_up" ? "💔 " : ""}
                   {formatDurationPt(s.durationMinutes)}
-                  {s.endReason === "gave_up" ? " · Desistiu" : ""}
+                  {s.endReason === "gave_up" ? ` · ${t("dashboard.gaveUpShort", "Desistiu")}` : ""}
                 </span>
                 <span className={`flex items-center gap-1 font-mono ${s.endReason === "gave_up" ? "text-[var(--text-faint)]" : "text-[#ffb86b]"}`}>
                   <CoinIcon size={11} />+{s.endReason === "gave_up" ? 0 : s.xpEarned}
@@ -1165,8 +1253,8 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
               <Timer size={14} className="text-[var(--accent)]" />
             </span>
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-[var(--text-muted)]">Nenhuma sessão ainda</p>
-              <p className="text-[10px] text-[var(--text-faint)]">Arraste o aro e inicie seu primeiro foco</p>
+              <p className="text-[11px] font-semibold text-[var(--text-muted)]">{t("dashboard.noSessionsYet", "Nenhuma sessão ainda")}</p>
+              <p className="text-[10px] text-[var(--text-faint)]">{t("dashboard.noSessionsHint", "Arraste o aro e inicie seu primeiro foco")}</p>
             </div>
           </div>
         )}
@@ -1195,7 +1283,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
               className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#101b2b] p-5 shadow-2xl"
             >
               <h2 id="focus-giveup-title" className="text-center text-base font-semibold text-[var(--text)]">
-                Tem certeza que quer desistir? Sua energia vai se apagar. 💔
+                {t("dashboard.giveUpConfirmTitle", "Tem certeza que quer desistir? Sua energia vai se apagar.")}
               </h2>
               <div className="mt-5 grid grid-cols-2 gap-3">
                 <button
@@ -1203,13 +1291,13 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
                   onClick={() => setShowGiveUpConfirm(false)}
                   className="rounded-xl bg-[var(--accent)] px-3 py-3 text-sm font-bold text-[var(--bg-primary)]"
                 >
-                  Continuar focando
+                  {t("dashboard.keepFocusing", "Continuar focando")}
                 </button>
                 <button
                   onClick={() => void confirmGiveUp()}
                   className="rounded-xl border border-red-400/30 bg-red-500/15 px-3 py-3 text-sm font-bold text-red-200"
                 >
-                  Desistir
+                  {t("dashboard.giveUp", "Desistir")}
                 </button>
               </div>
             </motion.div>
@@ -1225,6 +1313,52 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
           onClose={() => setShowPicker(false)}
         />
       )}
+
+      <AnimatePresence>
+        {conflictSession && (
+          <motion.div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setConflictSession(null);
+            }}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="focus-conflict-title"
+              initial={{ opacity: 0, y: 12, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#101b2b] p-5 shadow-2xl"
+            >
+              <h2 id="focus-conflict-title" className="text-center text-base font-semibold text-[var(--text)]">
+                {t("dashboard.focusConflictTitle", "Você já tem uma sessão de foco em andamento")}
+              </h2>
+              <p className="mt-2 text-center text-xs text-[var(--text-muted)]">
+                {t("dashboard.focusConflictDescription", "Retome a sessão existente ou cancele-a para iniciar uma nova.")}
+              </p>
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <button
+                  autoFocus
+                  onClick={resumeConflictSession}
+                  className="rounded-xl bg-[var(--accent)] px-3 py-3 text-sm font-bold text-[var(--bg-primary)]"
+                >
+                  {t("dashboard.focusConflictResume", "Retomar sessão")}
+                </button>
+                <button
+                  onClick={() => void cancelConflictSessionAndStart()}
+                  className="rounded-xl border border-red-400/30 bg-red-500/15 px-3 py-3 text-sm font-bold text-red-200"
+                >
+                  {t("dashboard.focusConflictCancel", "Cancelar sessão")}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

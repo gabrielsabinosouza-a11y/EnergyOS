@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useCallback, useEffect, useState, useId } from "react";
+import { useLanguage } from "@/lib/language-context";
 import {
   FOCUS_DURATION_IDLE_LABEL,
   FOCUS_DURATION_MAX_MINUTES,
@@ -48,6 +49,7 @@ export function CircularDurationPicker({
   showTicks = true,
   onCommit,
 }: CircularDurationPickerProps) {
+  const { t } = useLanguage();
   const effectiveMaxMinutes = Math.min(maxDurationMinutes, FOCUS_DURATION_MAX_MINUTES);
   const filterId = useId().replace(/:/g, "");
   const svgRef = useRef<SVGSVGElement>(null);
@@ -191,7 +193,7 @@ export function CircularDurationPicker({
         style={{ touchAction: "none", cursor: disabled ? "default" : "grab", width: "100%", height: "100%", maxWidth: "100%", aspectRatio: "1 / 1", display: "block" }}
         role="slider"
         tabIndex={disabled ? -1 : 0}
-        aria-label="Duração do foco em minutos"
+        aria-label={t("dashboard.focusDurationAria", "Duração do foco em minutos")}
         aria-valuemin={minMinutes}
         aria-valuemax={effectiveMaxMinutes}
         aria-valuenow={minutes}

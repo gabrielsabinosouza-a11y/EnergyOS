@@ -106,7 +106,11 @@ export async function handleRoute(
     }
     if (error instanceof AppError) {
       console.error("[api] App error:", error.message, "Status:", error.status, JSON.stringify(ctx));
-      return jsonError(error.status, error.message);
+      // Domain errors may carry extra response fields (e.g. the active focus
+      // session on a 409) via `responseExtras`; they are merged next to
+      // `error` so clients can react to structured bodies.
+      const extras = (error as { responseExtras?: Record<string, unknown> }).responseExtras;
+      return NextResponse.json({ error: error.message, ...(extras ?? {}) }, { status: error.status });
     }
     const caughtError = error as Error & {
       code?: string;

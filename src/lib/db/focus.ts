@@ -77,6 +77,29 @@ function timestampMs(value: Date | string): number {
   return typeof value === "string" ? new Date(value).getTime() : value.getTime();
 }
 
+/**
+ * 409 raised when the user still has an active focus session. Carries the
+ * active session so the route responds with a structured body
+ * (`{ error, code: "ACTIVE_SESSION", session }`) and the client can offer
+ * Resume/Cancel instead of failing silently.
+ */
+export class FocusSessionConflictError extends ConflictError {
+  readonly responseExtras: Record<string, unknown>;
+  constructor(session: FocusSession) {
+    super("Você já tem uma sessão de foco em andamento.");
+    this.name = "FocusSessionConflictError";
+    this.responseExtras = { code: "ACTIVE_SESSION", session };
+    Object.setPrototypeOf(this, FocusSessionConflictError.prototype);
+  }
+}
+
+/**
+ * A solo start that lands within this window after the previous one is treated
+ * as the same intent (double click, Strict Mode re-run, double device tap) and
+ * returns the existing session instead of a 409.
+ */
+export const START_DEDUPE_WINDOW_SECONDS = 10;
+
 export interface GardenEntry {
   id: number;
   /** Aura id planted for the session (any known aura, incl. seasonal). */
@@ -342,15 +365,18 @@ export async function startFocusSession(
       if (!participant.rows[0]) throw new ValidationError("Você não participa desta sala.");
     }
 
-    // Close abandoned sessions (far past their target length) as zero-minute
-    // give-ups, so they can't block a new start forever.
+    // Close abandoned sessions (far past their planned end plus a 15-minute
+    // grace period, or paused for hours with nobody resuming) as zero-minute
+    // give-ups, so they can't block a new start forever. Real timestamps only
+    // (never date strings), so a UTC-3 user is not bitten by UTC rollovers.
+    // Room sessions follow the same rule — an abandoned room session used to
+    // block solo starts for a full day because of a 24h carve-out.
     const stale = await client.query<{ id: string | number }>(
       `update focus_sessions
           set ended_at = now(), end_reason = 'gave_up',
               duration_minutes = 0, focused_seconds = 0,
               paused_at = null, away_started_at = null
         where profile_id = $1 and ended_at is null
-          and (room_id is null or started_at < now() - interval '24 hours')
           and (
             (paused_at is null
               and started_at < now()
@@ -374,6 +400,15 @@ export async function startFocusSession(
       if (roomId !== undefined && Number(existing.room_id) === roomId) {
         await client.query("commit");
         session = mapFocus(existing);
+      } else if (
+        roomId === undefined &&
+        existing.room_id == null &&
+        timestampMs(existing.started_at) > Date.now() - START_DEDUPE_WINDOW_SECONDS * 1000
+      ) {
+        // Double click / double submit: the first request just created this
+        // solo session. Return it instead of 409 so retries are idempotent.
+        await client.query("commit");
+        session = mapFocus(existing);
       } else {
         console.error("[focus] 409 blocking session:", {
           id: existing.id,
@@ -381,18 +416,36 @@ export async function startFocusSession(
           startedAt: existing.started_at,
           target: existing.target_duration_minutes,
         });
-        throw new ConflictError("Você já tem uma sessão de foco em andamento.");
+        throw new FocusSessionConflictError(mapFocus(existing));
       }
     } else {
-      const result = await client.query<FocusRow>(
-        `insert into focus_sessions (profile_id, room_id, task_id, duration_minutes, target_duration_minutes, energy_type)
-         values ($1, $2, $3, 0, $4, $5)
-         returning id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned, energy_type`,
-        [profileId, roomId ?? null, taskId ?? null, targetDurationMinutes, energy],
-      );
-      session = mapFocus(result.rows[0]);
-      created = true;
-      await client.query("commit");
+      let wonRace = true;
+      try {
+        const result = await client.query<FocusRow>(
+          `insert into focus_sessions (profile_id, room_id, task_id, duration_minutes, target_duration_minutes, energy_type)
+           values ($1, $2, $3, 0, $4, $5)
+           returning id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned, energy_type`,
+          [profileId, roomId ?? null, taskId ?? null, targetDurationMinutes, energy],
+        );
+        session = mapFocus(result.rows[0]);
+        created = true;
+      } catch (error) {
+        // Defense in depth for the unique partial index on active sessions:
+        // a concurrent start won the race. Re-read the winner and treat this
+        // request as its duplicate.
+        const pgError = error as { code?: string };
+        if (pgError.code !== "23505") throw error;
+        await client.query("rollback");
+        const winner = await client.query<FocusRow>(
+          `select id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned, end_reason, focused_seconds, energy_type
+           from focus_sessions where profile_id = $1 and ended_at is null limit 1`,
+          [profileId],
+        );
+        if (!winner.rows[0]) throw error;
+        session = mapFocus(winner.rows[0]);
+        wonRace = false;
+      }
+      if (wonRace) await client.query("commit");
     }
   } catch (error) {
     await client.query("rollback");
@@ -927,6 +980,7 @@ export async function getFocusHistory(profileId: string): Promise<FocusSession[]
       where profile_id = $1
         and ended_at is not null
         and (end_reason is null or end_reason = 'completed')
+        and duration_minutes > 0
       order by started_at desc limit 30`,
     [profileId],
   );

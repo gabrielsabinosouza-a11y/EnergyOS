@@ -35,6 +35,11 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>('pt-BR');
   const [isLoading, setIsLoading] = useState(true);
   const authSynced = useRef(false);
+  const languageRef = useRef<Language>('pt-BR');
+
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
 
   // Initialize language on mount: local preference wins (fast, instant), then
   // the account preference once the authenticated /api/settings responds.
@@ -115,22 +120,33 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const setLanguage = useCallback(async (lang: Language) => {
     if (!isValidLanguage(lang)) return;
 
-    // Update local state immediately
+    // Optimistic: apply locally right away so the UI switches instantly.
+    const previous = languageRef.current;
     setLanguageState(lang);
     updateHtmlLang(lang);
 
-    // Update localStorage
     try {
-      localStorage.setItem(LANGUAGE_STORAGE, lang);
-    } catch {
-      // localStorage might be full
-    }
+      try {
+        localStorage.setItem(LANGUAGE_STORAGE, lang);
+      } catch {
+        // localStorage might be full
+      }
 
-    // Update database (best-effort; visitantes não têm conta)
-    try {
+      // Persist to the account (visitors have no account; keep their local
+      // choice). Any other failure rolls the UI back so the visible language
+      // always matches what was actually saved.
       await api.saveSettings({ language: lang });
-    } catch {
-      // Don't revert - local change is still valid
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      if (status === 401) return; // visitor: local preference is still valid
+      setLanguageState(previous);
+      updateHtmlLang(previous);
+      try {
+        localStorage.setItem(LANGUAGE_STORAGE, previous);
+      } catch {
+        // ignore
+      }
+      throw error;
     }
   }, []);
 
@@ -161,6 +177,15 @@ export function useLanguage() {
     throw new Error('useLanguage must be used within LanguageProvider');
   }
   return context;
+}
+
+/** Translate `key` for a specific language (independent of the current UI
+ *  language). Used e.g. to show a confirmation toast in the language the user
+ *  just picked. Falls back to pt-BR and then to `fallback`. */
+export function getTranslated(lang: Language, key: string, fallback?: string): string {
+  const value = lookup(MESSAGES[lang], key) ?? lookup(MESSAGES['pt-BR'], key);
+  if (typeof value === 'string') return value;
+  return fallback ?? key;
 }
 
 function isValidLanguage(lang: unknown): lang is Language {
