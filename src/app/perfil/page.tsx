@@ -37,6 +37,7 @@ import { MonthlyRecapPremium } from "@/components/dashboard/monthly-recap-premiu
 import type { MonthlyRecap as MonthlyRecapType } from "@/types";
 import { formatStat } from "@/lib/format";
 import { todayIso } from "@/lib/db/dates";
+import { useLanguage } from "@/lib/language-context";
 
 // Lê a imagem escolhida e a comprime para uma thumbnail compacta (data URL),
 // evitando depender de serviços externos de upload.
@@ -80,6 +81,7 @@ function AchievementModal({
   saving?: boolean;
 }) {
   const colors = CATEGORY_COLORS[achievement.category] ?? { primary: "#71d4ff", bg: "rgba(113,212,255,0.12)", glow: "rgba(113,212,255,0.4)" };
+  const { t } = useLanguage();
   const isEarned = achievement.unlockedTier > 0;
   const thresholds = achievementThresholds(achievement);
   // Active tier is the first not-yet-completed one (where live progress shows);
@@ -128,7 +130,7 @@ function AchievementModal({
         </div>
 
         <div className="mb-4">
-          <div className="mb-2 text-xs uppercase tracking-widest text-[var(--text-faint)]">Progresso</div>
+          <div className="mb-2 text-xs uppercase tracking-widest text-[var(--text-faint)]">{t("profile.achievement.progress", "Progresso")}</div>
           {thresholds.map((threshold, i) => {
             const unlocked = i < achievement.unlockedTier;
             const isLive = i === achievement.unlockedTier;
@@ -165,7 +167,7 @@ function AchievementModal({
 
         {isEarned && achievement.unlockedAt && (
           <p className="mb-3 text-center text-xs text-[var(--text-faint)]">
-            Desbloqueado em{" "}
+            {t("profile.achievement.unlockedAt", "Desbloqueado em")}{" "}
             {new Date(achievement.unlockedAt).toLocaleDateString("pt-BR", {
               day: "2-digit",
               month: "short",
@@ -184,7 +186,7 @@ function AchievementModal({
               color: achievement.isFeatured ? "var(--red)" : colors.primary,
             }}
           >
-            {achievement.isFeatured ? "Remover dos destaques" : "Adicionar aos destaques"}
+            {achievement.isFeatured ? t("profile.achievement.removeFromFeatured", "Remover dos destaques") : t("profile.achievement.addToFeatured", "Adicionar aos destaques")}
           </button>
         )}
       </div>
@@ -209,6 +211,7 @@ function labelMes(anoMes: string): string {
 
 export default function PerfilPage() {
   const { user, loading } = useAuthRedirect({ ifGuest: "/" });
+  const { t } = useLanguage();
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -271,7 +274,7 @@ export default function PerfilPage() {
     );
   }
 
-  const displayName = profileData?.displayName ?? user.displayName ?? "Usuário";
+  const displayName = profileData?.displayName ?? user.displayName ?? t("profile.defaultName", "Usuário");
   const currentRecapMonth = `${todayIso().slice(0, 7)}-01`;
   const avatarSrc = profileData?.photoUrl ?? photoUrl ?? user.photoURL ?? undefined;
   const createdRaw = profileData?.createdAt ?? dbUser?.createdAt ?? user.metadata.creationTime ?? undefined;
@@ -312,7 +315,7 @@ export default function PerfilPage() {
       setEditingName(false);
       setTimeout(() => setSaved(false), 2000);
     } catch {
-      setNameError("Não foi possível atualizar o nome.");
+      setNameError(t("profile.errors.nameUpdate", "Não foi possível atualizar o nome."));
     } finally {
       setSaving(false);
     }
@@ -335,7 +338,7 @@ export default function PerfilPage() {
     const file = event.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
-      setBannerError("Escolha uma imagem de até 5 MB.");
+      setBannerError(t("profile.errors.imageTooBig", "Escolha uma imagem de até 5 MB."));
       return;
     }
     setBannerSaving(true);
@@ -348,7 +351,7 @@ export default function PerfilPage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch {
-      setBannerError("Não foi possível enviar o banner.");
+      setBannerError(t("profile.errors.bannerUpload", "Não foi possível enviar o banner."));
     } finally {
       setBannerSaving(false);
       event.target.value = "";
@@ -364,7 +367,7 @@ export default function PerfilPage() {
     );
     if (!update.ok) {
       window.dispatchEvent(new CustomEvent(APP_TOAST_EVENT, {
-        detail: { title: "Destaques não atualizados", description: update.error, variant: "error" },
+        detail: { title: t("profile.toasts.featuredNotUpdated", "Destaques não atualizados"), description: update.error, variant: "error" },
       }));
       return false;
     }
@@ -374,7 +377,7 @@ export default function PerfilPage() {
       const result = await api.updateFeaturedAchievements({ achievementIds: update.achievementIds });
       if (!result.ok) {
         window.dispatchEvent(new CustomEvent(APP_TOAST_EVENT, {
-          detail: { title: "Destaques não salvos", description: result.error, variant: "error" },
+          detail: { title: t("profile.toasts.featuredNotSaved", "Destaques não salvos"), description: result.error, variant: "error" },
         }));
         return false;
       }
@@ -405,8 +408,8 @@ export default function PerfilPage() {
     } catch (error) {
       window.dispatchEvent(new CustomEvent(APP_TOAST_EVENT, {
         detail: {
-          title: "Destaques não salvos",
-          description: error instanceof Error ? error.message : "Não foi possível salvar os destaques.",
+          title: t("profile.toasts.featuredNotSaved", "Destaques não salvos"),
+          description: error instanceof Error ? error.message : t("profile.errors.featuredSave", "Não foi possível salvar os destaques."),
           variant: "error",
         },
       }));
@@ -435,14 +438,14 @@ export default function PerfilPage() {
       }
     } catch (e) {
       // Repassa o motivo real do servidor (ex.: mês futuro, conta muito nova, erro do banco).
-      setRecapError(e instanceof Error ? e.message : "Erro ao gerar recap.");
+      setRecapError(e instanceof Error ? e.message : t("profile.errors.recapGenerate", "Erro ao gerar recap."));
     } finally {
       setGeneratingRecap(false);
     }
   }
 
   const metrics = [
-    { icon: "bed", color: "#71d4ff", label: "Sono", kind: "sleep" as const, unit: "h" },
+    { icon: "bed", color: "#71d4ff", label: t("profile.metrics.sleep", "Sono"), kind: "sleep" as const, unit: "h" },
   ];
   const nameEditor = editingName ? (
     <div className="flex items-center justify-center gap-2 sm:justify-start">
@@ -469,7 +472,7 @@ export default function PerfilPage() {
     <AppShell>
       <main className="min-h-screen px-5 py-10 sm:px-8 lg:px-12">
         <div className="mx-auto max-w-3xl">
-          <Header eyebrow="CONTA" title="Meu perfil" />
+          <Header eyebrow={t("profile.eyebrow", "CONTA")} title={t("profile.title", "Meu perfil")} />
 
           <input
             ref={bannerFileRef}
@@ -508,7 +511,7 @@ export default function PerfilPage() {
             bannerSaving={bannerSaving}
             nameEditor={nameEditor}
             onStartEditName={startEdit}
-            savedMessage={saved ? "Salvo!" : undefined}
+            savedMessage={saved ? t("profile.saved", "Salvo!") : undefined}
             nameError={nameError}
             bannerError={bannerError}
           />
@@ -546,7 +549,7 @@ export default function PerfilPage() {
             <div className="relative mb-5 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Sparkles size={16} className="text-[var(--purple)]" />
-                <span className="text-xs uppercase tracking-[0.15em] text-[var(--purple)]">Recap mensal</span>
+                <span className="text-xs uppercase tracking-[0.15em] text-[var(--purple)]">{t("profile.recap.title", "Recap mensal")}</span>
               </div>
               <button
                 onClick={handleGenerateRecap}
@@ -554,7 +557,7 @@ export default function PerfilPage() {
                 className="primary-button !text-xs !py-1.5 !px-3"
               >
                 {generatingRecap ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                {generatingRecap ? "Gerando…" : "Gerar recap"}
+                {generatingRecap ? t("profile.recap.generating", "Gerando…") : t("profile.recap.generate", "Gerar recap")}
               </button>
             </div>
             {recapError && (
@@ -569,7 +572,7 @@ export default function PerfilPage() {
             )}
             {recaps.length === 0 ? (
               <p className="relative py-6 text-center text-sm text-[var(--text-muted)]">
-                Nenhum recap disponível. Gere o recap do mês atual!
+                {t("profile.recap.empty", "Nenhum recap disponível. Gere o recap do mês atual!")}
               </p>
             ) : (
               <div className="relative space-y-3">
@@ -623,16 +626,16 @@ export default function PerfilPage() {
             className="glass-card p-6 sm:p-8"
           >
             <div className="mb-4 flex items-center gap-2">
-              <span className="text-xs uppercase tracking-[0.15em] text-[var(--purple)]">Dados pessoais</span>
+              <span className="text-xs uppercase tracking-[0.15em] text-[var(--purple)]">{t("profile.personalData", "Dados pessoais")}</span>
             </div>
 
             <div className="mb-6">
-              <span className="eyebrow muted mb-4 block">MÉDIAS DA SEMANA</span>
+              <span className="eyebrow muted mb-4 block">{t("profile.weeklyAverages", "MÉDIAS DA SEMANA")}</span>
               <div className="grid gap-3 sm:grid-cols-3">
                 {metrics.map(({ icon, color, label, kind, unit }) => {
                   const metric = dashboard?.metrics.find((m) => m.kind === kind);
                   const hasData = metric && metric.value >= 0;
-                  const displayValue = hasData ? formatStat(metric.value, unit) : "Sem dados";
+                  const displayValue = hasData ? formatStat(metric.value, unit) : t("profile.noData", "Sem dados");
                   return (
                     <div key={label} className="metric-card flex items-center gap-3">
                       <div className="metric-icon" style={{ color }}>
@@ -655,18 +658,18 @@ export default function PerfilPage() {
                 <div className="metric-card flex items-center gap-3">
                   <div className="metric-icon" style={{ color: "var(--purple)" }}><XpIcon size={28} /></div>
                   <div>
-                    <div className="metric-caption">Foco</div>
+                    <div className="metric-caption">{t("profile.metrics.focus", "Foco")}</div>
                     <div className="font-display text-base text-[var(--text-secondary)]">
                       {dashboard?.weeklyFocusMinutes != null && dashboard.weeklyFocusMinutes > 0
                         ? `${dashboard.weeklyFocusMinutes} min`
-                        : "Sem dados"}
+                        : t("profile.noData", "Sem dados")}
                     </div>
                   </div>
                 </div>
                 <div className="metric-card flex items-center gap-3">
                   <div className="metric-icon" style={{ color: "var(--orange)" }}><CoinIcon size={28} /></div>
                   <div>
-                    <div className="metric-caption">Moedas</div>
+                    <div className="metric-caption">{t("profile.metrics.coins", "Moedas")}</div>
                     <div className="font-display text-base text-[var(--text-secondary)]">
                       {coinBalance != null ? `${coinBalance}` : "—"}
                     </div>
@@ -674,7 +677,7 @@ export default function PerfilPage() {
                 </div>
               </div>
               <p className="mt-4 text-xs text-[var(--text-faint)]">
-                Médias calculadas conforme você registrar check-ins diários e sessões de foco.
+                {t("profile.averagesHint", "Médias calculadas conforme você registrar check-ins diários e sessões de foco.")}
               </p>
             </div>
 
@@ -685,7 +688,7 @@ export default function PerfilPage() {
                 className="metric-card"
                 style={{ boxShadow: "0 0 20px -8px rgba(182,156,255,0.12)" }}
               >
-                <div className="metric-caption mb-1" style={{ color: "var(--purple)" }}>E-mail</div>
+                <div className="metric-caption mb-1" style={{ color: "var(--purple)" }}>{t("profile.fields.email", "E-mail")}</div>
                 <div className="truncate font-display text-sm text-[var(--text-secondary)]">
                   {email || "—"}
                 </div>
@@ -697,7 +700,7 @@ export default function PerfilPage() {
                 className="metric-card"
                 style={{ boxShadow: "0 0 20px -8px rgba(113,212,255,0.12)" }}
               >
-                <div className="metric-caption mb-1" style={{ color: "var(--accent)" }}>Membro desde</div>
+                <div className="metric-caption mb-1" style={{ color: "var(--accent)" }}>{t("profile.fields.memberSince", "Membro desde")}</div>
                 <div className="flex items-center gap-1.5 font-display text-sm text-[var(--text-secondary)]">
                   <CalendarDays size={13} />
                   <span>{createdAt}</span>
@@ -710,7 +713,7 @@ export default function PerfilPage() {
                 className="metric-card"
                 style={{ boxShadow: "0 0 20px -8px rgba(113,212,255,0.12)" }}
               >
-                <div className="metric-caption mb-1" style={{ color: "var(--accent)" }}>Nome de usuário</div>
+                <div className="metric-caption mb-1" style={{ color: "var(--accent)" }}>{t("profile.fields.username", "Nome de usuário")}</div>
                 <div className="flex items-center gap-1.5 font-display text-sm text-[var(--text-secondary)]">
                   <Mail size={13} />
                   <span>{username ? `@${username}` : "—"}</span>

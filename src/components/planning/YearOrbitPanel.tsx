@@ -8,6 +8,7 @@ import { isoToPlanDate, isoToPlanTime, type GoogleCalendarEvent } from "./google
 import { dayOfYear, isoWeekNumber } from "@/lib/planning/year-orbit";
 import { parseIsoKey, todayIso } from "@/lib/planning/dates";
 import type { OrbitChip } from "@/lib/planning/year-orbit";
+import { useLanguage } from "@/lib/language-context";
 
 export interface OrbitMilestone {
   date: string;
@@ -65,6 +66,7 @@ export function YearOrbitPanel({
   onDeletePlan,
   onQuickAdd,
 }: YearOrbitPanelProps) {
+  const { t } = useLanguage();
   const [filter, setFilter] = useState<FilterId>("all");
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("");
@@ -120,14 +122,14 @@ export function YearOrbitPanel({
       setTitle("");
       setTime("");
     } catch {
-      setError("Não foi possível adicionar. Tente novamente.");
+      setError(t("planner.quickAddError", "Não foi possível adicionar. Tente novamente."));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <aside className="orb-todo orb-hud" aria-label={`Agenda de ${date}`}>
+    <aside className="orb-todo orb-hud" aria-label={`${t("planner.agendaOf", "Agenda de")} ${date}`}>
       <div className="orb-todo-head">
         <div>
           <div className="orb-kicker">
@@ -139,17 +141,17 @@ export function YearOrbitPanel({
           </div>
         </div>
         <div className="orb-day-nav">
-          <button type="button" className="orb-nav-arrow" onClick={() => stepDay(-1)} aria-label="Dia anterior" title="Dia anterior">
+          <button type="button" className="orb-nav-arrow" onClick={() => stepDay(-1)} aria-label={t("planner.prevDay", "Dia anterior")} title={t("planner.prevDay", "Dia anterior")}>
             ↑
           </button>
-          <button type="button" className="orb-nav-arrow" onClick={() => stepDay(1)} aria-label="Próximo dia" title="Próximo dia">
+          <button type="button" className="orb-nav-arrow" onClick={() => stepDay(1)} aria-label={t("planner.nextDay", "Próximo dia")} title={t("planner.nextDay", "Próximo dia")}>
             ↓
           </button>
         </div>
       </div>
 
       <div className="orb-filter-row">
-        <div className="orb-filter-pills" role="group" aria-label="Filtrar itens">
+        <div className="orb-filter-pills" role="group" aria-label={t("planner.filterItems", "Filtrar itens")}>
           {FILTERS.map((f) => (
             <button
               key={f.id}
@@ -158,17 +160,17 @@ export function YearOrbitPanel({
               aria-pressed={filter === f.id}
               onClick={() => setFilter(f.id)}
             >
-              {f.label}
+              {t(`planner.filter.${f.id}`, f.label)}
             </button>
           ))}
         </div>
-        <div className="orb-task-count">{count} {count === 1 ? "item" : "itens"}</div>
+        <div className="orb-task-count">{count} {count === 1 ? t("planner.itemOne", "item") : t("planner.itemMany", "itens")}</div>
       </div>
 
       <div className="orb-task-list">
         {visible.length === 0 && !(showMilestones && dayMilestones.length > 0) ? (
           <p className="orb-empty">
-            Nenhuma entrada para {monthShort} {day}. Adicione um marco, evento ou tarefa abaixo.
+            {t("planner.noEntriesPrefix", "Nenhuma entrada para")} {monthShort} {day}. {t("planner.noEntriesSuffix", "Adicione um marco, evento ou tarefa abaixo.")}
           </p>
         ) : null}
         {visible.map((plan) => {
@@ -180,13 +182,13 @@ export function YearOrbitPanel({
                 type="button"
                 className="orb-check"
                 style={{ borderColor: color, background: done ? color : "transparent", color: "#050608" }}
-                aria-label={done ? `Reabrir ${plan.title}` : `Concluir ${plan.title}`}
+                aria-label={done ? `${t("planner.reopen", "Reabrir")} ${plan.title}` : `${t("planner.complete", "Concluir")} ${plan.title}`}
                 aria-pressed={done}
                 onClick={() => { if (onToggleCompleted) void onToggleCompleted(plan, !done).catch(() => {}); }}
               >
                 {done ? <Check size={11} strokeWidth={3} /> : null}
               </button>
-              <button type="button" className="orb-task-body" onClick={() => onEditPlan?.(plan)} title="Editar">
+              <button type="button" className="orb-task-body" onClick={() => onEditPlan?.(plan)} title={t("planner.edit", "Editar")}>
                 <span className="orb-task-title">{plan.title}</span>
                 <span className="orb-task-meta">
                   <i style={{ background: color }} aria-hidden="true" />
@@ -198,7 +200,7 @@ export function YearOrbitPanel({
                 <button
                   type="button"
                   className="orb-task-del"
-                  aria-label={`Excluir ${plan.title}`}
+                  aria-label={`${t("planner.delete", "Excluir")} ${plan.title}`}
                   onClick={() => onDeletePlan(plan)}
                 >
                   <X size={12} />
@@ -210,7 +212,7 @@ export function YearOrbitPanel({
         {showGoogle
           ? dayGoogle.map((ev) => {
               const meta = [
-                ev.isAllDay ? "Dia inteiro" : isoToPlanTime(ev.startAt),
+                ev.isAllDay ? t("planner.allDay", "Dia inteiro") : isoToPlanTime(ev.startAt),
               ].filter(Boolean).join(" · ");
               const body = (
                 <>
@@ -233,7 +235,7 @@ export function YearOrbitPanel({
                   href={ev.htmlLink}
                   target="_blank"
                   rel="noreferrer"
-                  title="Abrir no Google Calendar"
+                  title={t("planner.openInGoogleCalendar", "Abrir no Google Calendar")}
                 >
                   {body}
                   <span className="orb-task-del" aria-hidden="true"><CalendarSync size={12} /></span>
@@ -253,7 +255,7 @@ export function YearOrbitPanel({
                   <span className="orb-task-title">{m.title}</span>
                   <span className="orb-task-meta">
                     <i style={{ background: "#fbbf24" }} aria-hidden="true" />
-                    PRAZO DA META
+                    {t("planner.goalDeadlineBadge", "PRAZO DA META")}
                   </span>
                 </div>
               </div>
@@ -267,7 +269,7 @@ export function YearOrbitPanel({
             <input
               type="text"
               className="orb-text-input"
-              placeholder="Adicionar tarefa ou evento..."
+              placeholder={t("planner.quickAddPlaceholder", "Adicionar tarefa ou evento...")}
               maxLength={64}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -278,11 +280,11 @@ export function YearOrbitPanel({
               className="orb-time-input"
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              aria-label="Hora (opcional)"
+              aria-label={t("planner.timeOptional", "Hora (opcional)")}
             />
           </div>
           <div className="orb-form-bottom">
-            <div className="orb-cat-selector" role="group" aria-label="Tipo de item">
+            <div className="orb-cat-selector" role="group" aria-label={t("planner.itemType", "Tipo de item")}>
               {CHIPS.map((c) => (
                 <button
                   key={c.id}
@@ -292,12 +294,12 @@ export function YearOrbitPanel({
                   onClick={() => setChip(c.id)}
                 >
                   <span className="orb-cat-dot" style={{ background: c.color }} aria-hidden="true" />
-                  {c.label}
+                  {t(`planner.chip.${c.id}`, c.label)}
                 </button>
               ))}
             </div>
             <button type="submit" className="orb-add-btn" disabled={busy || !title.trim()}>
-              {busy ? "…" : "+ ADICIONAR"}
+              {busy ? "…" : t("planner.addBtn", "+ ADICIONAR")}
             </button>
           </div>
           {error ? <p className="orb-form-error" role="alert">{error}</p> : null}

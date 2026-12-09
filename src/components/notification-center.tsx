@@ -29,6 +29,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api } from "@/lib/api-client";
+import { useLanguage } from "@/lib/language-context";
 import type { AppNotification, NotificationType } from "@/lib/db/notifications";
 
 type Filter = "all" | "unread";
@@ -121,6 +122,7 @@ function NotificationItem({
   onOpen: (notification: AppNotification) => void;
   onDismiss: (notification: AppNotification) => void;
 }) {
+  const { t } = useLanguage();
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const Icon = NOTIFICATION_ICONS[notification.type] ?? CircleUserRound;
   const unread = notification.readAt === null;
@@ -165,7 +167,7 @@ function NotificationItem({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="truncate text-sm font-semibold text-slate-100">{notification.title}</span>
-            {unread && <span className="h-2 w-2 shrink-0 rounded-full bg-cyan-200 shadow-[0_0_10px_rgba(103,232,249,.8)]" aria-label="Não lida" />}
+            {unread && <span className="h-2 w-2 shrink-0 rounded-full bg-cyan-200 shadow-[0_0_10px_rgba(103,232,249,.8)]" aria-label={t("notifications.unreadDot", "Não lida")} />}
           </span>
           <span className="mt-1 line-clamp-1 block text-xs text-slate-300/75">{notification.body}</span>
           <span className="mt-1.5 flex items-center gap-1 text-[10px] text-slate-400"><Clock3 size={11} aria-hidden="true" />{relativeTime(notification.createdAt)}</span>
@@ -185,6 +187,7 @@ function NotificationItem({
 
 export function NotificationCenter() {
   const router = useRouter();
+  const { t } = useLanguage();
   const reduced = useReducedMotion();
   const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -222,7 +225,7 @@ export function NotificationCenter() {
         initialUnreadRef.current = response.unreadCount;
       }
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Não foi possível carregar as notificações.");
+      setError(loadError instanceof Error ? loadError.message : t("notifications.errors.load", "Não foi possível carregar as notificações."));
     } finally {
       setLoading(false);
       setLoadingMore(false);
@@ -295,7 +298,7 @@ export function NotificationCenter() {
       setOpen(false);
       router.push(notificationHref(notification));
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : "Não foi possível atualizar a notificação.");
+      setError(actionError instanceof Error ? actionError.message : t("notifications.errors.update", "Não foi possível atualizar a notificação."));
     }
   };
 
@@ -309,7 +312,7 @@ export function NotificationCenter() {
       });
       if (!notification.readAt) setUnreadCount((count) => Math.max(0, count - 1));
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : "Não foi possível dispensar a notificação.");
+      setError(actionError instanceof Error ? actionError.message : t("notifications.errors.dismiss", "Não foi possível dispensar a notificação."));
     }
   };
 
@@ -324,7 +327,7 @@ export function NotificationCenter() {
       });
       setUnreadCount(0);
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : "Não foi possível marcar as notificações como lidas.");
+      setError(actionError instanceof Error ? actionError.message : t("notifications.errors.markAllRead", "Não foi possível marcar as notificações como lidas."));
     }
   };
 
@@ -387,7 +390,7 @@ export function NotificationCenter() {
           <motion.div
             ref={panelRef}
             role="dialog"
-            aria-label="Notificações"
+            aria-label={t("notifications.title", "Notificações")}
             initial={reduced
               ? { opacity: 0 }
               : { opacity: 0, rotateX: -12, z: -16, scale: 0.96, y: -4 }}
@@ -404,8 +407,8 @@ export function NotificationCenter() {
             <div className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-white/20 md:hidden" aria-hidden="true" />
             <header className="flex items-center justify-between gap-3 px-1 pb-3">
               <div className="min-w-0">
-                <h2 className="font-display text-base font-semibold text-slate-100">Notificações</h2>
-                <p className="mt-0.5 text-[11px] text-slate-400">{unreadCount} não lidas</p>
+                <h2 className="font-display text-base font-semibold text-slate-100">{t("notifications.title", "Notificações")}</h2>
+                <p className="mt-0.5 text-[11px] text-slate-400">{unreadCount} {t("notifications.unreadCount", "não lidas")}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <button
@@ -415,11 +418,11 @@ export function NotificationCenter() {
                   className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-transparent px-2.5 py-1 text-[12px]! leading-none! font-medium! text-white/70 transition hover:bg-white/[.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-white/70"
                 >
                   <CheckCheck size={14} aria-hidden="true" />
-                  Marcar como lidas
+                  {t("notifications.markAllRead", "Marcar como lidas")}
                 </button>
                 <button
                   type="button"
-                  aria-label="Fechar notificações"
+                  aria-label={t("notifications.close", "Fechar notificações")}
                   onClick={() => { restoreFocusRef.current = true; setOpen(false); }}
                   className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
                 >
@@ -429,7 +432,7 @@ export function NotificationCenter() {
             </header>
 
             <div className="mb-2 flex items-center justify-between border-b border-white/[.08] px-1 pb-2">
-              <div className="flex gap-1" role="tablist" aria-label="Filtrar notificações">
+              <div className="flex gap-1" role="tablist" aria-label={t("notifications.filterAria", "Filtrar notificações")}>
                 {(["all", "unread"] as const).map((value) => (
                   <button
                     key={value}
@@ -439,15 +442,15 @@ export function NotificationCenter() {
                     onClick={() => setFilter(value)}
                     className={`rounded-lg px-2.5 py-1 text-[11px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 ${filter === value ? "bg-cyan-200/10 font-semibold text-cyan-100" : "text-slate-400 hover:text-white"}`}
                   >
-                    {value === "all" ? "Todas" : "Não lidas"}
+                    {value === "all" ? t("notifications.filterAll", "Todas") : t("notifications.filterUnread", "Não lidas")}
                   </button>
                 ))}
               </div>
               <button
                 type="button"
                 onClick={() => { setOpen(false); router.push("/configuracoes#lembretes"); }}
-                aria-label="Abrir configurações de lembretes"
-                title="Configurações de lembretes"
+                aria-label={t("notifications.reminderSettingsAria", "Abrir configurações de lembretes")}
+                title={t("notifications.reminderSettings", "Configurações de lembretes")}
                 className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
               >
                 <Settings size={15} aria-hidden="true" />
@@ -459,33 +462,33 @@ export function NotificationCenter() {
                 <div role="alert" className="mb-3 rounded-xl border border-rose-300/20 bg-rose-300/[.07] p-3 text-xs text-rose-100">
                   <p>{error}</p>
                   <button type="button" onClick={() => void loadNotifications()} className="mt-2 inline-flex items-center gap-1 font-semibold hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-200">
-                    <RotateCw size={12} aria-hidden="true" /> Tentar novamente
+                    <RotateCw size={12} aria-hidden="true" /> {t("notifications.retry", "Tentar novamente")}
                   </button>
                 </div>
               )}
               {loading ? (
-                <div className="space-y-2 py-1" aria-label="Carregando notificações" aria-busy="true">
+                <div className="space-y-2 py-1" aria-label={t("notifications.loading", "Carregando notificações")} aria-busy="true">
                   {[0, 1, 2].map((row) => <div key={row} className="h-[76px] animate-pulse rounded-xl border border-white/[.06] bg-white/[.03]" />)}
                 </div>
               ) : visibleItems.length === 0 ? (
                 <div className="flex min-h-44 flex-col items-center justify-center px-6 text-center">
                   <span className="mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-cyan-100/10 bg-cyan-100/[.05] text-cyan-100/80"><Bell size={20} aria-hidden="true" /></span>
-                  <p className="text-sm font-semibold text-slate-200">Tudo em dia</p>
-                  <p className="mt-1 max-w-[230px] text-xs leading-5 text-slate-400">Quando houver novidades importantes, elas aparecerão aqui.</p>
+                  <p className="text-sm font-semibold text-slate-200">{t("notifications.emptyTitle", "Tudo em dia")}</p>
+                  <p className="mt-1 max-w-[230px] text-xs leading-5 text-slate-400">{t("notifications.emptyBody", "Quando houver novidades importantes, elas aparecerão aqui.")}</p>
                 </div>
               ) : (
                 <>
                   {todayItems.length > 0 && (
-                    <section aria-label="Hoje">
-                      <h3 className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[.16em] text-slate-400">Hoje</h3>
+                    <section aria-label={t("notifications.today", "Hoje")}>
+                      <h3 className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[.16em] text-slate-400">{t("notifications.today", "Hoje")}</h3>
                       {todayItems.map((item, index) => (
                         <NotificationItem key={item.id} notification={item} index={index} reduced={Boolean(reduced)} onOpen={(value) => void openNotification(value)} onDismiss={(value) => void dismiss(value)} />
                       ))}
                     </section>
                   )}
                   {olderItems.length > 0 && (
-                    <section aria-label="Antes">
-                      <h3 className="mb-2 mt-3 px-1 text-[10px] font-semibold uppercase tracking-[.16em] text-slate-400">Antes</h3>
+                    <section aria-label={t("notifications.earlier", "Antes")}>
+                      <h3 className="mb-2 mt-3 px-1 text-[10px] font-semibold uppercase tracking-[.16em] text-slate-400">{t("notifications.earlier", "Antes")}</h3>
                       {olderItems.map((item, index) => (
                         <NotificationItem key={item.id} notification={item} index={todayItems.length + index} reduced={Boolean(reduced)} onOpen={(value) => void openNotification(value)} onDismiss={(value) => void dismiss(value)} />
                       ))}
@@ -499,7 +502,7 @@ export function NotificationCenter() {
                       className="mb-1 flex w-full items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-100/[.06] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
                     >
                       {loadingMore ? <RotateCw size={13} className="animate-spin" aria-hidden="true" /> : null}
-                      Ver todas
+                      {t("notifications.seeAll", "Ver todas")}
                     </button>
                   )}
                 </>

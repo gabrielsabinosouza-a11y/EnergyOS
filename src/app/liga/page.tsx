@@ -12,6 +12,7 @@ import Link from "next/link";
 import { CoinIcon } from "@/components/coin-icon";
 import { XpIcon } from "@/components/xp-icon";
 import { AppShell } from "@/components/app-shell";
+import { useLanguage } from "@/lib/language-context";
 import { api } from "@/lib/api-client";
 import { ProfileModal } from "@/components/profile-modal";
 import { AvatarWithFrame } from "@/components/avatar";
@@ -103,6 +104,7 @@ function Avatar({ photoUrl, name, size = 32, equippedDecorationId }: { photoUrl?
 
 export default function LigaPage() {
   const { user, loading } = useAuthRedirect({ ifGuest: "/" });
+  const { t } = useLanguage();
   const [snapshot, setSnapshot] = useState<LeagueNewSnapshot | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -117,7 +119,7 @@ export default function LigaPage() {
       const data = await api.getLeagueNew();
       setSnapshot(data);
     } catch {
-      setError("Erro ao carregar dados da liga.");
+      setError(t("league.errors.load", "Erro ao carregar dados da liga."));
     } finally {
       setLoadingData(false);
     }
@@ -158,14 +160,14 @@ export default function LigaPage() {
         <main className="min-h-screen px-5 py-10 sm:px-8 lg:px-12">
           <div className="mx-auto max-w-lg py-32 text-center">
             <p role="alert" className="text-sm text-red-400">
-              {error ?? "Não foi possível carregar a liga."}
+              {error ?? t("league.errors.loadFallback", "Não foi possível carregar a liga.")}
             </p>
             <button
               type="button"
               onClick={() => void fetchData()}
               className="mt-4 rounded-lg border border-[var(--border-subtle)] px-4 py-2 text-sm text-[var(--text)] transition-colors hover:bg-[var(--bg-surface-hover)]"
             >
-              Tentar novamente
+              {t("league.retry", "Tentar novamente")}
             </button>
           </div>
         </main>
@@ -191,10 +193,10 @@ export default function LigaPage() {
   const zoneCutoff = isRewardOnlyTier ? REWARD_ZONE_SIZE : LEAGUE_PROMOTION_CUTOFFS[snapshot.currentTier];
   
   const promotionText = nextTier
-    ? `Fique no Top ${zoneCutoff} para avançar para ${TIER_CONFIG[nextTier].label}.`
+    ? t("league.promotion.top", "Fique no Top ") + zoneCutoff + t("league.promotion.toReach", " para avançar para ") + TIER_CONFIG[nextTier].label + "."
     : isRewardOnlyTier
-      ? `Os ${REWARD_ZONE_SIZE} primeiros recebem as maiores recompensas da liga.`
-      : "Lendas é o tier mais alto. Os três primeiros recebem as maiores recompensas da liga.";
+      ? t("league.promotion.rewardOnly", "Os ") + REWARD_ZONE_SIZE + t("league.promotion.rewardOnlySuffix", " primeiros recebem as maiores recompensas da liga.")
+      : t("league.promotion.legends", "Lendas é o tier mais alto. Os três primeiros recebem as maiores recompensas da liga.");
   const heroBackground = isObsidian
     ? "linear-gradient(135deg, #12071F 0%, #211038 52%, #12071F 100%)"
     : isLegends
@@ -207,11 +209,11 @@ export default function LigaPage() {
         {/* Header */}
         <header className="mb-8 flex items-center gap-3">
           <Link href="/dashboard" className="flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--text)] transition-colors">
-            <ChevronLeft size={18} /> Voltar
+            <ChevronLeft size={18} /> {t("league.back", "Voltar")}
           </Link>
           <div className="ml-auto" />
           <Trophy size={18} className="text-[var(--accent)]" />
-          <span className="font-display text-xl font-semibold tracking-[-0.04em]">Liga</span>
+          <span className="font-display text-xl font-semibold tracking-[-0.04em]">{t("league.title", "Liga")}</span>
         </header>
 
         {/* Tier hero */}
@@ -241,7 +243,7 @@ export default function LigaPage() {
                     <p className="mt-0.5 text-sm text-[var(--text-muted)]">{tierCfg.description}</p>
                     {isObsidian && (
                       <p className="mt-1.5 flex items-center gap-1 text-[10px] text-purple-300">
-                        <Crown size={11} /> Os melhores avançam para <strong>Lendas</strong>
+                        <Crown size={11} /> {t("league.hero.advanceTo", "Os melhores avançam para")} <strong>Lendas</strong>
                       </p>
                     )}
                   </div>
@@ -250,7 +252,7 @@ export default function LigaPage() {
                 <div className="flex flex-col items-start gap-2 sm:items-end">
                   {userMember && (
                     <div className="text-right">
-                      <p className="text-[10px] text-[var(--text-faint)] mb-0.5">SEU XP</p>
+                      <p className="text-[10px] text-[var(--text-faint)] mb-0.5">{t("league.yourXp", "SEU XP")}</p>
                       <div className="flex items-center justify-end gap-1">
                         <XpIcon size={16} />
                         <span className="font-mono text-xl font-bold" style={{ color: tierCfg.color }}>
@@ -261,7 +263,7 @@ export default function LigaPage() {
                   )}
                   <div className="flex items-center gap-1.5">
                     <Clock size={12} className="text-[var(--text-faint)]" />
-                    <p className="text-[10px] text-[var(--text-faint)]">RESET EM</p>
+                    <p className="text-[10px] text-[var(--text-faint)]">{t("league.resetIn", "RESET EM")}</p>
                     <motion.span
                       animate={{ opacity: [0.7, 1, 0.7] }} transition={{ duration: 1.5, repeat: Infinity }}
                       className="font-mono text-sm font-bold" style={{ color: tierCfg.color }}
@@ -314,7 +316,7 @@ export default function LigaPage() {
           <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="mb-8">
             <div className="mb-3 flex items-center gap-2">
               <Sparkles size={15} className="text-amber-400" />
-              <span className="eyebrow" style={{ color: "#fbbf24" }}>FOCANDO AGORA</span>
+              <span className="eyebrow" style={{ color: "#fbbf24" }}>{t("league.focusingNow", "FOCANDO AGORA")}</span>
             </div>
             <div className="flex flex-wrap gap-2">
               {snapshot.liveCohort!.members.map((m, i) => (
@@ -340,14 +342,14 @@ export default function LigaPage() {
         <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="mb-8">
           <div className="mb-4 flex items-center gap-2">
             <TrendingUp size={16} />
-            <span className="eyebrow">RANKING DA SEMANA</span>
+            <span className="eyebrow">{t("league.weeklyRanking", "RANKING DA SEMANA")}</span>
           </div>
 
           <div className="panel p-0 overflow-hidden">
             <div className="grid grid-cols-[56px_1fr_80px_32px] gap-2 border-b border-[var(--border-subtle)] px-4 py-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
-              <span className="text-center">Pos</span>
-              <span>Usuário</span>
-              <span className="text-right">XP</span>
+              <span className="text-center">{t("league.pos", "Pos")}</span>
+              <span>{t("league.user", "Usuário")}</span>
+              <span className="text-right">{t("league.xp", "XP")}</span>
               <span />
             </div>
 
@@ -394,7 +396,7 @@ export default function LigaPage() {
                           )}
                           {(member.isPremium ?? member.profile?.isPremium) && <PremiumBadge compact />}
                         </p>
-                        {isMe && <p className="text-[8px] text-amber-400">você</p>}
+                        {isMe && <p className="text-[8px] text-amber-400">{t("league.you", "você")}</p>}
                       </div>
                     </div>
 
@@ -425,7 +427,9 @@ export default function LigaPage() {
                       <div className="flex items-center gap-2 px-4 py-2">
                         <div className="h-px flex-1 bg-green-400/30" />
                         <span className="text-[10px] text-green-400 whitespace-nowrap">
-                          {isRewardOnlyTier ? `Zona de Recompensa (Top ${REWARD_ZONE_SIZE})` : `Zona de Promoção (Top ${zoneCutoff})`}
+                          {isRewardOnlyTier
+                            ? t("league.zone.reward", "Zona de Recompensa") + ` (Top ${REWARD_ZONE_SIZE})`
+                            : t("league.zone.promotion", "Zona de Promoção") + ` (Top ${zoneCutoff})`}
                         </span>
                       </div>
                     )}
@@ -434,7 +438,7 @@ export default function LigaPage() {
                       snapshot.currentTier !== "BRONZE" && (
                         <div className="flex items-center gap-2 px-4 py-2">
                           <span className="text-[10px] text-red-400 whitespace-nowrap">
-                            Rebaixamento (#{DEMOTION_START_RANK}+)
+                            {t("league.zone.demotion", "Rebaixamento") + ` (#${DEMOTION_START_RANK}+)`}
                           </span>
                           <div className="h-px flex-1 bg-red-400/30" />
                         </div>
@@ -450,7 +454,7 @@ export default function LigaPage() {
             <div className="mt-3 flex items-center gap-2 px-1">
               <div className="h-px flex-1 bg-amber-400/30" />
               <span className="text-[10px] text-amber-400 whitespace-nowrap">
-                {isLegends ? "Sem promoção — Lendas é o topo" : "Zona de Recompensa: Top " + REWARD_ZONE_SIZE}
+                {isLegends ? t("league.legend.noPromotion", "Sem promoção — Lendas é o topo") : t("league.zone.reward", "Zona de Recompensa") + ": Top " + REWARD_ZONE_SIZE}
               </span>
             </div>
           )}
@@ -461,37 +465,37 @@ export default function LigaPage() {
           <div className="panel p-5">
             <div className="mb-3 flex items-center gap-2">
               <Users size={15} />
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">SOBRE SEU TIER</span>
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">{t("league.aboutTier", "SOBRE SEU TIER")}</span>
             </div>
             <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
               {promotionText}
             </p>
             <div className="mt-3 flex flex-col gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-3">
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--text-faint)]">Recompensas do pódio</p>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--text-faint)]">{t("league.podiumRewards", "Recompensas do pódio")}</p>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5 font-medium text-[var(--text)]">
-                  <Image src="/places/first_place.png" alt="1º" width={16} height={16} style={{ width: 16, height: 16 }} unoptimized draggable={false} /> 1º lugar
+                  <Image src="/places/first_place.png" alt="1º" width={16} height={16} style={{ width: 16, height: 16 }} unoptimized draggable={false} /> {t("league.firstPlace", "1º lugar")}
                 </span>
-                <span className="flex items-center gap-1 font-mono font-bold" style={{ color: tierCfg.color }}><CoinIcon size={13} />{rewards[0]} moedas</span>
+                <span className="flex items-center gap-1 font-mono font-bold" style={{ color: tierCfg.color }}><CoinIcon size={13} />{rewards[0]} {t("league.coins", "moedas")}</span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5 font-medium text-[var(--text)]">
-                  <Image src="/places/second_place.png" alt="2º" width={16} height={16} style={{ width: 16, height: 16 }} unoptimized draggable={false} /> 2º lugar
+                  <Image src="/places/second_place.png" alt="2º" width={16} height={16} style={{ width: 16, height: 16 }} unoptimized draggable={false} /> {t("league.secondPlace", "2º lugar")}
                 </span>
-                <span className="flex items-center gap-1 font-mono font-bold" style={{ color: tierCfg.color }}><CoinIcon size={13} />{rewards[1]} moedas</span>
+                <span className="flex items-center gap-1 font-mono font-bold" style={{ color: tierCfg.color }}><CoinIcon size={13} />{rewards[1]} {t("league.coins", "moedas")}</span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5 font-medium text-[var(--text)]">
-                  <Image src="/places/third_place.png" alt="3º" width={16} height={16} style={{ width: 16, height: 16 }} unoptimized draggable={false} /> 3º lugar
+                  <Image src="/places/third_place.png" alt="3º" width={16} height={16} style={{ width: 16, height: 16 }} unoptimized draggable={false} /> {t("league.thirdPlace", "3º lugar")}
                 </span>
-                <span className="flex items-center gap-1 font-mono font-bold" style={{ color: tierCfg.color }}><CoinIcon size={13} />{rewards[2]} moedas</span>
+                <span className="flex items-center gap-1 font-mono font-bold" style={{ color: tierCfg.color }}><CoinIcon size={13} />{rewards[2]} {t("league.coins", "moedas")}</span>
               </div>
             </div>
             {nextTier && (() => {
               const next = TIER_CONFIG[nextTier];
               return (
                 <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
-                  <p className="mb-2 text-[10px] text-[var(--text-faint)]">Próximo tier</p>
+                  <p className="mb-2 text-[10px] text-[var(--text-faint)]">{t("league.nextTier", "Próximo tier")}</p>
                   <div className="flex items-center gap-2">
                     <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg"
                       style={{ background: `${next.color}20`, border: `1px solid ${next.color}30` }}>
@@ -512,44 +516,44 @@ export default function LigaPage() {
           <div className="panel p-5">
             <div className="mb-3 flex items-center gap-2">
               <TrendingUp size={15} />
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">SUA POSIÇÃO</span>
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">{t("league.yourPosition", "SUA POSIÇÃO")}</span>
             </div>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[var(--text-faint)]">Ranking atual</span>
+                <span className="text-[10px] text-[var(--text-faint)]">{t("league.currentRank", "Ranking atual")}</span>
                 <span className="font-mono text-xl font-bold" style={{ color: tierCfg.color }}>
                   {displayRank !== null ? `#${displayRank}` : "—"}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[var(--text-faint)]">Membros no grupo</span>
+                <span className="text-[10px] text-[var(--text-faint)]">{t("league.groupMembers", "Membros no grupo")}</span>
                 <span className="font-mono text-sm">{snapshot.members.length}</span>
               </div>
               {userZone === "promotion" && (
                 <div className="rounded-xl border border-green-500/20 bg-green-500/10 p-3">
                   <p className="flex items-center gap-1 text-[10px] font-medium text-green-400">
-                    <ArrowUp size={11} /> Zona de promoção
+                    <ArrowUp size={11} /> {t("league.zonePromotion", "Zona de promoção")}
                   </p>
                 </div>
               )}
               {userZone === "reward" && (
                 <div className="rounded-xl border border-green-500/20 bg-green-500/10 p-3">
                   <p className="flex items-center gap-1 text-[10px] font-medium text-green-400">
-                    <ArrowUp size={11} /> Zona de recompensa
+                    <ArrowUp size={11} /> {t("league.zoneReward", "Zona de recompensa")}
                   </p>
                 </div>
               )}
               {userZone === "safe" && (
                 <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
                   <p className="flex items-center gap-1 text-[10px] font-medium text-[var(--text-muted)]">
-                    <Minus size={11} /> Zona segura
+                    <Minus size={11} /> {t("league.zoneSafe", "Zona segura")}
                   </p>
                 </div>
               )}
               {userZone === "demotion" && (
                 <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3">
                   <p className="flex items-center gap-1 text-[10px] font-medium text-red-400">
-                    <ArrowDown size={11} /> Cuidado: zona de rebaixamento
+                    <ArrowDown size={11} /> {t("league.zoneDemotionWarning", "Cuidado: zona de rebaixamento")}
                   </p>
                 </div>
               )}

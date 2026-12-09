@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { Crown } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/animated-number";
+import { useLanguage } from "@/lib/language-context";
 import { NOT_ENOUGH_PATTERNS_MESSAGE, GOLD, type SleepFocusResult, type BucketFocusStat } from "@/lib/sono";
 
 const BAR_MAX_PX = 132;
@@ -20,6 +21,7 @@ export function SonoFocusByBucket({
   showLowDataMessage: boolean;
 }) {
   const reduced = useReducedMotion() ?? false;
+  const { t } = useLanguage();
 
   return (
     <div>
@@ -36,7 +38,7 @@ export function SonoFocusByBucket({
       </div>
 
       <p className="mt-4 text-center text-[11px] text-[var(--text-muted)]">
-        Cada média considera apenas dias com check-in registrado.
+        {t("sono.avgNote", "Cada média considera apenas dias com check-in registrado.")}
       </p>
     </div>
   );
@@ -44,6 +46,7 @@ export function SonoFocusByBucket({
 
 function BucketCard({ stat, index, reduced }: { stat: BucketFocusStat; index: number; reduced: boolean }) {
   const { bucket, avgFocusMinutes, days, barPercent, highlighted, empty } = stat;
+  const { t } = useLanguage();
   const barPx = empty ? 0 : Math.max(4, (barPercent / 100) * BAR_MAX_PX);
   const avg = Math.round(avgFocusMinutes);
 
@@ -63,7 +66,7 @@ function BucketCard({ stat, index, reduced }: { stat: BucketFocusStat; index: nu
       {/* crown */}
       {highlighted && (
         <motion.span
-          aria-label="Melhor pílula"
+          aria-label={t("sono.bestPill", "Melhor pílula")}
           initial={reduced ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.3, y: 4 }}
           animate={reduced ? { opacity: 1, scale: 1 } : { opacity: 1, scale: [0.3, 1.15, 1], y: [4, 0, 0] }}
           transition={{ duration: reduced ? 0 : 0.5, delay: reduced ? 0 : index * 0.06 + 0.25, ease: "easeOut" }}
@@ -83,7 +86,7 @@ function BucketCard({ stat, index, reduced }: { stat: BucketFocusStat; index: nu
       {/* área da barra (mesma baseline) */}
       <div className="flex h-[132px] w-full items-end justify-center pt-4">
         {empty ? (
-          <span className="mb-1 font-mono text-[11px] text-[var(--text-faint)]">sem dados</span>
+          <span className="mb-1 font-mono text-[11px] text-[var(--text-faint)]">{t("sono.noData", "sem dados")}</span>
         ) : (
           <motion.span
             className="block w-[42%] max-w-[44px] rounded-t-md rounded-b-[4px]"
@@ -107,13 +110,13 @@ function BucketCard({ stat, index, reduced }: { stat: BucketFocusStat; index: nu
           <span className="font-mono text-xl font-semibold tabular-nums text-[var(--text)]">
             <AnimatedNumber value={avg} format={(n) => Math.round(n).toLocaleString("pt-BR")} />
           </span>
-          <span className="font-mono text-[11px] text-[var(--text-muted)]">min</span>
+          <span className="font-mono text-[11px] text-[var(--text-muted)]">{t("sono.minUnit", "min")}</span>
         </span>
       )}
 
       <span className="mt-0.5 text-xs font-medium text-[var(--text-secondary)]">{bucket.label}</span>
       <span className="font-mono text-[10px] text-[var(--text-muted)]">
-        {empty ? "sem dados" : `${days} ${days === 1 ? "dia" : "dias"}`}
+        {empty ? t("sono.noData", "sem dados") : `${days} ${days === 1 ? t("sono.dayOne", "dia") : t("sono.dayMany", "dias")}`}
       </span>
     </motion.div>
   );

@@ -57,6 +57,7 @@ import { formatRemaining } from "@/components/xp-boost/xp-boost-indicator";
 import { XP_BOOST_INVENTORY_EVENT } from "@/lib/xp-boost-events";
 import { useSeason } from "@/components/seasonal/season-provider";
 import { markStoreSeen } from "@/lib/store-seen";
+import { useLanguage } from "@/lib/language-context";
 import {
   SEASONS,
   SEASONAL_AURAS,
@@ -329,6 +330,7 @@ function StoreItemCard({
   reduced: boolean;
   balance: number;
 }) {
+  const { t } = useLanguage();
   const c = RARITY_COLORS[rarityOf(item.rarity)];
   const isProcessing = processing === item.id;
 
@@ -381,7 +383,7 @@ function StoreItemCard({
             style={{ background: c.bg, color: c.border, border: `1px solid ${c.border}33` }}
             data-rarity={rarityOf(item.rarity)}
           >
-            {c.label}
+            {t(`store.rarity.${rarityOf(item.rarity)}`, c.label)}
           </span>
 
           {error && (
@@ -458,6 +460,7 @@ function DecorationModal({
   balance: number;
 }) {
   const c = RARITY_COLORS[rarityOf(item.rarity)];
+  const { t } = useLanguage();
   const isProcessing = processing === item.id;
   const avatarSize = 88;
   const frameAsset = FRAME_ASSETS[item.id];
@@ -520,7 +523,7 @@ function DecorationModal({
               style={{ background: c.bg, color: c.border }}
               data-rarity={rarityOf(item.rarity)}
             >
-              {c.label}
+              {t(`store.rarity.${rarityOf(item.rarity)}`, c.label)}
             </span>
           </div>
         </div>
@@ -554,7 +557,7 @@ function DecorationModal({
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition"
               style={{ background: c.bg, color: c.border }}
             >
-              {isProcessing ? <Loader2 size={13} className="animate-spin" /> : "Equipar"}
+              {isProcessing ? <Loader2 size={13} className="animate-spin" /> : t("store.equip", "Equipar")}
             </button>
           ) : (
             <div className="flex-1">
@@ -573,7 +576,7 @@ function DecorationModal({
             onClick={onClose}
             className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-2.5 text-xs text-[var(--text-muted)] transition hover:bg-white/[0.06]"
           >
-            Fechar
+            {t("store.close", "Fechar")}
           </button>
         </div>
       </div>
@@ -720,6 +723,7 @@ function SeasonalAuraCard({
   onBuy: () => void;
   balance: number;
 }) {
+  const { t } = useLanguage();
   const def = SEASONAL_AURAS.find((a) => a.id === auraId);
   if (!def) return null;
   const info = AURA_DEFS[auraId as EnergyType];
@@ -746,8 +750,8 @@ function SeasonalAuraCard({
           className="relative flex h-full w-full flex-col items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-center backdrop-blur-md"
         >
           <div className="flex items-center gap-1 self-start">
-            {isNew && <SeasonalChip color="#ffd76b">Novo</SeasonalChip>}
-            <SeasonalChip color={def ? "#ff8a3d" : "#ffd76b"}>Exclusivo</SeasonalChip>
+            {isNew && <SeasonalChip color="#ffd76b">{t("store.seasonal.new", "Novo")}</SeasonalChip>}
+            <SeasonalChip color={def ? "#ff8a3d" : "#ffd76b"}>{t("store.seasonal.exclusive", "Exclusivo")}</SeasonalChip>
           </div>
 
           <div className="relative flex h-16 w-16 items-center justify-center">
@@ -777,7 +781,7 @@ function SeasonalAuraCard({
             style={{ background: c.bg, color: c.border, border: `1px solid ${c.border}33` }}
             data-rarity={info?.rarity ?? "epic"}
           >
-            {info ? AURA_RARITY_LABELS[info.rarity] : "Épica"}
+            {info ? t(`store.rarity.${info.rarity}`, AURA_RARITY_LABELS[info.rarity]) : t("store.rarity.epic", "Épica")}
           </span>
 
           {error && (
@@ -856,6 +860,7 @@ function SeasonalFrameCard({
   balance: number;
 }) {
   const c = RARITY_COLORS[rarityOf(item.rarity)];
+  const { t } = useLanguage();
   const isProcessing = processing === item.id;
 
   return (
@@ -872,8 +877,8 @@ function SeasonalFrameCard({
           className="relative flex h-full w-full cursor-pointer flex-col items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-center backdrop-blur-md"
         >
           <div className="flex items-center gap-1 self-start">
-            {isNew && <SeasonalChip color="#ffd76b">Novo</SeasonalChip>}
-            <SeasonalChip color="#ff8a3d">Exclusivo</SeasonalChip>
+            {isNew && <SeasonalChip color="#ffd76b">{t("store.seasonal.new", "Novo")}</SeasonalChip>}
+            <SeasonalChip color="#ff8a3d">{t("store.seasonal.exclusive", "Exclusivo")}</SeasonalChip>
           </div>
 
           <div
@@ -902,7 +907,7 @@ function SeasonalFrameCard({
             style={{ background: c.bg, color: c.border, border: `1px solid ${c.border}33` }}
             data-rarity={rarityOf(item.rarity)}
           >
-            {c.label}
+            {t(`store.rarity.${rarityOf(item.rarity)}`, c.label)}
           </span>
 
           {error && (
@@ -956,6 +961,7 @@ function SeasonalFrameCard({
 
 export default function LojaPage() {
   const { user, loading: authLoading } = useAuthRedirect({ ifGuest: "/" });
+  const { t } = useLanguage();
   const [store, setStore] = useState<{
     items: StoreItem[];
     balance: number;
@@ -1030,7 +1036,7 @@ export default function LojaPage() {
         : null;
       setEquippedShieldIconUrl(equippedIcon);
     } catch {
-      setError("Não foi possível carregar a loja.");
+      setError(t("store.errors.load", "Não foi possível carregar a loja."));
     } finally {
       setLoading(false);
     }
@@ -1139,7 +1145,7 @@ export default function LojaPage() {
     activeSeason?.id === displaySeason.id &&
     !seasonCountdown.expired;
   const seasonalReturnLabel = displaySeason
-    ? `Volta em ${formatSeasonMonthYear(getNextSeasonStart(displaySeason))}`
+    ? `${t("store.seasonal.returnsIn", "Volta em")} ${formatSeasonMonthYear(getNextSeasonStart(displaySeason))}`
     : "";
   // Server-filtered: out-of-season unowned seasonal frames never reach the
   // client. The owned/purchasable guard is a defensive fallback.
@@ -1213,7 +1219,7 @@ export default function LojaPage() {
   function notifyItemPurchased(itemName: string, price: number) {
     notifyReward({
       type: "achievement",
-      title: "Item comprado",
+      title: t("store.notifications.itemPurchased", "Item comprado"),
       subtitle: `${itemName} · −${formatCoins(price)} moedas`,
       amount: 0,
     });
@@ -1228,10 +1234,10 @@ export default function LojaPage() {
       applyServerBalance(balance);
       setStore((s) => (s ? { ...s, items: s.items.map((it) => (it.id === id ? { ...it, owned: true } : it)) } : s));
       markJustPurchased(id);
-      notifyItemPurchased(purchased?.name ?? "Item", purchased?.price ?? 0);
-      flash("Compra realizada!");
+      notifyItemPurchased(purchased?.name ?? t("store.items.item", "Item"), purchased?.price ?? 0);
+      flash(t("store.toasts.purchased", "Compra realizada!"));
     } catch (e) {
-      setCardError({ id, message: e instanceof Error ? e.message : "Erro ao comprar decoração." });
+      setCardError({ id, message: e instanceof Error ? e.message : t("store.errors.buyDecoration", "Erro ao comprar decoração.") });
     } finally {
       setProcessing(null);
     }
@@ -1245,9 +1251,9 @@ export default function LojaPage() {
       setStore((s) =>
         s ? { ...s, items: s.items.map((it) => ({ ...it, equipped: it.id === id ? true : false })) } : s,
       );
-      flash("Equipado!");
+      flash(t("store.toasts.equipped", "Equipado!"));
     } catch (e) {
-      setCardError({ id, message: e instanceof Error ? e.message : "Erro ao equipar decoração." });
+      setCardError({ id, message: e instanceof Error ? e.message : t("store.errors.equipDecoration", "Erro ao equipar decoração.") });
     } finally {
       setProcessing(null);
     }
@@ -1262,9 +1268,9 @@ export default function LojaPage() {
     try {
       await api.equipDecoration(null);
       setStore((s) => (s ? { ...s, items: s.items.map((it) => ({ ...it, equipped: false })) } : s));
-      flash("Desquipado!");
+      flash(t("store.toasts.unequipped", "Desquipado!"));
     } catch (e) {
-      setCardError({ id: equipped.id, message: e instanceof Error ? e.message : "Erro ao desquipar decoração." });
+      setCardError({ id: equipped.id, message: e instanceof Error ? e.message : t("store.errors.unequipDecoration", "Erro ao desquipar decoração.") });
     } finally {
       setProcessing(null);
     }
@@ -1277,10 +1283,10 @@ export default function LojaPage() {
       const { balance } = await api.unlockBanner();
       applyServerBalance(balance);
       setStore((s) => (s ? { ...s, banner: { ...s.banner, unlocked: true } } : s));
-      notifyItemPurchased("Banner de perfil", 1500);
-      flash("Banner desbloqueado!");
+      notifyItemPurchased(t("store.items.profileBanner", "Banner de perfil"), 1500);
+      flash(t("store.toasts.bannerUnlocked", "Banner desbloqueado!"));
     } catch (e) {
-      setCardError({ id: "banner", message: e instanceof Error ? e.message : "Erro ao desbloquear banner." });
+      setCardError({ id: "banner", message: e instanceof Error ? e.message : t("store.errors.unlockBanner", "Erro ao desbloquear banner.") });
     } finally {
       setProcessing(null);
     }
@@ -1290,7 +1296,7 @@ export default function LojaPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
-      setCardError({ id: "banner", message: "Escolha uma imagem de até 5 MB." });
+      setCardError({ id: "banner", message: t("store.errors.imageTooBig", "Escolha uma imagem de até 5 MB.") });
       return;
     }
     setProcessing("banner-upload");
@@ -1309,9 +1315,9 @@ export default function LojaPage() {
       const data = await res.json();
       await api.updateBannerImage(data.secure_url);
       setStore((s) => (s ? { ...s, banner: { ...s.banner, bannerImageUrl: data.secure_url, hasCustomBanner: true } } : s));
-      flash("Banner atualizado!");
+      flash(t("store.toasts.bannerUpdated", "Banner atualizado!"));
     } catch {
-      setCardError({ id: "banner", message: "Erro ao enviar banner." });
+      setCardError({ id: "banner", message: t("store.errors.bannerUpload", "Erro ao enviar banner.") });
     } finally {
       setProcessing(null);
       if (bannerFileRef.current) bannerFileRef.current.value = "";
@@ -1331,7 +1337,7 @@ export default function LojaPage() {
       notifyItemPurchased(info?.label ?? seasonal?.name ?? type, info?.price ?? seasonal?.price ?? 0);
       flash(`${ENERGY_CONFIGS[type as EnergyType]?.label ?? type} comprado!`);
     } catch (e) {
-      setCardError({ id: `aura-${type}`, message: e instanceof Error ? e.message : "Erro ao comprar energia." });
+      setCardError({ id: `aura-${type}`, message: e instanceof Error ? e.message : t("store.errors.buyAura", "Erro ao comprar energia.") });
     } finally {
       setProcessing(null);
     }
@@ -1344,10 +1350,10 @@ export default function LojaPage() {
       const { balance, shieldCount } = await api.purchaseShield();
       applyServerBalance(balance);
       setStore((s) => (s ? { ...s, shieldCount } : s));
-      notifyItemPurchased("Escudo de streak", SHIELD_COST);
-      flash("Escudo comprado!");
+      notifyItemPurchased(t("store.items.streakShield", "Escudo de streak"), SHIELD_COST);
+      flash(t("store.toasts.shieldPurchased", "Escudo comprado!"));
     } catch (e) {
-      setCardError({ id: "shield", message: e instanceof Error ? e.message : "Erro ao comprar escudo." });
+      setCardError({ id: "shield", message: e instanceof Error ? e.message : t("store.errors.buyShield", "Erro ao comprar escudo.") });
     } finally {
       setProcessing(null);
     }
@@ -1361,9 +1367,9 @@ export default function LojaPage() {
       applyServerBalance(balance);
       setStore((s) => (s ? { ...s, xpBoostQuantity: quantity } : s));
       notifyItemPurchased(XP_BOOST_ITEM.name, XP_BOOST_ITEM.price);
-      flash("Poção de XP Duplo comprada!");
+      flash(t("store.toasts.xpBoostPurchased", "Poção de XP Duplo comprada!"));
     } catch (e) {
-      setCardError({ id: "xp-boost", message: e instanceof Error ? e.message : "Erro ao comprar poção." });
+      setCardError({ id: "xp-boost", message: e instanceof Error ? e.message : t("store.errors.buyXpBoost", "Erro ao comprar poção.") });
     } finally {
       setProcessing(null);
     }
@@ -1384,7 +1390,7 @@ export default function LojaPage() {
       setXpCelebration({ expiresAt: boost.expiresAt, extended: false });
     } catch (e) {
       xpBoostUseLockRef.current = false;
-      setCardError({ id: "xp-boost", message: e instanceof Error ? e.message : "Erro ao usar poção." });
+      setCardError({ id: "xp-boost", message: e instanceof Error ? e.message : t("store.errors.useXpBoost", "Erro ao usar poção.") });
     } finally {
       setProcessing(null);
     }
@@ -1403,7 +1409,7 @@ export default function LojaPage() {
     <AppShell>
       <main className="min-h-screen px-5 py-10 sm:px-8 lg:px-12">
         <div className="mx-auto max-w-3xl">
-          <Header eyebrow="PERSONALIZAÇÃO" title="Loja" />
+          <Header eyebrow={t("store.eyebrow", "PERSONALIZAÇÃO")} title={t("store.title", "Loja")} />
 
           {/* ─── Coin Balance ────────────────────────────────── */}
           <div className="mb-7 flex items-center gap-2.5">
@@ -1413,7 +1419,7 @@ export default function LojaPage() {
             <span className="font-display text-3xl text-yellow-400">
               {formatCoins(animatedBalance)}
             </span>
-            <span className="text-sm text-[var(--text-muted)]">moedas</span>
+            <span className="text-sm text-[var(--text-muted)]">{t("store.coins", "moedas")}</span>
             {feedback && (
               <motion.span
                 key={feedback}
@@ -1468,7 +1474,7 @@ export default function LojaPage() {
                   className="text-xs font-semibold uppercase tracking-[0.18em]"
                   style={{ color: displaySeason.accent }}
                 >
-                  Edição Limitada · {displaySeason.name}
+                  {t("store.seasonal.title", "Edição Limitada")} · {displaySeason.name}
                 </span>
                 {seasonPurchasable ? (
                   seasonCountdown.urgent ? (
@@ -1478,14 +1484,14 @@ export default function LojaPage() {
                       className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold"
                       style={{ background: "rgba(255,120,80,0.14)", color: "#ff8a5c", border: "1px solid rgba(255,138,61,0.4)" }}
                     >
-                      <Timer size={12} /> Últimas horas! {seasonCountdown.text}
+                      <Timer size={12} /> {t("store.seasonal.lastHours", "Últimas horas!")} {seasonCountdown.text}
                     </motion.span>
                   ) : (
                     <span
                       className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-semibold"
                       style={{ background: `${displaySeason.accent}14`, color: displaySeason.accent, border: `1px solid ${displaySeason.accent}44` }}
                     >
-                      <Timer size={12} /> Termina em {seasonCountdown.text}
+                      <Timer size={12} /> {t("store.seasonal.endsIn", "Termina em")} {seasonCountdown.text}
                     </span>
                   )
                 ) : (
@@ -1559,7 +1565,7 @@ export default function LojaPage() {
               className="pointer-events-none absolute -top-16 left-1/2 h-40 w-72 -translate-x-1/2 rounded-full opacity-50"
               style={{ background: "radial-gradient(ellipse, rgba(113,212,255,.25), transparent 70%)", filter: "blur(20px)" }}
             />
-            <SectionHeader icon={<ImageIcon size={14} />} color="#71d4ff" title="Banners de Perfil" delay={0.05} />
+            <SectionHeader icon={<ImageIcon size={14} />} color="#71d4ff" title={t("store.sections.banners", "Banners de Perfil")} delay={0.05} />
 
             <input ref={bannerFileRef} type="file" accept="image/*" onChange={handleBannerUpload} className="sr-only" />
 
@@ -1577,7 +1583,7 @@ export default function LojaPage() {
                   </div>
                 </div>
                 <p className="mb-4 text-sm text-[var(--text-muted)]">
-                  Desbloqueie um banner personalizado para seu perfil
+                  {t("store.banner.unlockHint", "Desbloqueie um banner personalizado para seu perfil")}
                 </p>
 
                 {cardError?.id === "banner" && (
@@ -1600,7 +1606,7 @@ export default function LojaPage() {
                         : "affordable"
                   }
                   onClick={handleUnlockBanner}
-                  itemName="Banner de perfil"
+                  itemName={t("store.items.profileBanner", "Banner de perfil")}
                   balance={store.balance}
                   disabled={!!processing}
                   preview={<ImageIcon size={24} className="text-[var(--accent)]" />}
@@ -1610,14 +1616,14 @@ export default function LojaPage() {
               <>
                 <div className="mb-4 aspect-[3/1] w-full overflow-hidden rounded-xl">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={store.banner.bannerImageUrl} alt="Banner do perfil" className="h-full w-full object-cover" />
+                  <img src={store.banner.bannerImageUrl} alt={t("store.banner.alt", "Banner do perfil")} className="h-full w-full object-cover" />
                 </div>
                 <button
                   onClick={() => bannerFileRef.current?.click()}
                   disabled={processing === "banner-upload"}
                   className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] py-3 text-xs text-[var(--text-muted)] transition hover:bg-white/[0.06]"
                 >
-                  {processing === "banner-upload" ? <Loader2 size={13} className="animate-spin" /> : <><Upload size={13} /> Trocar banner</>}
+                  {processing === "banner-upload" ? <Loader2 size={13} className="animate-spin" /> : <><Upload size={13} /> {t("store.banner.change", "Trocar banner")}</>}
                 </button>
               </>
             ) : (
@@ -1632,7 +1638,7 @@ export default function LojaPage() {
                   disabled={processing === "banner-upload"}
                   className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] py-3 text-xs text-[var(--text-muted)] transition hover:bg-white/[0.06]"
                 >
-                  {processing === "banner-upload" ? <Loader2 size={13} className="animate-spin" /> : <><Upload size={13} /> Enviar banner</>}
+                  {processing === "banner-upload" ? <Loader2 size={13} className="animate-spin" /> : <><Upload size={13} /> {t("store.banner.upload", "Enviar banner")}</>}
                 </button>
               </>
             )}
@@ -1645,11 +1651,11 @@ export default function LojaPage() {
             transition={{ duration: 0.4, delay: 0.1 }}
             className="glass-card mb-8 relative overflow-hidden p-6 backdrop-blur-xl sm:p-8"
           >
-            <SectionHeader icon={<Frame size={14} />} color="#b69cff" title="Molduras de Avatar" delay={0.1} />
+            <SectionHeader icon={<Frame size={14} />} color="#b69cff" title={t("store.sections.frames", "Molduras de Avatar")} delay={0.1} />
 
             {regularFrames.length === 0 ? (
               <p className="py-6 text-center text-sm text-[var(--text-muted)]">
-                Nenhuma moldura disponível ainda.
+                {t("store.empty.frames", "Nenhuma moldura disponível ainda.")}
               </p>
             ) : (
               <motion.div
@@ -1689,10 +1695,10 @@ export default function LojaPage() {
               className="pointer-events-none absolute -top-16 left-1/2 h-40 w-72 -translate-x-1/2 rounded-full opacity-50"
               style={{ background: "radial-gradient(ellipse, rgba(74,222,128,.2), transparent 70%)", filter: "blur(20px)" }}
             />
-            <SectionHeader icon={<Shield size={14} />} color="#4ade80" title="Proteção de Streak" delay={0.2} />
+            <SectionHeader icon={<Shield size={14} />} color="#4ade80" title={t("store.sections.shield", "Proteção de Streak")} delay={0.2} />
 
             <p className="mb-5 max-w-prose text-sm leading-relaxed text-[var(--text-muted)]">
-              Proteja sua sequência! Se você esquecer de completar tarefas em um dia, o escudo mantém sua streak automaticamente.
+              {t("store.shield.description", "Proteja sua sequência! Se você esquecer de completar tarefas em um dia, o escudo mantém sua streak automaticamente.")}
             </p>
 
             <div className="mb-5 flex items-center gap-3">
@@ -1708,7 +1714,7 @@ export default function LojaPage() {
                         key={i}
                         href={premiumLocked ? "/premium" : "#"}
                         aria-label={premiumLocked ? `Espaço Premium ${i + 1} — assine o Premium` : undefined}
-                        title={premiumLocked ? "Espaço Premium — assine para desbloquear" : undefined}
+                        title={premiumLocked ? t("store.shield.premiumSlotTitle", "Espaço Premium — assine para desbloquear") : undefined}
                         className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition ${premiumLocked ? "hover:border-violet-300/40" : ""}`}
                         style={{
                           background: filled ? "rgba(74,222,128,0.15)" : premiumLocked ? "rgba(139,92,246,0.08)" : "rgba(255,255,255,0.04)",
@@ -1718,7 +1724,7 @@ export default function LojaPage() {
                         {filled && equippedShieldIconUrl ? (
                           <img
                             src={equippedShieldIconUrl}
-                            alt="Escudo"
+                            alt={t("store.shield.alt", "Escudo")}
                             className="h-6 w-6 object-contain"
                             draggable={false}
                           />
@@ -1739,14 +1745,14 @@ export default function LojaPage() {
                 })()}
               </div>
               <span className="text-xs text-[var(--text-muted)]">
-                {store.shieldCount} de {(store.maxShieldSlots ?? MAX_SHIELDS)} escudos
+                {store.shieldCount} {t("store.shield.of", "de")} {(store.maxShieldSlots ?? MAX_SHIELDS)} {t("store.shield.shields", "escudos")}
                 {(store.maxShieldSlots ?? MAX_SHIELDS) < SHIELD_SLOTS_PREMIUM && (
                   <Link href="/premium" className="ml-1 inline-flex items-center gap-1 align-middle text-violet-300 underline-offset-2 hover:underline"><PremiumIcon size={14} alt="" /> Premium: 5</Link>
                 )}
               </span>
             </div>
 
-            <p className="mb-3 text-xs leading-relaxed text-[var(--text-faint)]">{SHIELD_COST} moedas cada</p>
+            <p className="mb-3 text-xs leading-relaxed text-[var(--text-faint)]">{SHIELD_COST} {t("store.coinsEach", "moedas cada")}</p>
 
             {cardError?.id === "shield" && (
               <motion.p
@@ -1769,7 +1775,7 @@ export default function LojaPage() {
                       : "affordable"
                 }
                 onClick={handleBuyShield}
-                itemName="Escudo de streak"
+                itemName={t("store.items.streakShield", "Escudo de streak")}
                 balance={store.balance}
                 disabled={!!processing || store.shieldCount >= (store.maxShieldSlots ?? MAX_SHIELDS)}
                 preview={<Shield size={24} className="text-[var(--green)]" />}
@@ -1789,7 +1795,7 @@ export default function LojaPage() {
               className="pointer-events-none absolute -top-16 left-1/2 h-40 w-72 -translate-x-1/2 rounded-full opacity-50"
               style={{ background: `radial-gradient(ellipse, ${XP_BOOST_ITEM.glow}, transparent 70%)`, filter: "blur(20px)" }}
             />
-            <SectionHeader icon={<FlaskConical size={14} />} color={XP_BOOST_ITEM.accent} title={XP_BOOST_ITEM.name} delay={0.25} />
+            <SectionHeader icon={<FlaskConical size={14} />} color={XP_BOOST_ITEM.accent} title={t("store.xpBoost.title", XP_BOOST_ITEM.name)} delay={0.25} />
 
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
               {/* Icon */}
@@ -1816,7 +1822,7 @@ export default function LojaPage() {
                 {/* Owned count + active boost */}
                 <div className="mb-3 flex items-center gap-3">
                   <span className="text-xs text-[var(--text-secondary)]">
-                    Você possui: <strong className="text-[#b69cff]">{store.xpBoostQuantity} / {store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD}</strong>
+                    {t("store.xpBoost.youHave", "Você possui:")} <strong className="text-[#b69cff]">{store.xpBoostQuantity} / {store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD}</strong>
                   </span>
                   {xpBoostActive && (
                     <motion.span
@@ -1824,7 +1830,7 @@ export default function LojaPage() {
                       transition={{ duration: 2, repeat: Infinity }}
                       className="flex items-center gap-1 rounded-full border border-[#b69cff]/40 bg-[#b69cff]/10 px-2 py-0.5 text-[10px] font-semibold text-[#b69cff]"
                     >
-                      <XpIcon size={11} variant="double" /> 2x XP ativo
+                      <XpIcon size={11} variant="double" /> {t("store.xpBoost.active", "2x XP ativo")}
                       {boostRemaining > 0 && (
                         <span className="font-mono font-medium text-[#b69cff]/80">
                           · {formatRemaining(boostRemaining)}
@@ -1835,7 +1841,7 @@ export default function LojaPage() {
                 </div>
 
                 <p className="mb-4 text-xs text-[var(--text-faint)]">
-                  {formatCoins(XP_BOOST_ITEM.price)} moedas cada · dura {Math.round(XP_BOOST_DURATION_MS / 60000)} minutos
+                  {formatCoins(XP_BOOST_ITEM.price)} {t("store.coinsEach", "moedas cada")} · {t("store.xpBoost.lasts", "dura")} {Math.round(XP_BOOST_DURATION_MS / 60000)} {t("store.xpBoost.minutes", "minutos")}
                 </p>
 
                 {cardError?.id === "xp-boost" && (
@@ -1853,23 +1859,23 @@ export default function LojaPage() {
                   <button
                     onClick={handleUseXpBoost}
                     disabled={xpBoostUseDisabled}
-                    title={xpBoostActive ? "Poção já ativa" : undefined}
-                    aria-label={xpBoostActive ? "Poção já ativa" : "Usar poção"}
+                    title={xpBoostActive ? t("store.xpBoost.alreadyActive", "Poção já ativa") : undefined}
+                    aria-label={xpBoostActive ? t("store.xpBoost.alreadyActive", "Poção já ativa") : t("store.xpBoost.use", "Usar poção")}
                     className="flex items-center justify-center gap-2 rounded-xl bg-[#b69cff]/20 px-4 py-2.5 text-xs font-semibold text-[#b69cff] transition hover:bg-[#b69cff]/30 disabled:opacity-40"
                   >
                     {processing === "xp-boost-use" ? (
                       <Loader2 size={13} className="animate-spin" />
                     ) : xpBoostActive ? (
-                      <>Poção já ativa</>
+                      <>{t("store.xpBoost.alreadyActive", "Poção já ativa")}</>
                     ) : (
-                      <><XpIcon size={14} /> Usar poção</>
+                      <><XpIcon size={14} /> {t("store.xpBoost.use", "Usar poção")}</>
                     )}
                   </button>
 
                   {/* Buy button — cap-aware (per-plan slots) */}
                   {store.xpBoostQuantity >= (store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD) ? (
                     <span className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-[var(--text-faint)]">
-                      <Lock size={13} /> Inventário cheio ({store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD}/{store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD})
+                      <Lock size={13} /> {t("store.xpBoost.inventoryFull", "Inventário cheio")} ({store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD}/{store.maxXpBoostSlots ?? XP_BOOST_MAX_HELD})
                     </span>
                   ) : (
                     <div className="min-w-0 flex-1">
@@ -1912,7 +1918,7 @@ export default function LojaPage() {
             transition={{ duration: 0.4, delay: 0.3 }}
             className="glass-card mb-8 relative overflow-hidden p-6 backdrop-blur-xl sm:p-8"
           >
-            <SectionHeader icon={<Sparkles size={14} />} color="#ffd76b" title="Auras" delay={0.3} />
+            <SectionHeader icon={<Sparkles size={14} />} color="#ffd76b" title={t("store.sections.auras", "Auras")} delay={0.3} />
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {regularAuraTypes.map((type) => {
@@ -1981,7 +1987,7 @@ export default function LojaPage() {
                           style={{ background: storedRarity.bg, color: storedRarity.border, border: `1px solid ${storedRarity.border}33` }}
                           data-rarity={info.rarity}
                         >
-                          {AURA_RARITY_LABELS[info.rarity]}
+                          {t(`store.rarity.${info.rarity}`, AURA_RARITY_LABELS[info.rarity])}
                         </span>
 
                         {err && (
@@ -2030,7 +2036,7 @@ export default function LojaPage() {
 
             {store.balance < 500 && (
               <p className="mt-4 text-center text-[10px] text-[var(--text-faint)]">
-                Complete sessões de foco para ganhar moedas.
+                {t("store.auras.earnHint", "Complete sessões de foco para ganhar moedas.")}
               </p>
             )}
           </motion.section>

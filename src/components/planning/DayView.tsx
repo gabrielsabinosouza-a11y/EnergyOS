@@ -8,6 +8,7 @@ import { PlanRow } from "./PlanRow";
 import { isoToPlanTime, GoogleChip, type GoogleCalendarEvent } from "./google-events";
 import { toMinutes } from "@/lib/planning/time";
 import { Plus } from "lucide-react";
+import { useLanguage } from "@/lib/language-context";
 
 interface DayViewProps {
   date: string;
@@ -28,6 +29,7 @@ export function DayView({
   onDeletePlan,
   onPlanCreate,
 }: DayViewProps) {
+  const { t } = useLanguage();
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => {
     const timeout = window.setTimeout(() => setToday(todayIso()), 0);
@@ -86,19 +88,19 @@ export function DayView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-4 lg:flex-row">
-      <section className="flex h-[42dvh] min-h-[280px] shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1" aria-label={`Agenda de ${weekday}, ${dateLabel}`}>
+      <section className="flex h-[42dvh] min-h-[280px] shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1" aria-label={`${t("planner.agendaOf", "Agenda de")} ${weekday}, ${dateLabel}`}>
         {sorted.length === 0 ? (
           <button
             type="button"
             onClick={() => onPlanCreate(date)}
-            aria-label={`Adicionar plano em ${dateLabel}`}
+            aria-label={`${t("planner.addPlanOn", "Adicionar plano em")} ${dateLabel}`}
             className="group flex h-full min-h-[260px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] text-center transition-colors hover:border-[var(--accent)] hover:bg-[var(--bg-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
             <span className="grid h-14 w-14 place-items-center rounded-full border border-[var(--border-subtle)] text-[var(--accent)] transition-colors group-hover:border-[var(--accent)] group-hover:bg-[var(--accent-bg)]">
               <Plus size={24} aria-hidden="true" />
             </span>
-            <span className="mt-4 text-base font-semibold text-[var(--text)]">Nenhum plano para este dia</span>
-            <span className="mt-1 text-sm text-[var(--text-secondary)]">Criar um plano para {weekday}</span>
+            <span className="mt-4 text-base font-semibold text-[var(--text)]">{t("planner.noPlansDay", "Nenhum plano para este dia")}</span>
+            <span className="mt-1 text-sm text-[var(--text-secondary)]">{t("planner.createPlanFor", "Criar um plano para")} {weekday}</span>
           </button>
         ) : (
           <PlannerTimeGrid
@@ -121,8 +123,8 @@ export function DayView({
             <button
               type="button"
               onClick={() => onPlanCreate(date)}
-              aria-label={`Adicionar plano em ${dateLabel}`}
-              title="Adicionar plano"
+              aria-label={`${t("planner.addPlanOn", "Adicionar plano em")} ${dateLabel}`}
+              title={t("planner.addPlan", "Adicionar plano")}
               className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] text-[var(--accent)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               <Plus size={16} aria-hidden="true" />
@@ -132,21 +134,21 @@ export function DayView({
 
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">Planos</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">{t("planner.plans", "Planos")}</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--text)]">{sorted.length}</p>
           </div>
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">Concluídos</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">{t("planner.completed", "Concluídos")}</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--green)]">{completedCount}</p>
           </div>
         </div>
 
         {nextEvent || nextGoogle ? (
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">Próximo evento</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">{t("planner.nextEvent", "Próximo evento")}</p>
             {nextEvent ? (
               <button type="button" onClick={() => onEditPlan(nextEvent)} className="mt-2 min-w-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">
-                <span className="block truncate text-[13px] font-semibold text-[var(--text)]">{nextEvent.title || "(sem título)"}</span>
+                <span className="block truncate text-[13px] font-semibold text-[var(--text)]">{nextEvent.title || t("planner.untitled", "(sem título)")}</span>
                 <span className="text-[11px] tabular-nums text-[var(--text-faint)]">
                   {nextEvent.startTime}{nextEvent.durationMinutes ? ` · ${nextEvent.durationMinutes} min` : ""}
                 </span>
@@ -166,7 +168,7 @@ export function DayView({
 
         <section className="flex min-w-0 flex-col gap-2" aria-labelledby="day-plan-list-title">
           <h3 id="day-plan-list-title" className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">
-            Todos os planos
+            {t("planner.allPlans", "Todos os planos")}
           </h3>
           {sorted.length || dayGoogle.length ? (
             <div className="flex min-w-0 flex-col gap-1.5">
@@ -189,7 +191,7 @@ export function DayView({
             </div>
           ) : (
             <p className="rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-center text-xs text-[var(--text-faint)]">
-              Nenhum plano para este dia.
+              {t("planner.noPlansDayPeriod", "Nenhum plano para este dia.")}
             </p>
           )}
         </section>

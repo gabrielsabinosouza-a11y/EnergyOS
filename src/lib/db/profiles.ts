@@ -253,6 +253,34 @@ export function touchLastActive(profileId: string): void {
   void pool.query(`update profiles set last_active_at = now() where id = $1`, [profileId]).catch(() => undefined);
 }
 
+/**
+ * Self-heal do papel owner: se OWNER_EMAIL estiver configurado e o e-mail
+ * (verificado no Firebase) da sessão corresponder, garante role = 'owner'.
+ * Protege a conta do criador contra perda acidental do papel — o e-mail vem
+ * da identidade autenticada no servidor, nunca de parâmetro do cliente.
+ * O trigger admin_protect_owner_profile impede rebaixamento posterior.
+ * Retorna true quando o perfil já está (ou ficou) com papel owner.
+ */
+export async function ensureOwnerRoleByEmail(email: string | null, emailVerified: boolean): Promise<boolean> {
+  const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
+  if (!ownerEmail || !email || !emailVerified) return false;
+  if (email.trim().toLowerCase() !== ownerEmail) return false;
+  try {
+    const promoted = await pool.query(
+      `update profiles set role = 'owner' where lower(email) = $1 and role <> 'owner' returning id`,
+      [ownerEmail],
+    );
+    if ((promoted.rowCount ?? 0) > 0) return true;
+    const already = await pool.query(
+      `select 1 from profiles where lower(email) = $1 and role = 'owner'`,
+      [ownerEmail],
+    );
+    return (already.rowCount ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
 export async function getUserRole(profileId: string): Promise<"user" | "admin" | "owner"> {
   parseProfileId(profileId);
   const result = await pool.query<{ role: string | null }>(

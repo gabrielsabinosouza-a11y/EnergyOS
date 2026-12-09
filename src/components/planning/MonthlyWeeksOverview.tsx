@@ -7,6 +7,7 @@ import { Plus, CalendarDays, Sparkles } from "lucide-react";
 import { CalendarSync } from "lucide-react";
 import { groupGoogleEventsByDate, type GoogleCalendarEvent } from "./google-events";
 import type { WeeklyPlanItem } from "@/types";
+import { useLanguage } from "@/lib/language-context";
 import {
   addDays,
   formatLocalDate,
@@ -47,6 +48,7 @@ export function MonthlyWeeksOverview({
   onPlanCreate,
 }: Props) {
   const reduceMotion = useReducedMotion();
+  const { t } = useLanguage();
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => {
     const timeout = window.setTimeout(() => setToday(todayIso()), 0);
@@ -359,11 +361,11 @@ export function MonthlyWeeksOverview({
                 <motion.button
                   type="button"
                   onClick={() => onPlanCreate(day.date)}
-                  aria-label={`Criar plano para ${formatLocalDate(day.date, {
+                  aria-label={`${t("planner.createPlanFor", "Criar plano para")} ${formatLocalDate(day.date, {
                     day: "numeric",
                     month: "long",
                   })}`}
-                  title="Criar plano neste dia"
+                  title={t("planner.createPlanThisDay", "Criar plano neste dia")}
                   whileHover={
                     reduceMotion
                       ? undefined

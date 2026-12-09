@@ -18,6 +18,7 @@ import {
 import type { OrbitChip } from "@/lib/planning/year-orbit";
 import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/language-context";
 import { PlanningToolbar } from "@/components/planning/PlanningToolbar";
 import { MonthView } from "@/components/planning/MonthView";
 import { WeekView } from "@/components/planning/WeekView";
@@ -34,15 +35,20 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { scheduleReminder, createPermissionPromptHandler } from "@/lib/notifications";
 
 // Three.js is heavy — only downloaded when the user opens the "Ano" view.
+function YearLoadingFallback() {
+  const { t } = useLanguage();
+  return (
+    <div className="grid h-full min-h-[300px] place-items-center rounded-2xl border border-[var(--border-subtle)] bg-[#020306]">
+      <p className="font-mono text-[11px] tracking-[0.18em] text-white/40">{t("planner.loadingYear", "CARREGANDO ANO…")}</p>
+    </div>
+  );
+}
+
 const YearOrbitView = dynamic(
   () => import("@/components/planning/YearOrbitView").then((m) => m.YearOrbitView),
   {
     ssr: false,
-    loading: () => (
-      <div className="grid h-full min-h-[300px] place-items-center rounded-2xl border border-[var(--border-subtle)] bg-[#020306]">
-        <p className="font-mono text-[11px] tracking-[0.18em] text-white/40">CARREGANDO ANO…</p>
-      </div>
-    ),
+    loading: () => <YearLoadingFallback />,
   },
 );
 
@@ -127,6 +133,7 @@ function monthGridRange(month: { start: string; end: string }) {
 
 export default function PlanningPage() {
   const { user } = useAuthRedirect({ ifGuest: "/" });
+  const { t } = useLanguage();
   const [view, setView] = useState<View>("week");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const planningDate = selectedDate ?? "2026-01-05";
@@ -213,7 +220,7 @@ export default function PlanningPage() {
       })
       .catch(() => {
         if (current) {
-          setPlansError("Não foi possível carregar os planos deste período.");
+          setPlansError(t("planner.loadPlansError", "Não foi possível carregar os planos deste período."));
         }
       });
     return () => { current = false; };
@@ -233,7 +240,7 @@ export default function PlanningPage() {
         if (current) setCategories(res.categories || []);
       })
       .catch(() => {
-        if (current) announce("Não foi possível carregar as categorias dos planos.", true);
+        if (current) announce(t("planner.loadCategoriesError", "Não foi possível carregar as categorias dos planos."), true);
       });
     return () => { current = false; };
   }, [announce, user]);
@@ -252,7 +259,7 @@ export default function PlanningPage() {
         setGoalDeadlinesError(null);
       })
       .catch(() => {
-        if (current) setGoalDeadlinesError("Não foi possível carregar os prazos das metas.");
+        if (current) setGoalDeadlinesError(t("planner.loadDeadlinesError", "Não foi possível carregar os prazos das metas."));
       });
     return () => { current = false; };
   }, [user, view]);
@@ -295,8 +302,8 @@ export default function PlanningPage() {
             navigator.serviceWorker.ready.then((registration) => {
               registration.active?.postMessage({
                 type: "REMINDER",
-                title: `Próxima etapa: ${plan.title}`,
-                body: plan.startTime ? `Começa agora em ${plan.startTime}` : plan.planDate,
+                title: t("planner.reminderTitle", "Próxima etapa: ") + plan.title,
+                body: plan.startTime ? t("planner.reminderBody", "Começa agora em ") + plan.startTime : plan.planDate,
                 tag: notificationId,
                 url: "/planner",
               });
@@ -402,7 +409,7 @@ export default function PlanningPage() {
     const result = new Map<string, string[]>();
     for (const goal of goalDeadlines) {
       const reasons = result.get(goal.date) ?? [];
-      reasons.push(`Prazo da meta: ${goal.title}`);
+      reasons.push(t("planner.goalDeadline", "Prazo da meta: ") + goal.title);
       result.set(goal.date, reasons);
     }
     return result;
@@ -452,7 +459,7 @@ export default function PlanningPage() {
         });
       } else {
         if (!plan.planDate) {
-          announce("Esta ocorrência recorrente não tem data definida.", true);
+          announce(t("planner.occurrenceNoDate", "Esta ocorrência recorrente não tem data definida."), true);
           return;
         }
         await api.updatePlanOccurrenceOverride(plan.seriesId, plan.planDate, {
@@ -489,14 +496,14 @@ export default function PlanningPage() {
             : item
         ));
       }
-      announce(scope === "series" ? "Série atualizada." : "Ocorrência atualizada.");
+      announce(scope === "series" ? t("planner.seriesUpdated", "Série atualizada.") : t("planner.occurrenceUpdated", "Ocorrência atualizada."));
       return;
     }
 
     if (plan) {
       if (values.repeatType === "weekly") {
         if (!values.planDate) {
-          announce("Escolha uma data para a repetição semanal.", true);
+          announce(t("planner.chooseWeeklyDate", "Escolha uma data para a repetição semanal."), true);
           return;
         }
         await api.convertWeeklyPlanToSeries(plan.id, {
@@ -522,7 +529,7 @@ export default function PlanningPage() {
           current.filter((item) => !item.planDate || item.planDate < dataRange.start || item.planDate > dataRange.end),
           incoming,
         ));
-        announce("Plano convertido em série semanal.");
+        announce(t("planner.convertedToWeeklySeries", "Plano convertido em série semanal."));
         return;
       }
       const { plan: updated } = await api.updateWeeklyPlan(plan.id, {
@@ -537,7 +544,7 @@ export default function PlanningPage() {
       updateTasks((current) => current.map((item) => item.seriesId === null && item.id === plan.id
         ? fromWeeklyPlan(updated)
         : item));
-      announce("Plano atualizado.");
+      announce(t("planner.planUpdated", "Plano atualizado."));
       return;
     }
 
@@ -573,7 +580,7 @@ export default function PlanningPage() {
         current.filter((item) => !item.planDate || item.planDate < dataRange.start || item.planDate > dataRange.end),
         incoming,
       ));
-      announce("Plano recorrente criado.");
+      announce(t("planner.recurringPlanCreated", "Plano recorrente criado."));
       return;
     }
 
@@ -587,7 +594,7 @@ export default function PlanningPage() {
     });
     mutationVersion.current += 1;
     updateTasks((current) => mergePlans(current, [fromWeeklyPlan(created)]));
-    announce("Plano criado.");
+    announce(t("planner.planCreated", "Plano criado."));
   }, [announce, categories, dataRange.end, dataRange.start, updateTasks]);
 
   // Quick-add from the "Ano" orbit panel: same savePlan/createWeeklyPlan path
@@ -675,13 +682,13 @@ export default function PlanningPage() {
           coins: reward.coinsAwarded,
           balance: reward.balance,
         });
-        announce(`+${reward.xpAwarded} XP e +${reward.coinsAwarded} moedas!`);
+        announce(`+${reward.xpAwarded} XP ${t("planner.rewardAnd", "e")} +${reward.coinsAwarded} ${t("planner.coins", "moedas")}!`);
         window.dispatchEvent(new Event("energyos:achievements-changed"));
       } else if (!completed) {
-        announce("Plano reaberto.");
+        announce(t("planner.planReopened", "Plano reaberto."));
       }
     } catch {
-      announce("Não foi possível atualizar o plano. Tente novamente.", true);
+      announce(t("planner.toggleError", "Não foi possível atualizar o plano. Tente novamente."), true);
     }
   }, [announce, togglePlan]);
 
@@ -717,9 +724,9 @@ export default function PlanningPage() {
           : planKey(plan) !== planKey(deleteTarget)
       )));
       setDeleteTarget(null);
-      announce(scope === "series" ? "Série excluída." : "Plano excluído.");
+      announce(scope === "series" ? t("planner.seriesDeleted", "Série excluída.") : t("planner.planDeleted", "Plano excluído."));
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : "Não foi possível excluir o plano.");
+      setDeleteError(error instanceof Error ? error.message : t("planner.deleteError", "Não foi possível excluir o plano."));
     } finally {
       deleteLoadingRef.current = false;
       setDeleteLoading(false);
@@ -735,7 +742,7 @@ export default function PlanningPage() {
   }, []);
 
   if (!selectedDate) {
-    return <AppShell><div className="planner-root px-4 pt-4 sm:px-6 sm:pt-6" aria-label="Carregando planejamento" aria-busy="true"><div className="h-11 animate-pulse rounded-xl bg-[var(--bg-surface)]" /><div className="mt-4 h-64 animate-pulse rounded-2xl bg-[var(--bg-surface)]" /></div></AppShell>;
+    return <AppShell><div className="planner-root px-4 pt-4 sm:px-6 sm:pt-6" aria-label={t("planner.loading", "Carregando planejamento")} aria-busy="true"><div className="h-11 animate-pulse rounded-xl bg-[var(--bg-surface)]" /><div className="mt-4 h-64 animate-pulse rounded-2xl bg-[var(--bg-surface)]" /></div></AppShell>;
   }
 
   return (
@@ -757,19 +764,19 @@ export default function PlanningPage() {
           {calendarSync?.connected && !calendarSync.enabled ? (
             <p className="flex items-center gap-1.5 rounded-lg border border-amber-400/25 bg-amber-400/[.07] px-3 py-1.5 text-[11px] text-amber-200" role="status">
               <TriangleAlert size={12} aria-hidden />
-              Sincronização com Google Calendar pausada — ative em Configurações.
+              {t("planner.googleSyncPaused", "Sincronização com Google Calendar pausada — ative em Configurações.")}
             </p>
           ) : null}
           {calendarSync?.connected && calendarSync.enabled && calendarSync.lastSyncError ? (
             <p className="flex items-center gap-1.5 rounded-lg border border-red-400/25 bg-red-400/[.07] px-3 py-1.5 text-[11px] text-red-200" role="alert">
               <TriangleAlert size={12} aria-hidden />
-              Falha na sincronização com o Google Calendar — nova tentativa no próximo ciclo.
+              {t("planner.googleSyncError", "Falha na sincronização com o Google Calendar — nova tentativa no próximo ciclo.")}
             </p>
           ) : null}
           {calendarSync?.connected && calendarSync.enabled && !calendarSync.lastSyncError ? (
             <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[var(--text-faint)]" role="status">
               <CalendarSync size={11} className="text-cyan-300" aria-hidden />
-              Google Calendar sincronizado
+              {t("planner.googleSynced", "Google Calendar sincronizado")}
             </p>
           ) : null}
           {plansError && view !== "week" ? (
@@ -892,19 +899,19 @@ export default function PlanningPage() {
               Na visão "Ano" o canvas é full-bleed, então a seção fica oculta. */}
           {view !== "year" && unscheduledTasks.length > 0 ? (
             <section
-              aria-label="Tarefas sem data"
+              aria-label={t("planner.unscheduledAria", "Tarefas sem data")}
               className="shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 px-3 py-2.5"
             >
               <div className="mb-1.5 flex items-center gap-2">
                 <CalendarDays size={13} className="shrink-0 text-[var(--text-faint)]" aria-hidden="true" />
                 <h2 className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--text-faint)]">
-                  Sem data
+                  {t("planner.noDate", "Sem data")}
                 </h2>
                 <span className="rounded-full bg-[var(--bg-tertiary)] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">
                   {unscheduledTasks.length}
                 </span>
                 <span className="ml-auto hidden text-[10px] text-[var(--text-faint)] sm:inline">
-                  Tarefas sem data não aparecem no calendário.
+                  {t("planner.unscheduledNote", "Tarefas sem data não aparecem no calendário.")}
                 </span>
               </div>
               <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
@@ -963,10 +970,10 @@ export default function PlanningPage() {
         <Modal
           open={Boolean(deleteTarget)}
           onClose={closeDelete}
-          title={deleteTarget?.seriesId !== null && deleteTarget?.seriesId !== undefined ? "Excluir plano recorrente?" : "Excluir plano?"}
+          title={deleteTarget?.seriesId !== null && deleteTarget?.seriesId !== undefined ? t("planner.deleteSeriesTitle", "Excluir plano recorrente?") : t("planner.deletePlanTitle", "Excluir plano?")}
           description={deleteTarget?.seriesId !== null && deleteTarget?.seriesId !== undefined
-            ? "Escolha quais ocorrências deseja remover."
-            : "Esta ação remove o plano do calendário."}
+            ? t("planner.deleteSeriesDescription", "Escolha quais ocorrências deseja remover.")
+            : t("planner.deletePlanDescription", "Esta ação remove o plano do calendário.")}
           panelClassName="max-w-[420px]"
           footer={
             <>
@@ -977,11 +984,11 @@ export default function PlanningPage() {
                 onClick={() => setDeleteTarget(null)}
                 className="ml-auto"
               >
-                Cancelar
+                {t("planner.cancel", "Cancelar")}
               </Button>
               {deleteTarget?.seriesId === null || deleteTarget?.seriesId === undefined ? (
                 <Button type="button" variant="danger" loading={deleteLoading} disabled={deleteLoading} onClick={() => void confirmDelete()}>
-                  Excluir plano
+                  {t("planner.deletePlan", "Excluir plano")}
                 </Button>
               ) : null}
             </>
@@ -990,20 +997,20 @@ export default function PlanningPage() {
           {deleteTarget?.seriesId !== null && deleteTarget?.seriesId !== undefined ? (
             <div className="space-y-3">
               <p className="text-sm text-[var(--text-secondary)]">
-                Você pode remover somente a ocorrência deste dia ou arquivar a série inteira.
+                {t("planner.deleteSeriesBody", "Você pode remover somente a ocorrência deste dia ou arquivar a série inteira.")}
               </p>
               <div className="flex flex-col gap-2">
                 <Button type="button" variant="danger" loading={deleteLoading} disabled={deleteLoading} onClick={() => void confirmDelete("occurrence")}>
-                  Apenas este dia
+                  {t("planner.deleteOnlyThisDay", "Apenas este dia")}
                 </Button>
                 <Button type="button" variant="danger" loading={deleteLoading} disabled={deleteLoading} onClick={() => void confirmDelete("series")}>
-                  Todos os dias da série
+                  {t("planner.deleteWholeSeries", "Todos os dias da série")}
                 </Button>
               </div>
             </div>
           ) : (
             <p className="text-sm text-[var(--text-secondary)]">
-              Tem certeza de que deseja excluir <strong className="text-[var(--text)]">{deleteTarget?.title || "este plano"}</strong>?
+              {t("planner.deleteConfirmPrefix", "Tem certeza de que deseja excluir")} <strong className="text-[var(--text)]">{deleteTarget?.title || t("planner.thisPlan", "este plano")}</strong>?
             </p>
           )}
           {deleteError ? <p className="mt-3 text-sm text-red-400" role="alert">{deleteError}</p> : null}

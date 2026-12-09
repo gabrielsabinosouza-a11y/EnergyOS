@@ -7,6 +7,7 @@ import type { WeeklyPlanItem } from "@/types";
 import { addDays, formatLocalDate, todayIso } from "@/lib/planning/dates";
 import { PlanRow, planItemKey } from "./PlanRow";
 import { groupGoogleEventsByDate, GoogleEventChip, type GoogleCalendarEvent } from "./google-events";
+import { useLanguage } from "@/lib/language-context";
 
 interface WeekDay {
   date: string;
@@ -25,13 +26,14 @@ interface AddPlanButtonProps {
 
 /** Controle único de criação de plano do card do dia. */
 function AddPlanButton({ date, onPlanCreate }: AddPlanButtonProps) {
+  const { t } = useLanguage();
   const dateLabel = formatLocalDate(date, { weekday: "long", day: "numeric", month: "long" });
   return (
     <button
       type="button"
       onClick={() => onPlanCreate(date)}
-      aria-label={`Adicionar plano para ${dateLabel}`}
-      title="Adicionar plano"
+      aria-label={`${t("planner.addPlanFor", "Adicionar plano para")} ${dateLabel}`}
+      title={t("planner.addPlan", "Adicionar plano")}
       className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] text-[var(--accent)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
     >
       <Plus size={16} aria-hidden="true" />
@@ -63,6 +65,7 @@ export function WeekView({
   onDeletePlan,
 }: WeekViewProps) {
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => {
     const timeout = window.setTimeout(() => setToday(todayIso()), 0);
@@ -85,20 +88,20 @@ export function WeekView({
   const isCurrentWeek = days.some((day) => day.isToday);
 
   return (
-    <section className="flex shrink-0 flex-col gap-3" aria-label="Planejador semanal">
+    <section className="flex shrink-0 flex-col gap-3" aria-label={t("planner.weeklyPlanner", "Planejador semanal")}>
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/60 px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-            {isCurrentWeek ? "Esta semana" : "Semana selecionada"}
+            {isCurrentWeek ? t("planner.thisWeek", "Esta semana") : t("planner.selectedWeek", "Semana selecionada")}
           </span>
           {isCurrentWeek ? (
             <span className="shrink-0 rounded-full bg-[var(--accent-bg)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--accent)]">
-              Hoje
+              {t("planner.todayBadge", "Hoje")}
             </span>
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2 text-xs text-[var(--text-faint)]">
-          <span>{planCount} {planCount === 1 ? "plano" : "planos"}</span>
+          <span>{planCount} {planCount === 1 ? t("planner.planOne", "plano") : t("planner.planMany", "planos")}</span>
         </div>
       </header>
 
@@ -162,7 +165,7 @@ export function WeekView({
             ) : (
               <div className="flex min-h-14 flex-1 flex-col items-center justify-center gap-1.5 text-[11px] text-[var(--text-faint)]">
                 <AddPlanButton date={day.date} onPlanCreate={onPlanCreate} />
-                <span>Sem planos</span>
+                <span>{t("planner.noPlans", "Sem planos")}</span>
               </div>
             )}
           </motion.article>

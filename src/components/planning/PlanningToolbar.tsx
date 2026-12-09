@@ -3,6 +3,7 @@
 import type { ElementType } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
+import { useLanguage } from "@/lib/language-context";
 
 export type PlanningView = "month" | "week" | "day" | "year";
 
@@ -32,6 +33,7 @@ const PERIOD_NAMES: Record<PlanningView, string> = {
 
 export function PlanningToolbar({ view, label, title, onPrev, onNext, onToday, onViewChange }: PlanningToolbarProps) {
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
   const dateLabel = title ?? label;
 
   return (
@@ -41,13 +43,13 @@ export function PlanningToolbar({ view, label, title, onPrev, onNext, onToday, o
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-[var(--bg-primary)] shadow-[0_4px_14px_var(--accent-glow)]">
             <Sparkles size={17} aria-hidden="true" />
           </span>
-          <h1 className="truncate text-lg font-semibold tracking-tight text-[var(--text)]">Planejamento</h1>
+          <h1 className="truncate text-lg font-semibold tracking-tight text-[var(--text)]">{t("planner.title", "Planejamento")}</h1>
         </div>
         <div className="flex shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
           <button
             type="button"
             onClick={onPrev}
-            aria-label={`Período anterior (${PERIOD_NAMES[view]})`}
+            aria-label={t("planner.prevPeriod", "Período anterior (") + t(`planner.period.${view}`, PERIOD_NAMES[view]) + ")"}
             className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
           >
             <ChevronLeft size={17} aria-hidden="true" />
@@ -55,15 +57,15 @@ export function PlanningToolbar({ view, label, title, onPrev, onNext, onToday, o
           <button
             type="button"
             onClick={onToday}
-            aria-label="Ir para hoje"
+            aria-label={t("planner.goToToday", "Ir para hoje")}
             className="h-8 rounded-lg px-2.5 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--accent-bg)] hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
           >
-            Hoje
+            {t("planner.today", "Hoje")}
           </button>
           <button
             type="button"
             onClick={onNext}
-            aria-label={`Próximo período (${PERIOD_NAMES[view]})`}
+            aria-label={t("planner.nextPeriod", "Próximo período (") + t(`planner.period.${view}`, PERIOD_NAMES[view]) + ")"}
             className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)]"
           >
             <ChevronRight size={17} aria-hidden="true" />
@@ -82,10 +84,11 @@ export function PlanningToolbar({ view, label, title, onPrev, onNext, onToday, o
       <div
         className="col-span-2 flex min-w-0 items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:col-span-1 sm:col-start-2 sm:row-start-1 lg:col-span-1 lg:col-start-auto lg:row-start-auto"
         role="group"
-        aria-label="Modo de visualização"
+        aria-label={t("planner.viewMode", "Modo de visualização")}
       >
         {VIEWS.map(({ id, label: viewLabel, icon: Icon }) => {
           const active = view === id;
+          const translated = t(`planner.view.${id}`, viewLabel);
           return (
             <button
               key={id}
@@ -104,7 +107,7 @@ export function PlanningToolbar({ view, label, title, onPrev, onNext, onToday, o
                 />
               ) : null}
               <Icon size={14} className="relative shrink-0" aria-hidden="true" />
-              <span className="relative truncate">{viewLabel}</span>
+              <span className="relative truncate">{translated}</span>
             </button>
           );
         })}

@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, CalendarCheck, Loader2, Moon, RefreshCw, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/language-context";
 import { api } from "@/lib/api-client";
 import { SonoCard, MonoLabel } from "@/components/sono/sono-card";
 import { SonoTrendChart, SonoRangeToggle, type SonoRange } from "@/components/sono/sono-trend-chart";
@@ -22,6 +23,7 @@ const CARD3_ICON = "/sleep/quite_sleep.png";
 export default function SonoPage() {
   const { user, loading } = useAuthRedirect({ ifGuest: "/" });
   const reduced = useReducedMotion() ?? false;
+  const { t } = useLanguage();
 
   const [data, setData] = useState<SonoDataType | null>(null);
   const [fetching, setFetching] = useState(true);
@@ -41,7 +43,7 @@ export default function SonoPage() {
         const result = await api.getSono();
         if (!cancelled) setData(result);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Não foi possível carregar seus dados de sono.");
+        if (!cancelled) setError(e instanceof Error ? e.message : t("sono.loadError", "Não foi possível carregar seus dados de sono."));
       } finally {
         if (!cancelled) setFetching(false);
       }
@@ -52,12 +54,12 @@ export default function SonoPage() {
 
   const header = (
     <header className="mb-6 sm:mb-8">
-      <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[var(--accent)]">SONO</p>
+      <p className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-[var(--accent)]">{t("sono.eyebrow", "SONO")}</p>
       <h1 className="font-display text-3xl tracking-[-0.04em] sm:text-4xl">
-        Sono<span className="text-[var(--orange)]">.</span>
+        {t("sono.title", "Sono")}<span className="text-[var(--orange)]">.</span>
       </h1>
       <p className="mt-2 max-w-2xl text-sm text-[var(--text-muted)]">
-        Como suas noites se conectam com seu foco e seus hábitos.
+        {t("sono.subtitle", "Como suas noites se conectam com seu foco e seus hábitos.")}
       </p>
     </header>
   );
@@ -90,7 +92,7 @@ export default function SonoPage() {
               onClick={retry}
               className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-surface-hover)] px-4 py-2 text-sm font-medium text-[var(--text)] transition hover:bg-[var(--bg-surface-active)]"
             >
-              <RefreshCw size={14} /> Tentar novamente
+              <RefreshCw size={14} /> {t("sono.tryAgain", "Tentar novamente")}
             </button>
           </div>
         ) : fetching && !data ? (
@@ -116,6 +118,7 @@ function SonoContent({
   onRangeChange: (r: SonoRange) => void;
   reduced: boolean;
 }) {
+  const { t } = useLanguage();
   const totalCheckins = data.totalCheckins30d;
   const showLowData = totalCheckins < MIN_TOTAL_CHECKINS_FOR_PATTERNS;
 
@@ -133,8 +136,8 @@ function SonoContent({
       {/* ── Card 1 ── */}
       <SonoCard
         index={0}
-        title="Seu ritmo recente"
-        subtitle="Sono e minutos de foco ao longo dos dias"
+        title={t("sono.card1Title", "Seu ritmo recente")}
+        subtitle={t("sono.card1Subtitle", "Sono e minutos de foco ao longo dos dias")}
         icon={CARD1_ICON}
         right={<SonoRangeToggle range={range} onRangeChange={onRangeChange} />}
       >
@@ -144,10 +147,10 @@ function SonoContent({
       {/* ── Card 2 ── */}
       <SonoCard
         index={1}
-        title="Sono × Foco"
-        subtitle="Quanto você foca, em média, depois de cada tipo de noite"
+        title={t("sono.card2Title", "Sono × Foco")}
+        subtitle={t("sono.card2Subtitle", "Quanto você foca, em média, depois de cada tipo de noite")}
         icon={CARD2_ICON}
-        right={<MonoLabel>30 DIAS</MonoLabel>}
+        right={<MonoLabel>{t("sono.last30Days", "30 DIAS")}</MonoLabel>}
       >
         <SonoFocusByBucket data={data.sleepFocus} showLowDataMessage={showLowData} />
       </SonoCard>
@@ -155,11 +158,11 @@ function SonoContent({
       {/* ── Card 3 ── */}
       <SonoCard
         index={2}
-        title="O que seu sono revela"
-        subtitle="Pequenos padrões que podem fazer diferença no seu dia."
+        title={t("sono.card3Title", "O que seu sono revela")}
+        subtitle={t("sono.card3Subtitle", "Pequenos padrões que podem fazer diferença no seu dia.")}
         icon={CARD3_ICON}
         iconNode={<Sparkles size={18} className="text-[var(--orange)]" />}
-        right={<MonoLabel>{totalCheckins} CHECK-INS</MonoLabel>}
+        right={<MonoLabel>{totalCheckins} {t("sono.checkins", "CHECK-INS")}</MonoLabel>}
       >
         <SonoInsights insights={data.insights} totalCheckins={totalCheckins} showLowDataMessage={showLowData} />
       </SonoCard>
@@ -168,22 +171,23 @@ function SonoContent({
 }
 
 function EmptyState() {
+  const { t } = useLanguage();
   return (
     <div className="mx-auto mt-4 flex max-w-lg flex-col items-center gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--glass-bg)] px-6 py-12 text-center backdrop-blur-xl">
       <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)]">
         <Moon size={26} className="text-[var(--purple)]" />
       </span>
       <div>
-        <h2 className="font-display text-xl font-semibold text-[var(--text)]">Ainda não há check-ins de sono</h2>
+        <h2 className="font-display text-xl font-semibold text-[var(--text)]">{t("sono.emptyTitle", "Ainda não há check-ins de sono")}</h2>
         <p className="mt-1.5 text-sm leading-5 text-[var(--text-muted)]">
-          Faça o check-in de hoje e comece a ver seu ritmo de sono, foco e hábitos.
+          {t("sono.emptyBody", "Faça o check-in de hoje e comece a ver seu ritmo de sono, foco e hábitos.")}
         </p>
       </div>
       <Link
         href="/dashboard"
         className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)] transition hover:opacity-90"
       >
-        <CalendarCheck size={16} /> Fazer check-in de hoje
+        <CalendarCheck size={16} /> {t("sono.emptyCta", "Fazer check-in de hoje")}
       </Link>
       <p className="sr-only">Bucket de sono por noite: {SLEEP_BUCKETS.map((b) => b.label).join(", ")}.</p>
     </div>

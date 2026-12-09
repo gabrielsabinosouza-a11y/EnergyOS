@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ClockDial } from "./ClockDial";
+import { useLanguage } from "@/lib/language-context";
 
 interface TimePickerModalProps {
   open: boolean;
@@ -21,6 +22,7 @@ export function TimePickerModal({
 }: TimePickerModalProps) {
   const [hour, setHour] = useState(9);
   const [minute, setMinute] = useState(0);
+  const { t } = useLanguage();
 
   useEffect(() => {
     if (!value) return;
@@ -76,7 +78,7 @@ export function TimePickerModal({
             </h3>
 
             <p className="mb-6 text-sm text-[var(--text-muted)]">
-              Escolha um horário para esta atividade.
+              {t("planner.timePickerDescription", "Escolha um horário para esta atividade.")}
             </p>
 
             <div className="mb-6 text-center text-4xl font-bold">
@@ -87,7 +89,7 @@ export function TimePickerModal({
             <div className="space-y-6">
               <div>
                 <h4 className="mb-2 text-sm font-medium">
-                  Hora
+                  {t("planner.hours", "Hora")}
                 </h4>
 
                 <ClockDial
@@ -99,7 +101,7 @@ export function TimePickerModal({
 
               <div>
                 <h4 className="mb-2 text-sm font-medium">
-                  Minutos
+                  {t("planner.minutes", "Minutos")}
                 </h4>
 
                 <ClockDial
@@ -115,7 +117,7 @@ export function TimePickerModal({
                 onClick={onClose}
                 className="rounded-lg px-4 py-2"
               >
-                Cancelar
+                {t("planner.cancel", "Cancelar")}
               </button>
 
               <button
@@ -128,7 +130,7 @@ export function TimePickerModal({
                   text-white
                 "
               >
-                Aplicar
+                {t("planner.apply", "Aplicar")}
               </button>
             </div>
           </motion.div>

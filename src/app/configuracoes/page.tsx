@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { deleteUser, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "firebase/auth";
 import { useAuthRedirect } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/language-context";
 import { useTheme } from "@/lib/theme-provider";
 import { auth } from "@/lib/firebase";
 import {
@@ -56,6 +57,7 @@ export default function ConfiguracoesPage() {
   const { user, loading, logout } = useAuthRedirect({ ifGuest: "/" });
   const userId = user?.uid;
   const { setTheme: setUITheme } = useTheme();
+  const { t } = useLanguage();
   const router = useRouter();
   const [form, setForm] = useState<SettingsForm>(defaultSettings);
   const formRef = useRef(form);
@@ -143,11 +145,11 @@ export default function ConfiguracoesPage() {
       setForm(loaded);
       setUITheme(loaded.preferredTheme);
     } catch {
-      setLoadError("Não foi possível carregar suas preferências. Verifique sua conexão e tente novamente.");
+      setLoadError(t("settings.errors.loadFailed", "Não foi possível carregar suas preferências. Verifique sua conexão e tente novamente."));
     } finally {
       setSettingsLoading(false);
     }
-  }, [readCache, setUITheme, userId]);
+  }, [readCache, setUITheme, t, userId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadSettings(), 0);
@@ -196,7 +198,7 @@ export default function ConfiguracoesPage() {
       formRef.current = { ...optimistic, [key]: previous };
       setForm(formRef.current);
       setSaveStates((states) => ({ ...states, [key]: "error" }));
-      setSaveError("Não foi possível salvar esta preferência neste dispositivo. Libere espaço e tente novamente.");
+      setSaveError(t("settings.errors.saveFailed", "Não foi possível salvar esta preferência neste dispositivo. Libere espaço e tente novamente."));
       failedSaves.current.set(key, value);
       setRetryAvailable(true);
       return;
@@ -231,7 +233,7 @@ export default function ConfiguracoesPage() {
         failedSaves.current.set(key, value);
         setRetryAvailable(true);
         setSaveStates((states) => ({ ...states, [key]: "error" }));
-        setSaveError(`Não foi possível salvar a preferência: ${error instanceof Error ? error.message : "Erro desconhecido."}`);
+        setSaveError(t("settings.errors.saveFailedPrefix", "Não foi possível salvar a preferência") + ": " + (error instanceof Error ? error.message : t("settings.errors.unknown", "Erro desconhecido.")));
       }
     });
     saveQueue.current = save;
@@ -250,8 +252,8 @@ export default function ConfiguracoesPage() {
       }
       if (permission !== "granted") {
         setSaveError(permission === "denied"
-          ? "As notificações estão bloqueadas. Libere a permissão nas configurações do site para ativar os lembretes."
-          : "Este navegador não disponibilizou notificações. Você pode tentar novamente nas configurações do site.");
+          ? t("settings.errors.notificationsDenied", "As notificações estão bloqueadas. Libere a permissão nas configurações do site para ativar os lembretes.")
+          : t("settings.errors.notificationsUnsupported", "Este navegador não disponibilizou notificações. Você pode tentar novamente nas configurações do site."));
         return;
       }
     }
@@ -262,13 +264,13 @@ export default function ConfiguracoesPage() {
     try {
       await api.saveSettings({ onboardingCompleted: false });
     } catch (error) {
-      setSaveError(`Não foi possível preparar o tour: ${error instanceof Error ? error.message : "Erro desconhecido."}`);
+      setSaveError(t("settings.errors.tourFailedPrefix", "Não foi possível preparar o tour") + ": " + (error instanceof Error ? error.message : t("settings.errors.unknown", "Erro desconhecido.")));
       return;
     }
     try {
       localStorage.removeItem("energyos:onboarded");
     } catch {
-      setSaveError("Não foi possível limpar o estado do tour neste dispositivo.");
+      setSaveError(t("settings.errors.tourClearFailed", "Não foi possível limpar o estado do tour neste dispositivo."));
     }
     router.push("/dashboard");
   }
@@ -291,8 +293,8 @@ export default function ConfiguracoesPage() {
 
   function sendTestNotification() {
     try {
-      const notification = new Notification("Notificação de teste", {
-        body: "Os lembretes do energyOS estão funcionando.",
+      const notification = new Notification(t("settings.reminders.testNotificationTitle", "Notificação de teste"), {
+        body: t("settings.reminders.testNotificationBody", "Os lembretes do energyOS estão funcionando."),
         tag: "energyos-test",
         icon: "/Icons_energy_OS/icon-192.png",
       });
@@ -300,9 +302,9 @@ export default function ConfiguracoesPage() {
         window.focus();
         notification.close();
       };
-      setTestNotificationMessage("Notificação de teste enviada.");
+      setTestNotificationMessage(t("settings.reminders.testSent", "Notificação de teste enviada."));
     } catch (error) {
-      setTestNotificationMessage(`Não foi possível enviar: ${error instanceof Error ? error.message : "erro do navegador"}.`);
+      setTestNotificationMessage(t("settings.reminders.testFailedPrefix", "Não foi possível enviar") + ": " + (error instanceof Error ? error.message : "erro do navegador") + ".");
     }
   }
 
@@ -333,16 +335,16 @@ export default function ConfiguracoesPage() {
 
     // Validation
     if (pwdNew.length < 6) {
-      setPwdError("A nova senha deve ter ao menos 6 caracteres.");
+      setPwdError(t("settings.account.passwordMin6", "A nova senha deve ter ao menos 6 caracteres."));
       return;
     }
     if (pwdNew !== pwdConfirm) {
-      setPwdError("As senhas não coincidem.");
+      setPwdError(t("settings.account.passwordMismatch", "As senhas não coincidem."));
       return;
     }
     // For users with existing password, current password is required
     if (hasPassword && !pwdCurrent) {
-      setPwdError("Digite sua senha atual.");
+      setPwdError(t("settings.account.passwordRequired", "Digite sua senha atual."));
       return;
     }
 
@@ -363,13 +365,13 @@ export default function ConfiguracoesPage() {
     } catch (err: unknown) {
       const code = (err as { code?: string }).code;
       if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
-        setPwdError("Senha atual incorreta.");
+        setPwdError(t("settings.account.passwordWrong", "Senha atual incorreta."));
       } else if (code === "auth/requires-recent-login") {
-        setPwdError("Por favor, saia e entre novamente para alterar a senha.");
+        setPwdError(t("settings.account.passwordRecentLogin", "Por favor, saia e entre novamente para alterar a senha."));
       } else if (code === "auth/weak-password") {
-        setPwdError("A nova senha é muito fraca.");
+        setPwdError(t("settings.account.passwordWeak", "A nova senha é muito fraca."));
       } else {
-        setPwdError("Não foi possível alterar a senha. Tente novamente.");
+        setPwdError(t("settings.account.passwordError", "Não foi possível alterar a senha. Tente novamente."));
       }
     } finally {
       setPwdLoading(false);
@@ -382,18 +384,18 @@ export default function ConfiguracoesPage() {
         <div className="mx-auto max-w-6xl">
           <div className="mb-10">
             <Link href="/dashboard" className="flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--text)] transition-colors">
-              <ChevronLeft size={18} /> Voltar
+              <ChevronLeft size={18} /> {t("settings.back", "Voltar")}
             </Link>
           </div>
-          <Header eyebrow="CONFIGURAÇÕES" title="Configurações" />
-          <p className="mb-7 mt-2 text-sm text-[var(--text-muted)]">Seu ritmo, suas regras. Personalize a experiência do energyOS.</p>
+          <Header eyebrow={t("settings.eyebrow", "CONFIGURAÇÕES")} title={t("settings.title", "Configurações")} />
+          <p className="mb-7 mt-2 text-sm text-[var(--text-muted)]">{t("settings.subtitle", "Seu ritmo, suas regras. Personalize a experiência do energyOS.")}</p>
 
         {loadError && (
           <div role="alert" className="settings-alert settings-alert-error mb-5">
             <AlertCircle size={18} aria-hidden="true" />
             <span>{loadError}</span>
             <button type="button" onClick={() => void loadSettings()} className="settings-alert-action">
-              <RefreshCw size={14} /> Tentar novamente
+              <RefreshCw size={14} /> {t("settings.errors.retry", "Tentar novamente")}
             </button>
           </div>
         )}
@@ -403,21 +405,21 @@ export default function ConfiguracoesPage() {
             <span className="min-w-0 flex-1">{saveError}</span>
             {retryAvailable && (
               <button type="button" onClick={retryFailedSave} className="settings-alert-action">
-                <RefreshCw size={14} /> Tentar de novo
+                <RefreshCw size={14} /> {t("settings.errors.retryAgain", "Tentar de novo")}
               </button>
             )}
           </div>
         )}
 
         <div className="settings-layout">
-          <nav aria-label="Navegação das configurações" className="settings-nav">
+          <nav aria-label={t("settings.nav.ariaLabel", "Navegação das configurações")} className="settings-nav">
             {[
-              ["appearance", "Aparência", Palette],
-              ["social", "Social", Users],
-              ["schedule", "Horários", Clock3],
-              ["reminders", "Lembretes", Bell],
-              ["app", "App", Smartphone],
-              ...(isAdmin ? [["administration", "Admin", ShieldCheck]] : []),
+              ["appearance", t("settings.nav.appearance", "Aparência"), Palette],
+              ["social", t("settings.nav.social", "Social"), Users],
+              ["schedule", t("settings.nav.schedule", "Horários"), Clock3],
+              ["reminders", t("settings.nav.reminders", "Lembretes"), Bell],
+              ["app", t("settings.nav.app", "App"), Smartphone],
+              ...(isAdmin ? [["administration", t("settings.nav.admin", "Admin"), ShieldCheck]] : []),
             ].map(([id, label, Icon]) => {
               const SectionIcon = Icon as typeof Palette;
               return (
@@ -440,16 +442,16 @@ export default function ConfiguracoesPage() {
 
           <div className="settings-content">
             {settingsLoading ? (
-              <div className="space-y-5" aria-label="Carregando configurações" aria-busy="true">
+              <div className="space-y-5" aria-label={t("settings.loading", "Carregando configurações")} aria-busy="true">
                 {[0, 1, 2, 3].map((item) => <div key={item} className="settings-skeleton" />)}
               </div>
             ) : (
               <>
-                <SettingsSection id="appearance" title="Aparência" kicker="PERSONALIZE SEU ESPAÇO" icon={<Palette size={18} />} delay={0} reducedMotion={reduceMotion}>
+                <SettingsSection id="appearance" title={t("settings.appearance.title", "Aparência")} kicker={t("settings.appearance.kicker", "PERSONALIZE SEU ESPAÇO")} icon={<Palette size={18} />} delay={0} reducedMotion={reduceMotion}>
                   <LanguageSelector />
                   <ToggleRow
-                    label="Temas sazonais"
-                    description="Cores e decorações acompanham as datas comemorativas; a loja continua ligada à temporada real."
+                    label={t("settings.appearance.seasonalThemes", "Temas sazonais")}
+                    description={t("settings.appearance.seasonalThemesDesc", "Cores e decorações acompanham as datas comemorativas; a loja continua ligada à temporada real.")}
                     checked={form.seasonalThemesEnabled ?? true}
                     status={saveStates.seasonalThemesEnabled}
                     onChange={(value) => persistField("seasonalThemesEnabled", value)}
@@ -459,13 +461,13 @@ export default function ConfiguracoesPage() {
                   <div className="settings-control-group">
                     <div className="settings-control-heading">
                       <div>
-                        <h3>Tema sazonal</h3>
-                        <p>Automático acompanha o calendário. Temas manuais mudam a decoração e a prévia, sem liberar compras fora da temporada.</p>
+                        <h3>{t("settings.appearance.seasonalTheme", "Tema sazonal")}</h3>
+                        <p>{t("settings.appearance.seasonalThemeDesc", "Automático acompanha o calendário. Temas manuais mudam a decoração e a prévia, sem liberar compras fora da temporada.")}</p>
                       </div>
                     </div>
                     <div className="season-cards">
                       {[
-                        { id: "auto", label: "Automático", colors: ["#40c9ff", "#9d7bff"], icon: <Sparkles size={19} />, description: `Calendário real${getActiveSeason() ? ` · ${getActiveSeason()?.name} agora` : " · sem temporada ativa"}` },
+                        { id: "auto", label: t("settings.appearance.automatic", "Automático"), colors: ["#40c9ff", "#9d7bff"], icon: <Sparkles size={19} />, description: `Calendário real${getActiveSeason() ? ` · ${getActiveSeason()?.name} agora` : " · sem temporada ativa"}` },
                         ...SEASONS.map((season) => ({
                           id: season.id,
                           label: season.name,
@@ -491,14 +493,14 @@ export default function ConfiguracoesPage() {
                   <div className="settings-control-group">
                     <div className="settings-control-heading">
                       <div>
-                        <h3>Tema Premium</h3>
-                        <p>Exclusivo para contas Premium. É o padrão de quem é Premium e ainda não escolheu um tema.</p>
+                        <h3>{t("settings.appearance.premiumTheme", "Tema Premium")}</h3>
+                        <p>{t("settings.appearance.premiumThemeDesc", "Exclusivo para contas Premium. É o padrão de quem é Premium e ainda não escolheu um tema.")}</p>
                       </div>
                     </div>
                     <div className="season-cards">
                       <SeasonCard
                         label="Synthwave"
-                        description="Magenta, violeta e ciano"
+                        description={t("settings.appearance.synthwaveDesc", "Magenta, violeta e ciano")}
                         colors={["var(--prime-purple)", "var(--prime-cyan)"]}
                         icon={<Sparkles size={18} />}
                         selected={form.seasonalTheme === "prime" || (!form.seasonalTheme && isPremium)}
@@ -513,16 +515,16 @@ export default function ConfiguracoesPage() {
                     <Link href="/premium" className="prime-locked-card">
                       <PremiumIcon size={17} alt="" />
                       <span>
-                        <strong>Tema Synthwave · Premium</strong>
-                        <small>Magenta, violeta e ciano em todo o app. Assine para ativar.</small>
+                        <strong>{t("settings.appearance.synthwaveLocked", "Tema Synthwave · Premium")}</strong>
+                        <small>{t("settings.appearance.synthwaveLockedDesc", "Magenta, violeta e ciano em todo o app. Assine para ativar.")}</small>
                       </span>
                       <ChevronRight size={16} aria-hidden="true" />
                     </Link>
                   )}
                   {isPremium && (
                     <ToggleRow
-                      label="Efeitos avançados"
-                      description="Ative ou reduza o brilho LED e os efeitos visuais do tema Synthwave."
+                      label={t("settings.appearance.primeEffects", "Efeitos avançados")}
+                      description={t("settings.appearance.primeEffectsDesc", "Ative ou reduza o brilho LED e os efeitos visuais do tema Synthwave.")}
                       checked={form.primeEffectsEnabled !== false}
                       status={saveStates.primeEffectsEnabled}
                       onChange={(value) => persistField("primeEffectsEnabled", value)}
@@ -530,14 +532,14 @@ export default function ConfiguracoesPage() {
                   )}
                   <div className="settings-control-group">
                     <div className="settings-control-heading">
-                      <div><h3>Tema da interface</h3><p>Aplicado imediatamente em todas as telas.</p></div>
+                      <div><h3>{t("settings.appearance.interfaceTheme", "Tema da interface")}</h3><p>{t("settings.appearance.interfaceThemeDesc", "Aplicado imediatamente em todas as telas.")}</p></div>
                       <SaveStatus state={saveStates.preferredTheme} />
                     </div>
-                    <div className="theme-segment" role="group" aria-label="Tema da interface">
+                    <div className="theme-segment" role="group" aria-label={t("settings.appearance.interfaceTheme", "Tema da interface")}>
                       {([
-                        ["system", "Sistema", <Sparkles key="system" size={15} />],
-                        ["light", "Claro", <Sun key="light" size={15} />],
-                        ["dark", "Escuro", <Moon key="dark" size={15} />],
+                        ["system", t("settings.appearance.system", "Sistema"), <Sparkles key="system" size={15} />],
+                        ["light", t("settings.appearance.light", "Claro"), <Sun key="light" size={15} />],
+                        ["dark", t("settings.appearance.dark", "Escuro"), <Moon key="dark" size={15} />],
                       ] as const).map(([theme, label, icon]) => (
                         <button
                           key={theme}
@@ -554,34 +556,34 @@ export default function ConfiguracoesPage() {
                   </div>
                 </SettingsSection>
 
-                <SettingsSection id="social" title="Social" kicker="SUA PRESENÇA" icon={<Users size={18} />} delay={0.04} reducedMotion={reduceMotion}>
+                <SettingsSection id="social" title={t("settings.social.title", "Social")} kicker={t("settings.social.kicker", "SUA PRESENÇA")} icon={<Users size={18} />} delay={0.04} reducedMotion={reduceMotion}>
                   <ToggleRow
-                    label="Aparecer no ranking de foco do dia"
-                    description="Quando desativado, seu perfil não aparece para outras pessoas. Sua posição continua visível somente para você."
+                    label={t("settings.social.dailyRanking", "Aparecer no ranking de foco do dia")}
+                    description={t("settings.social.dailyRankingDesc", "Quando desativado, seu perfil não aparece para outras pessoas. Sua posição continua visível somente para você.")}
                     checked={form.dailyFocusRankingVisible ?? true}
                     status={saveStates.dailyFocusRankingVisible}
                     onChange={(value) => persistField("dailyFocusRankingVisible", value)}
                   />
                   <ToggleRow
-                    label="Mostrar badge Premium"
-                    description="Exibe o selo Premium ao lado do seu nome no perfil e na barra lateral. Outros usuários continuam vendo seu selo."
+                    label={t("settings.social.premiumBadge", "Mostrar badge Premium")}
+                    description={t("settings.social.premiumBadgeDesc", "Exibe o selo Premium ao lado do seu nome no perfil e na barra lateral. Outros usuários continuam vendo seu selo.")}
                     checked={form.showPremiumBadge ?? true}
                     status={saveStates.showPremiumBadge}
                     onChange={(value) => persistField("showPremiumBadge", value)}
                   />
                 </SettingsSection>
 
-                <SettingsSection id="schedule" title="Horários padrão" kicker="SEU RITMO" icon={<Clock3 size={18} />} delay={0.08} reducedMotion={reduceMotion}>
+                <SettingsSection id="schedule" title={t("settings.schedule.title", "Horários padrão")} kicker={t("settings.schedule.kicker", "SEU RITMO")} icon={<Clock3 size={18} />} delay={0.08} reducedMotion={reduceMotion}>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <TimeField
-                      label="Horário de sono"
+                      label={t("settings.schedule.sleepTime", "Horário de sono")}
                       value={form.sleepTime ?? "23:00"}
                       icon={<Moon size={16} />}
                       status={saveStates.sleepTime}
                       onChange={(value) => persistField("sleepTime", value)}
                     />
                     <TimeField
-                      label="Horário de foco"
+                      label={t("settings.schedule.focusTime", "Horário de foco")}
                       value={form.focusTime ?? "08:00"}
                       icon={<Zap size={16} />}
                       status={saveStates.focusTime}
@@ -590,7 +592,7 @@ export default function ConfiguracoesPage() {
                   </div>
                   {form.sleepTime === form.focusTime ? (
                     <div className="settings-inline-warning" role="status">
-                      <AlertCircle size={16} /> Os horários de sono e foco estão iguais. Ajuste um deles para calcular sua duração de descanso.
+                      <AlertCircle size={16} /> {t("settings.schedule.sameTimeWarning", "Os horários de sono e foco estão iguais. Ajuste um deles para calcular sua duração de descanso.")}
                     </div>
                   ) : (
                     <div className="sleep-summary">
@@ -599,52 +601,52 @@ export default function ConfiguracoesPage() {
                         <strong>
                           {(() => {
                             const minutes = sleepDurationMinutes(form.sleepTime ?? "23:00", form.focusTime ?? "08:00");
-                            return minutes === null ? "Defina seus horários" : `Você dorme ${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}min` : ""} por noite`;
+                            return minutes === null ? t("settings.schedule.setSleepTime", "Defina seus horários") : `Você dorme ${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}min` : ""} por noite`;
                           })()}
                         </strong>
-                        <span>Considerando o intervalo até seu horário de foco, inclusive atravessando a meia-noite.</span>
+                        <span>{t("settings.schedule.sleepSummaryDesc", "Considerando o intervalo até seu horário de foco, inclusive atravessando a meia-noite.")}</span>
                       </div>
                     </div>
                   )}
                 </SettingsSection>
 
-                <SettingsSection id="reminders" title="Lembretes" kicker="NO SEU TEMPO" icon={<Bell size={18} />} delay={0.12} reducedMotion={reduceMotion}>
+                <SettingsSection id="reminders" title={t("settings.reminders.title", "Lembretes")} kicker={t("settings.reminders.kicker", "NO SEU TEMPO")} icon={<Bell size={18} />} delay={0.12} reducedMotion={reduceMotion}>
                   <p className="settings-helper">
                     <ShieldCheck size={15} />
-                    Lembretes locais enquanto o energyOS estiver aberto. O check-in usa o horário de foco como referência ({form.focusTime ?? "08:00"}).
+                    {t("settings.reminders.helperPrefix", "Lembretes locais enquanto o energyOS estiver aberto. O check-in usa o horário de foco como referência")} ({form.focusTime ?? "08:00"}).
                   </p>
                   <div className="settings-toggle-list">
                     <ToggleRow
-                      label="Notificações"
-                      description="Ativar ou pausar todos os lembretes locais."
+                      label={t("settings.reminders.notifications", "Notificações")}
+                      description={t("settings.reminders.notificationsDesc", "Ativar ou pausar todos os lembretes locais.")}
                       checked={form.notificationsEnabled}
                       status={saveStates.notificationsEnabled}
                       onChange={(value) => persistField("notificationsEnabled", value)}
                     />
                     <ToggleRow
-                      label="Sons de notificação"
-                      description="Tocar um som suave quando sua sessão de foco terminar."
+                      label={t("settings.reminders.soundNotifications", "Sons de notificação")}
+                      description={t("settings.reminders.soundNotificationsDesc", "Tocar um som suave quando sua sessão de foco terminar.")}
                       checked={form.soundNotificationsEnabled}
                       status={saveStates.soundNotificationsEnabled}
                       onChange={(value) => persistField("soundNotificationsEnabled", value)}
                     />
                     <ToggleRow
-                      label="Lembrete de foco"
-                      description={`Avisar às ${form.focusTime ?? "08:00"} para iniciar uma sessão.`}
+                      label={t("settings.reminders.focusReminder", "Lembrete de foco")}
+                      description={t("settings.reminders.focusReminderPrefix", "Avisar às") + ` ${form.focusTime ?? "08:00"}` + " " + t("settings.reminders.focusReminderSuffix", "para iniciar uma sessão.")}
                       checked={form.reminderFocusEnabled}
                       status={saveStates.reminderFocusEnabled}
                       onChange={(value) => void enableReminder("reminderFocusEnabled", value)}
                     />
                     <ToggleRow
-                      label="Lembrete de check-in"
-                      description={`Lembrar de registrar sono, estudo e energia às ${form.focusTime ?? "08:00"}.`}
+                      label={t("settings.reminders.checkinReminder", "Lembrete de check-in")}
+                      description={t("settings.reminders.checkinReminderPrefix", "Lembrar de registrar sono, estudo e energia às") + ` ${form.focusTime ?? "08:00"}.`}
                       checked={form.reminderCheckinEnabled}
                       status={saveStates.reminderCheckinEnabled}
                       onChange={(value) => void enableReminder("reminderCheckinEnabled", value)}
                     />
                     <ToggleRow
-                      label="Hora de dormir"
-                      description={`Avisar às ${form.sleepTime ?? "23:00"} para encerrar o dia.`}
+                      label={t("settings.reminders.sleepReminder", "Hora de dormir")}
+                      description={t("settings.reminders.sleepReminderPrefix", "Avisar às") + ` ${form.sleepTime ?? "23:00"}` + " " + t("settings.reminders.sleepReminderSuffix", "para encerrar o dia.")}
                       checked={form.reminderSleepEnabled}
                       status={saveStates.reminderSleepEnabled}
                       onChange={(value) => void enableReminder("reminderSleepEnabled", value)}
@@ -654,48 +656,48 @@ export default function ConfiguracoesPage() {
                     <div key={permissionVersion} role="status" className="settings-alert settings-alert-error">
                       <AlertCircle size={18} />
                       <div className="min-w-0 flex-1">
-                        <strong>Notificações bloqueadas</strong>
-                        <p>Clique no ícone de controles/cadeado ao lado do endereço do site e permita notificações.</p>
+                        <strong>{t("settings.reminders.notificationsBlocked", "Notificações bloqueadas")}</strong>
+                        <p>{t("settings.reminders.notificationsBlockedDesc", "Clique no ícone de controles/cadeado ao lado do endereço do site e permita notificações.")}</p>
                       </div>
-                      <button type="button" onClick={verifyNotificationPermission} className="settings-alert-action">Verificar de novo</button>
+                      <button type="button" onClick={verifyNotificationPermission} className="settings-alert-action">{t("settings.reminders.verifyAgain", "Verificar de novo")}</button>
                     </div>
                   ) : notificationPermissionState === "granted" ? (
                     <div key={permissionVersion} className="settings-notification-granted">
-                      <span><CheckCircle2 size={16} /> Permissão de notificações ativa</span>
-                      <button type="button" onClick={sendTestNotification} className="settings-secondary-button">Enviar notificação de teste</button>
+                      <span><CheckCircle2 size={16} /> {t("settings.reminders.notificationsGranted", "Permissão de notificações ativa")}</span>
+                      <button type="button" onClick={sendTestNotification} className="settings-secondary-button">{t("settings.reminders.testNotification", "Enviar notificação de teste")}</button>
                     </div>
                   ) : (
-                    <p className="settings-permission-hint">Ao ativar um lembrete, o navegador solicitará permissão para notificações.</p>
+                    <p className="settings-permission-hint">{t("settings.reminders.permissionHint", "Ao ativar um lembrete, o navegador solicitará permissão para notificações.")}</p>
                   )}
                   {testNotificationMessage && <p role="status" aria-live="polite" className="settings-permission-hint">{testNotificationMessage}</p>}
                 </SettingsSection>
 
-                <SettingsSection id="premium" title="Premium" kicker="EXCLUSIVO" icon={<PremiumIcon size={22} alt="" />} delay={0.18} reducedMotion={reduceMotion}>
+                <SettingsSection id="premium" title={t("settings.premium.title", "Premium")} kicker={t("settings.premium.kicker", "EXCLUSIVO")} icon={<PremiumIcon size={22} alt="" />} delay={0.18} reducedMotion={reduceMotion}>
                   {premiumStatus?.subscription && (
                     <div className="mb-3 rounded-xl border border-violet-300/20 bg-violet-500/[.06] p-4">
                       <p className="text-sm font-semibold text-white">
-                        Assinatura {premiumStatus.entitlements.isPremium ? "Premium" : "anterior"}
-                        {" · "}{premiumStatus.subscription.plan === "annual" ? "Anual" : "Mensal"}
+                        {t("settings.premium.subscriptionPrefix", "Assinatura")} {premiumStatus.entitlements.isPremium ? "Premium" : t("settings.premium.previous", "anterior")}
+                        {" · "}{premiumStatus.subscription.plan === "annual" ? t("settings.premium.annual", "Anual") : t("settings.premium.monthly", "Mensal")}
                       </p>
                       <dl className="mt-3 grid gap-2 text-xs text-[var(--text-muted)] sm:grid-cols-2">
                         <div>
-                          <dt>Status</dt>
+                          <dt>{t("settings.premium.status", "Status")}</dt>
                           <dd className="text-[var(--text)]">{premiumStatus.subscription.status}</dd>
                         </div>
                         <div>
-                          <dt>Pagamento</dt>
-                          <dd className="text-[var(--text)]">{premiumStatus.subscription.paymentStatus ?? "Sem atualização recente"}</dd>
+                          <dt>{t("settings.premium.payment", "Pagamento")}</dt>
+                          <dd className="text-[var(--text)]">{premiumStatus.subscription.paymentStatus ?? t("settings.premium.noRecentUpdate", "Sem atualização recente")}</dd>
                         </div>
                         <div>
-                          <dt>Início</dt>
+                          <dt>{t("settings.premium.startDate", "Início")}</dt>
                           <dd className="text-[var(--text)]">
                             {premiumStatus.subscription.startedAt
                               ? new Date(premiumStatus.subscription.startedAt).toLocaleDateString("pt-BR")
-                              : "Não informado"}
+                              : t("settings.premium.notInformed", "Não informado")}
                           </dd>
                         </div>
                         <div>
-                          <dt>Próxima cobrança / acesso até</dt>
+                          <dt>{t("settings.premium.nextBilling", "Próxima cobrança / acesso até")}</dt>
                           <dd className="text-[var(--text)]">
                             {premiumStatus.subscription.nextBillingAt
                               ? new Date(premiumStatus.subscription.nextBillingAt).toLocaleDateString("pt-BR")
@@ -705,12 +707,12 @@ export default function ConfiguracoesPage() {
                       </dl>
                       {premiumStatus.subscription.status === "late" && (
                         <p className="mt-3 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200" role="alert">
-                          Houve um problema na renovação do seu Premium — regularize o pagamento na Kiwify.
+                          {t("settings.premium.late", "Houve um problema na renovação do seu Premium — regularize o pagamento na Kiwify.")}
                         </p>
                       )}
                       {premiumStatus.subscription.status === "canceled" && (
                         <p className="mt-3 rounded-lg border border-cyan-400/25 bg-cyan-500/[.08] px-3 py-2 text-xs text-cyan-200" role="status">
-                          Assinatura cancelada — acesso até {new Date(premiumStatus.subscription.accessUntil).toLocaleDateString("pt-BR")}.
+                          {t("settings.premium.canceledPrefix", "Assinatura cancelada — acesso até")} {new Date(premiumStatus.subscription.accessUntil).toLocaleDateString("pt-BR")}.
                         </p>
                       )}
                       {KIWIFY_CUSTOMER_AREA_URL ? (
@@ -720,19 +722,19 @@ export default function ConfiguracoesPage() {
                           rel="noreferrer"
                           className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-cyan-200 hover:underline"
                         >
-                          Gerenciar ou cancelar na Kiwify <ExternalLink size={13} />
+                          {t("settings.premium.manage", "Gerenciar ou cancelar na Kiwify")} <ExternalLink size={13} />
                         </a>
                       ) : (
                         <p className="mt-3 text-xs text-[var(--text-muted)]">
-                          Para gerenciar ou cancelar, use a área de gestão indicada pela Kiwify no e-mail da compra.
+                          {t("settings.premium.manageDesc", "Para gerenciar ou cancelar, use a área de gestão indicada pela Kiwify no e-mail da compra.")}
                         </p>
                       )}
                     </div>
                   )}
                   <div className="mb-3">
-                    <p className="text-sm font-semibold text-white">Já comprou com outro e-mail?</p>
+                    <p className="text-sm font-semibold text-white">{t("settings.premium.purchaseEmail", "Já comprou com outro e-mail?")}</p>
                     <p className="mt-1 mb-3 text-xs text-[var(--text-muted)]">
-                      Enviaremos um código de confirmação para o e-mail usado na compra para vincular o Premium à sua conta.
+                      {t("settings.premium.purchaseEmailDesc", "Enviaremos um código de confirmação para o e-mail usado na compra para vincular o Premium à sua conta.")}
                     </p>
                     <PurchaseEmailLink
                       onLinked={() => {
@@ -746,32 +748,32 @@ export default function ConfiguracoesPage() {
                   >
                     <PremiumIcon size={22} alt="" className="shrink-0" />
                     <span className="min-w-0 flex-1">
-                      Conhecer o EnergyOS Premium
-                      <span className="block text-xs font-normal text-[var(--text-muted)]">Selo exclusivo, mais escudos, calendário e mais</span>
+                      {t("settings.premium.learnMore", "Conhecer o EnergyOS Premium")}
+                      <span className="block text-xs font-normal text-[var(--text-muted)]">{t("settings.premium.learnMoreDesc", "Selo exclusivo, mais escudos, calendário e mais")}</span>
                     </span>
                     <ChevronRight size={16} className="shrink-0 text-[var(--text-muted)]" />
                   </Link>
                 </SettingsSection>
 
                 {isAdmin && (
-                  <SettingsSection id="administration" title="Administração" kicker="GERENCIE A COMUNIDADE" icon={<ShieldCheck size={18} />} delay={0.2} reducedMotion={reduceMotion}>
+                  <SettingsSection id="administration" title={t("settings.administration.title", "Administração")} kicker={t("settings.administration.kicker", "GERENCIE A COMUNIDADE")} icon={<ShieldCheck size={18} />} delay={0.2} reducedMotion={reduceMotion}>
                     <AdminPanelCard />
                   </SettingsSection>
                 )}
 
-                <SettingsSection id="integrations" title="Integrações" kicker="SINCRONIZE SEU FLUXO" icon={<CalendarSync size={18} />} delay={0.19} reducedMotion={reduceMotion}>
+                <SettingsSection id="integrations" title={t("settings.integrations.title", "Integrações")} kicker={t("settings.integrations.kicker", "SINCRONIZE SEU FLUXO")} icon={<CalendarSync size={18} />} delay={0.19} reducedMotion={reduceMotion}>
                   <Suspense fallback={null}><GoogleCalendarCard /></Suspense>
                 </SettingsSection>
 
-                <SettingsSection id="app" title="App" kicker="ENERGYOS EM TODO LUGAR" icon={<Smartphone size={18} />} delay={0.16} reducedMotion={reduceMotion}>
+                <SettingsSection id="app" title={t("settings.app.title", "App")} kicker={t("settings.app.kicker", "ENERGYOS EM TODO LUGAR")} icon={<Smartphone size={18} />} delay={0.16} reducedMotion={reduceMotion}>
                   <div className="app-teaser">
                     <motion.div className="app-teaser-devices" animate={reduceMotion ? undefined : { y: [0, -5, 0] }} transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}>
                       <span><Smartphone size={25} /></span><span><Monitor size={34} /></span>
                     </motion.div>
                     <div>
-                      <span className="app-coming-soon">EM BREVE</span>
-                      <h3>Aplicativos para celular e desktop</h3>
-                      <p>Estamos preparando experiências nativas para acompanhar seu ritmo em qualquer lugar.</p>
+                      <span className="app-coming-soon">{t("settings.app.comingSoon", "EM BREVE")}</span>
+                      <h3>{t("settings.app.appTitle", "Aplicativos para celular e desktop")}</h3>
+                      <p>{t("settings.app.appDesc", "Estamos preparando experiências nativas para acompanhar seu ritmo em qualquer lugar.")}</p>
                     </div>
                   </div>
                 </SettingsSection>
@@ -782,27 +784,27 @@ export default function ConfiguracoesPage() {
 
           {/* Conta */}
           <motion.div initial={reduceMotion ? false : { opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="settings-card mt-8 p-6">
-            <span className="eyebrow muted mb-4 block">CONTA</span>
+            <span className="eyebrow muted mb-4 block">{t("settings.account.eyebrow", "CONTA")}</span>
             <div className="space-y-3">
               <button onClick={handleReplayTour} className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text)] transition-colors">
-                <HelpCircle size={16} /> Ver tour de boas-vindas novamente
+                <HelpCircle size={16} /> {t("settings.account.replayTour", "Ver tour de boas-vindas novamente")}
               </button>
               <button onClick={handleLogout} className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text)] transition-colors">
-                <LogOut size={16} /> Sair da conta
+                <LogOut size={16} /> {t("settings.account.logout", "Sair da conta")}
               </button>
               {!confirmDelete ? (
                 <button onClick={() => setConfirmDelete(true)} className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-red-400/70 hover:bg-red-500/8 hover:text-red-400 transition-colors">
-                  <Trash2 size={16} /> Excluir conta
+                  <Trash2 size={16} /> {t("settings.account.deleteAccount", "Excluir conta")}
                 </button>
               ) : (
                 <div className="rounded-lg border border-red-500/20 bg-red-500/8 p-4">
-                  <p className="text-sm text-red-400 mb-3">Tem certeza? Esta ação é irreversível.</p>
+                  <p className="text-sm text-red-400 mb-3">{t("settings.account.deleteConfirm", "Tem certeza? Esta ação é irreversível.")}</p>
                   <div className="flex gap-2">
                     <button onClick={handleDelete} disabled={deleting} className="flex items-center gap-2 rounded-lg bg-red-500/20 px-4 py-2 text-sm text-red-400 hover:bg-red-500/30 transition-colors">
-                      {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />} Confirmar exclusão
+                      {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />} {t("settings.account.confirmDelete", "Confirmar exclusão")}
                     </button>
                     <button onClick={() => setConfirmDelete(false)} className="rounded-lg px-4 py-2 text-sm text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-colors">
-                      Cancelar
+                      {t("settings.account.cancel", "Cancelar")}
                     </button>
                   </div>
                 </div>
@@ -812,17 +814,17 @@ export default function ConfiguracoesPage() {
             {/* Alterar senha */}
             <div className="mt-6 border-t border-[var(--border-subtle)] pt-6">
               <h3 className="text-sm font-semibold text-[var(--text)] mb-1 flex items-center gap-2">
-                <KeyRound size={15} /> {hasPassword ? "Alterar senha" : "Definir senha"}
+                <KeyRound size={15} /> {hasPassword ? t("settings.account.changePassword", "Alterar senha") : t("settings.account.setPassword", "Definir senha")}
               </h3>
               <p className="text-xs text-[var(--text-muted)] mb-4">
                 {hasPassword
-                  ? "Digite sua senha atual e escolha uma nova senha."
-                  : "Você entrou com o Google. Defina uma senha para também poder entrar com e-mail e senha."}
+                  ? t("settings.account.passwordDesc", "Digite sua senha atual e escolha uma nova senha.")
+                  : t("settings.account.passwordDescNew", "Você entrou com o Google. Defina uma senha para também poder entrar com e-mail e senha.")}
               </p>
 
               {pwdSuccess && (
                 <p className="mb-3 rounded-lg border border-green-500/20 bg-green-500/8 px-3 py-2 text-xs text-green-400 flex items-center gap-2">
-                  <Check size={13} /> Senha alterada com sucesso!
+                  <Check size={13} /> {t("settings.account.passwordSuccess", "Senha alterada com sucesso!")}
                 </p>
               )}
               {pwdError && (
@@ -835,7 +837,7 @@ export default function ConfiguracoesPage() {
                 {hasPassword && (
                   <div>
                     <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                      Senha atual
+                      {t("settings.account.currentPassword", "Senha atual")}
                     </label>
                     <input
                       type="password"
@@ -849,27 +851,27 @@ export default function ConfiguracoesPage() {
                 )}
                 <div>
                   <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                    Nova senha
+                    {t("settings.account.newPassword", "Nova senha")}
                   </label>
                   <input
                     type="password"
                     value={pwdNew}
                     onChange={(e) => setPwdNew(e.target.value)}
                     className="auth-input"
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder={t("settings.account.passwordMin", "Mínimo 6 caracteres")}
                     required
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                    Confirmar nova senha
+                    {t("settings.account.confirmPassword", "Confirmar nova senha")}
                   </label>
                   <input
                     type="password"
                     value={pwdConfirm}
                     onChange={(e) => setPwdConfirm(e.target.value)}
                     className="auth-input"
-                    placeholder="Repita a nova senha"
+                    placeholder={t("settings.account.passwordRepeat", "Repita a nova senha")}
                     required
                   />
                 </div>
@@ -879,7 +881,7 @@ export default function ConfiguracoesPage() {
                   className="primary-button w-full justify-center"
                 >
                   {pwdLoading ? <Loader2 size={15} className="animate-spin" /> : null}
-                  {pwdLoading ? "Alterando…" : hasPassword ? "Alterar senha" : "Definir senha"}
+                  {pwdLoading ? t("settings.account.changing", "Alterando…") : hasPassword ? t("settings.account.changePassword", "Alterar senha") : t("settings.account.setPassword", "Definir senha")}
                 </button>
               </form>
             </div>
@@ -972,7 +974,8 @@ function ToggleRow({
 }
 
 function SaveStatus({ state }: { state?: SaveState }) {
-  const label = state === "saving" ? "Salvando…" : state === "error" ? "Falha ao salvar" : state === "saved" ? "Salvo ✓" : "";
+  const { t } = useLanguage();
+  const label = state === "saving" ? t("settings.language.saving", "Salvando…") : state === "error" ? t("settings.language.error", "Falha ao salvar") : state === "saved" ? t("settings.language.saved", "Salvo ✓") : "";
   return (
     <span className={`settings-save-status ${state ?? ""}`} aria-live="polite">
       {state === "saving" && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
@@ -1037,6 +1040,7 @@ function TimeField({
   const hourSelectRef = useRef<HTMLSelectElement>(null);
   const [hours, minutes] = (draft || value).split(":");
   const reduceMotion = useReducedMotion() ?? false;
+  const { t } = useLanguage();
 
   const closePicker = useCallback((restoreFocus = true) => {
     setOpen(false);
@@ -1142,7 +1146,7 @@ function TimeField({
         className="time-field-trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${label}: ${value}. Alterar horário`}
+        aria-label={`${label}: ${value}. ` + t("settings.schedule.changeTime", "Alterar horário")}
         onClick={() => {
           if (open) {
             closePicker();
@@ -1162,7 +1166,7 @@ function TimeField({
             <motion.div
               ref={popoverRef}
               role="dialog"
-              aria-label={`Escolher ${label.toLowerCase()}`}
+              aria-label={t("settings.schedule.choosePrefix", "Escolher") + " " + label.toLowerCase()}
               className="time-picker-popover"
               style={{
                 top: position?.top ?? 0,
@@ -1179,11 +1183,11 @@ function TimeField({
               <div className="time-picker-value">{draft}</div>
               <div className="time-picker-selects">
                 <label>
-                  <span>Hora</span>
+                  <span>{t("settings.schedule.hour", "Hora")}</span>
                   <select
                     ref={hourSelectRef}
                     value={hours}
-                    aria-label="Hora"
+                    aria-label={t("settings.schedule.hour", "Hora")}
                     onChange={(event) => setDraft(`${event.target.value}:${minutes}`)}
                   >
                     {Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")).map((hour) => (
@@ -1193,10 +1197,10 @@ function TimeField({
                 </label>
                 <span className="time-picker-separator">:</span>
                 <label>
-                  <span>Minuto</span>
+                  <span>{t("settings.schedule.minute", "Minuto")}</span>
                   <select
                     value={minutes}
-                    aria-label="Minuto"
+                    aria-label={t("settings.schedule.minute", "Minuto")}
                     onChange={(event) => setDraft(`${hours}:${event.target.value}`)}
                   >
                     {Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0")).map((minute) => (
@@ -1206,7 +1210,7 @@ function TimeField({
                 </label>
               </div>
               <div className="time-picker-actions">
-                <button type="button" className="time-picker-cancel" onClick={() => closePicker()}>Cancelar</button>
+                <button type="button" className="time-picker-cancel" onClick={() => closePicker()}>{t("settings.schedule.cancel", "Cancelar")}</button>
                 <button
                   type="button"
                   className="time-picker-save"
@@ -1215,7 +1219,7 @@ function TimeField({
                     closePicker();
                   }}
                 >
-                  Salvar horário
+                  {t("settings.schedule.saveTime", "Salvar horário")}
                 </button>
               </div>
             </motion.div>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Clock } from "lucide-react";
+import { useLanguage } from "@/lib/language-context";
 
 interface TimeSelectorProps {
   startTime: string;
@@ -18,17 +19,17 @@ export function TimeSelector({
 }: TimeSelectorProps) {
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [showEndPicker, setShowEndPicker] = useState(false);
+  const { t } = useLanguage();
 
   return (
     <div className="space-y-3">
       <div>
         <h3 className="text-sm font-medium text-[var(--text)]">
-          Horário da atividade
+          {t("planner.activityTime", "Horário da atividade")}
         </h3>
 
         <p className="mt-1 text-xs text-[var(--text-muted)]">
-          Defina quando esta atividade começa e termina para que ela seja
-          organizada corretamente na agenda semanal.
+          {t("planner.activityTimeNote", "Defina quando esta atividade começa e termina para que ela seja organizada corretamente na agenda semanal.")}
         </p>
       </div>
 
@@ -41,12 +42,12 @@ export function TimeSelector({
           <div className="mb-2 flex items-center gap-2">
             <Clock size={14} />
             <span className="text-xs text-[var(--text-muted)]">
-              Início
+              {t("planner.startTime", "Início")}
             </span>
           </div>
 
           <div className="text-lg font-semibold">
-            {startTime || "Selecionar"}
+            {startTime || t("planner.select", "Selecionar")}
           </div>
         </button>
 
@@ -58,12 +59,12 @@ export function TimeSelector({
           <div className="mb-2 flex items-center gap-2">
             <Clock size={14} />
             <span className="text-xs text-[var(--text-muted)]">
-              Fim
+              {t("planner.endTime", "Fim")}
             </span>
           </div>
 
           <div className="text-lg font-semibold">
-            {endTime || "Selecionar"}
+            {endTime || t("planner.select", "Selecionar")}
           </div>
         </button>
       </div>

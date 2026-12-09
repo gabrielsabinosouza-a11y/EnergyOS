@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { UnauthorizedError } from "./errors";
 import { parseProfileId } from "./db/validation";
-import { touchLastActive, getAccountGate } from "./db/profiles";
+import { touchLastActive, getAccountGate, ensureOwnerRoleByEmail } from "./db/profiles";
 import { ForbiddenError } from "./errors";
 
 /**
@@ -167,6 +167,23 @@ async function assertAccountUsable(profileId: string): Promise<AccountRole> {
   return gate.role;
 }
 
+const OWNER_CHECK_TTL_MS = 5 * 60 * 1000;
+let lastOwnerCheck = 0;
+
+/**
+ * Chama ensureOwnerRoleByEmail no máx. uma vez a cada 5 min por processo,
+ * depois que o papel owner está confirmado. Se o perfil ainda não existe
+ * (primeiro login), tenta de novo na requisição seguinte. Para e-mails que
+ * não são o do owner a checagem sai antes de qualquer query.
+ */
+async function ensureOwnerRoleThrottled(email: string | null, emailVerified: boolean): Promise<void> {
+  if (!email || !emailVerified) return;
+  const now = Date.now();
+  if (now - lastOwnerCheck < OWNER_CHECK_TTL_MS) return;
+  const confirmed = await ensureOwnerRoleByEmail(email, emailVerified);
+  if (confirmed) lastOwnerCheck = now;
+}
+
 /** Garante isolamento por usuário: todo endpoint resolve o perfil pelo token, nunca por parâmetro do cliente. */
 export async function requireAuth(request: NextRequest): Promise<AuthenticatedRequest> {
   validateAuthEnv();
@@ -187,6 +204,9 @@ export async function requireAuth(request: NextRequest): Promise<AuthenticatedRe
 
   const profileId = parseProfileId(identity.uid);
   touchLastActive(profileId);
+  // Restaura o papel owner do criador caso tenha sido perdido (e-mail
+  // verificado no Firebase + OWNER_EMAIL no servidor). Throttled por sessão.
+  await ensureOwnerRoleThrottled(identity.email, identity.emailVerified);
   const role = await assertAccountUsable(profileId);
   return {
     profileId,

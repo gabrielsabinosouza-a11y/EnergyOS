@@ -27,6 +27,7 @@ import { StreakCalendarModal } from "@/components/dashboard/streak-calendar-moda
 import { useSeason } from "@/components/seasonal/season-provider";
 import { HeaderPills } from "@/components/header-pills";
 import { useRewardNotifications } from "@/lib/reward-notification-context";
+import { useLanguage } from "@/lib/language-context";
 
 import type { Variants } from "framer-motion";
 
@@ -60,27 +61,21 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
   });
 }
 
-const SLEEP_OPTIONS = [
-  { label: "Menos de 6h", sublabel: "Descanso insuficiente", hours: 5, image: "/sleep/bad_sleep.png", color: "#f87171", bgColor: "rgba(248,113,113,.08)" },
-  { label: "6 a 7 horas", sublabel: "Pode melhorar", hours: 6.5, image: "/sleep/quite_sleep.png", color: "#fbbf24", bgColor: "rgba(251,191,36,.08)" },
-  { label: "7 a 8 horas", sublabel: "Ideal para foco", hours: 7.5, image: "/sleep/good_sleep.png", color: "#71d4ff", bgColor: "rgba(113,212,255,.08)" },
-  { label: "Mais de 8h", sublabel: "Descanso completo", hours: 8.5, image: "/sleep/very_good_sleep.png", color: "#b69cff", bgColor: "rgba(182,156,255,.08)" },
-] as const;
-
 function todayLabel() {
   return new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
 }
 
-function greeting(name: string, season?: { id: string } | null) {
+function greeting(name: string, season?: { id: string } | null, t?: (key: string, fallback?: string) => string) {
+  const translate = t ?? ((key: string, fallback?: string) => fallback ?? key);
   const first = name.split(" ")[0];
   const h = new Date().getHours();
-  const part = h >= 5 && h < 12 ? "Bom dia" : h >= 12 && h < 18 ? "Boa tarde" : "Boa noite";
+  const part = h >= 5 && h < 12 ? translate("dashboard.greetingMorning", "Bom dia") : h >= 12 && h < 18 ? translate("dashboard.greetingAfternoon", "Boa tarde") : translate("dashboard.greetingEvening", "Boa noite");
   if (season) {
     const year = new Date().getFullYear();
     if (season.id === "halloween") return `Boo! ${part}, ${first}`;
-    if (season.id === "christmas") return `Feliz Natal, ${first}!`;
-    if (season.id === "newyear") return `Feliz Ano Novo de ${year}, ${first}!`;
-    if (season.id === "easter") return `Feliz Páscoa, ${first}!`;
+    if (season.id === "christmas") return `${translate("dashboard.greetingChristmas", "Feliz Natal")}, ${first}!`;
+    if (season.id === "newyear") return `${translate("dashboard.greetingNewYear", "Feliz Ano Novo")} ${year}, ${first}!`;
+    if (season.id === "easter") return `${translate("dashboard.greetingEaster", "Feliz Páscoa")}, ${first}!`;
   }
   return `${part}, ${first}`;
 }
@@ -138,6 +133,7 @@ export default function DashboardPage() {
 }
 
 function DashboardContent() {
+  const { t } = useLanguage();
   const { user, loading } = useAuthRedirect({ ifGuest: "/" });
   const reduced = useReducedMotion();
   const { season, isActive: seasonActive, themesEnabled } = useSeason();
@@ -157,7 +153,7 @@ function DashboardContent() {
   const [loadingPage, setLoadingPage] = useState(true);
   const [toast, setToast] = useState<DashboardToast | null>(null);
   const [rewardModal, setRewardModal] = useState<{ coins: number; xp: number; balance?: number } | null>(null);
-  const [sleepAnswer, setSleepAnswer] = useState("7 a 8 horas");
+  const [sleepAnswer, setSleepAnswer] = useState(t("dashboard.sleep7to8h", "7 a 8 horas"));
   const [checkinSaving, setCheckinSaving] = useState(false);
   const [checkinSaved, setCheckinSaved] = useState(false);
   const [isStartingFocus, setIsStartingFocus] = useState(false);
@@ -174,6 +170,13 @@ function DashboardContent() {
   const goalSeqRef = useRef<Map<number, number>>(new Map());
   const goalRunningRef = useRef<Map<number, boolean>>(new Map());
   const goalPendingRef = useRef<Map<number, GoalProgressJob[]>>(new Map());
+
+  const SLEEP_OPTIONS = [
+    { label: t("dashboard.sleepLessThan6h", "Menos de 6h"), sublabel: t("dashboard.sleepLessThan6hSub", "Descanso insuficiente"), hours: 5, image: "/sleep/bad_sleep.png", color: "#f87171", bgColor: "rgba(248,113,113,.08)" },
+    { label: t("dashboard.sleep6to7h", "6 a 7 horas"), sublabel: t("dashboard.sleep6to7hSub", "Pode melhorar"), hours: 6.5, image: "/sleep/quite_sleep.png", color: "#fbbf24", bgColor: "rgba(251,191,36,.08)" },
+    { label: t("dashboard.sleep7to8h", "7 a 8 horas"), sublabel: t("dashboard.sleep7to8hSub", "Ideal para foco"), hours: 7.5, image: "/sleep/good_sleep.png", color: "#71d4ff", bgColor: "rgba(113,212,255,.08)" },
+    { label: t("dashboard.sleepMoreThan8h", "Mais de 8h"), sublabel: t("dashboard.sleepMoreThan8hSub", "Descanso completo"), hours: 8.5, image: "/sleep/very_good_sleep.png", color: "#b69cff", bgColor: "rgba(182,156,255,.08)" },
+  ];
 
   const nextGoalSequence = (goalId: number) => {
     const sequence = (goalSeqRef.current.get(goalId) ?? 0) + 1;
@@ -213,7 +216,7 @@ function DashboardContent() {
       const data = (await res.json()) as DashboardSnapshotResponse;
       setSnapshot(data);
     } catch {
-      setSectionErrors((prev) => ({ ...prev, metrics: "Nao foi possivel carregar as medias." }));
+      setSectionErrors((prev) => ({ ...prev, metrics: t("dashboard.errorLoadMetrics", "Nao foi possivel carregar as medias.") }));
     } finally {
       setLoadingPage(false);
     }
@@ -229,7 +232,7 @@ function DashboardContent() {
         fetch("/api/dashboard", { headers: { Authorization: `Bearer ${token}` } })
           .then((r) => r.ok ? r.json() : Promise.reject())
           .then((data) => { if (!cancelled) { setSnapshot(data); } })
-          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, metrics: "Nao foi possivel carregar as medias." })); }),
+          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, metrics: t("dashboard.errorLoadMetrics", "Nao foi possivel carregar as medias.") })); }),
         api.getGoals()
           .then((bundles) => {
             if (cancelled || !Array.isArray(bundles)) return;
@@ -238,25 +241,25 @@ function DashboardContent() {
             goalServerRef.current = new Map(loadedGoals.map((goal) => [goal.id, goal]));
             setGoals(loadedGoals);
           })
-          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, goals: "Erro ao carregar metas." })); }),
+          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, goals: t("dashboard.errorLoadGoals", "Erro ao carregar metas.") })); }),
         api.getKanban()
           .then((data) => { if (!cancelled) { setKanbanTasks(data.tasks); setKanbanLabels(data.labels); } })
-          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, kanban: "Erro ao carregar kanban." })); }),
+          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, kanban: t("dashboard.errorLoadKanban", "Erro ao carregar kanban.") })); }),
         api.getCategories()
           .then((data) => { if (!cancelled) setCategories(data.categories); })
-          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, kanban: "Erro ao carregar categorias." })); }),
+          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, kanban: t("dashboard.errorLoadCategories", "Erro ao carregar categorias.") })); }),
         api.getWeeklyPlans(weekStartIso(todayIso()))
           .then((p) => { if (!cancelled) setWeeklyPlans(p); })
-          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, plans: "Erro ao carregar planos." })); }),
+          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, plans: t("dashboard.errorLoadPlans", "Erro ao carregar planos.") })); }),
         api.getFocusData()
           .then((f) => { if (!cancelled) setFocusData(f); })
-          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, focus: "Erro ao carregar dados de foco." })); }),
+          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, focus: t("dashboard.errorLoadFocus", "Erro ao carregar dados de foco.") })); }),
         api.getSettings()
           .then((s) => { if (!cancelled) { 
             setCoins(s.coins ?? 0);
             // Remove redundant call - streak info comes from dashboard snapshot
           } })
-          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, quests: "Erro ao carregar moedas." })); }),
+          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, quests: t("dashboard.errorLoadCoins", "Erro ao carregar moedas.") })); }),
         api.getXpBoost()
           .then((b) => { if (!cancelled) setXpBoostUntil(b.boost?.expiresAt ?? null); })
           .catch(() => { if (!cancelled) setXpBoostUntil(null); }),
@@ -288,7 +291,7 @@ function DashboardContent() {
 
   async function saveCheckin() {
     if (checkinSaved) {
-      showError("Você já salvou seu check-in de sono hoje.");
+      showError(t("dashboard.checkinAlreadySaved", "Você já salvou seu check-in de sono hoje."));
       return;
     }
     const opt = SLEEP_OPTIONS.find((o) => o.label === sleepAnswer);
@@ -299,11 +302,11 @@ function DashboardContent() {
       const result = await withTimeout(
         api.saveCheckin({ sleepHours }),
         15000,
-        "O check-in demorou demais. Tente novamente.",
+        t("dashboard.checkinTimeout", "O check-in demorou demais. Tente novamente."),
       );
       setCheckinSaved(true);
       if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
-        showSuccess(`Check-in salvo! +${result.xpAwarded} XP · +${result.coinsAwarded} moedas 🌟`);
+        showSuccess(t("dashboard.checkinSavedRewards", "Check-in salvo!") + ` +${result.xpAwarded} XP · +${result.coinsAwarded} ${t("dashboard.coinsWord", "moedas")} 🌟`);
         // Update balance inside the same state updater so the reward modal shows
         // the post-credit saldo (consistent with mission/task/kanban claims).
         setCoins((c) => {
@@ -316,16 +319,16 @@ function DashboardContent() {
         notifyReward({
           type: "coins",
           amount: result.coinsAwarded,
-          title: "Check-in de Sono",
+          title: t("dashboard.checkinSleepTitle", "Check-in de Sono"),
           subtitle: `+${result.xpAwarded} XP`,
         });
         
         api.getFocusData().then((f) => setFocusData(f));
       } else {
-        showSuccess("Check-in salvo!");
+        showSuccess(t("dashboard.checkinSaved", "Check-in salvo!"));
       }
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Não foi possível salvar o check-in.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorSaveCheckin", "Não foi possível salvar o check-in."));
     } finally {
       setCheckinSaving(false);
     }
@@ -363,13 +366,13 @@ function DashboardContent() {
           });
         }
         if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
-          showSuccess(`+${result.xpAwarded} XP · +${result.coinsAwarded} moedas 🎉`);
+          showSuccess(`+${result.xpAwarded} XP · +${result.coinsAwarded} ${t("dashboard.coinsWord", "moedas")} 🎉`);
           
           // Notify reward
           notifyReward({
             type: "mission",
             amount: result.coinsAwarded,
-            title: "Tarefa Concluída",
+            title: t("dashboard.taskCompletedTitle", "Tarefa Concluída"),
             subtitle: "Kanban",
           });
           
@@ -387,7 +390,7 @@ function DashboardContent() {
       const result = await api.createKanbanTask(task);
       setKanbanTasks((prev) => [...prev, result.task]);
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Nao foi possivel criar o card.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorCreateCard", "Nao foi possivel criar o card."));
     }
   }
 
@@ -409,13 +412,13 @@ function DashboardContent() {
           });
         }
         if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
-          showSuccess(`+${result.xpAwarded} XP · +${result.coinsAwarded} moedas 🎉`);
+          showSuccess(`+${result.xpAwarded} XP · +${result.coinsAwarded} ${t("dashboard.coinsWord", "moedas")} 🎉`);
           
           // Notify reward
           notifyReward({
             type: "mission",
             amount: result.coinsAwarded,
-            title: "Tarefa Concluída",
+            title: t("dashboard.taskCompletedTitle", "Tarefa Concluída"),
             subtitle: "Kanban",
           });
           
@@ -424,7 +427,7 @@ function DashboardContent() {
       }
     } catch (error) {
       setKanbanTasks(prev);
-      showError(error instanceof Error ? error.message : "Nao foi possivel atualizar o card.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorUpdateCard", "Nao foi possivel atualizar o card."));
     }
   }
 
@@ -444,7 +447,7 @@ function DashboardContent() {
       setKanbanLabels((prev) => [...prev, result.label]);
       return result.label;
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Nao foi possivel criar a etiqueta.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorCreateLabel", "Nao foi possivel criar a etiqueta."));
       throw error;
     }
   }
@@ -501,13 +504,13 @@ function DashboardContent() {
           });
         }
         if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
-          showSuccess(`+${result.xpAwarded} XP · +${result.coinsAwarded} moedas 🎉`);
+          showSuccess(`+${result.xpAwarded} XP · +${result.coinsAwarded} ${t("dashboard.coinsWord", "moedas")} 🎉`);
           
           // Notify reward
           notifyReward({
             type: "mission",
             amount: result.coinsAwarded,
-            title: "Tarefa Concluída",
+            title: t("dashboard.taskCompletedTitle", "Tarefa Concluída"),
             subtitle: "Kanban",
           });
           
@@ -517,7 +520,7 @@ function DashboardContent() {
     } catch (error) {
       setWeeklyPlans(prev);
       if (completed) void refreshQuests();
-      showError(error instanceof Error ? error.message : "Não foi possível atualizar o plano.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorUpdatePlanAccented", "Não foi possível atualizar o plano."));
       throw error;
     }
   }
@@ -547,7 +550,7 @@ function DashboardContent() {
       };
       setWeeklyPlans((ps) => ps.map((p) => p.id === id ? item : p));
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Nao foi possivel atualizar o plano.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorUpdatePlan", "Nao foi possivel atualizar o plano."));
     }
   }
 
@@ -558,7 +561,7 @@ function DashboardContent() {
       await api.deleteWeeklyPlan(id);
     } catch (error) {
       setWeeklyPlans(prev);
-      showError(error instanceof Error ? error.message : "Não foi possível excluir o plano.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorDeletePlan", "Não foi possível excluir o plano."));
     }
   }
 
@@ -587,7 +590,7 @@ function DashboardContent() {
       };
       setWeeklyPlans((prev) => [...prev, item]);
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Nao foi possivel criar o plano.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorCreatePlan", "Nao foi possivel criar o plano."));
     }
   }
 
@@ -604,9 +607,9 @@ function DashboardContent() {
       const ws = weekStartIso(todayIso());
       const updated = await api.getWeeklyPlans(ws);
       setWeeklyPlans(updated);
-      showSuccess("Plano criado com sucesso!");
+      showSuccess(t("dashboard.planCreated", "Plano criado com sucesso!"));
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Não foi possível criar o plano.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorCreatePlanAccented", "Não foi possível criar o plano."));
     }
   }
 
@@ -621,9 +624,9 @@ function DashboardContent() {
       await api.updateWeeklyPlanSeries(seriesId, payload);
       const updated = await api.getWeeklyPlans(weekStartIso(todayIso()));
       setWeeklyPlans(updated);
-      showSuccess("Plano atualizado com sucesso!");
+      showSuccess(t("dashboard.planUpdated", "Plano atualizado com sucesso!"));
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Não foi possível atualizar o plano.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorUpdatePlanAccented", "Não foi possível atualizar o plano."));
       throw error;
     }
   }
@@ -634,9 +637,9 @@ function DashboardContent() {
       const ws = weekStartIso(todayIso());
       const updated = await api.getWeeklyPlans(ws);
       setWeeklyPlans(updated);
-      showSuccess("Plano atualizado!");
+      showSuccess(t("dashboard.planUpdatedShort", "Plano atualizado!"));
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Não foi possível atualizar o plano.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorUpdatePlanAccented", "Não foi possível atualizar o plano."));
       throw error;
     }
   }
@@ -654,11 +657,11 @@ function DashboardContent() {
           setRewardModal({ coins: reward.coinsAwarded, xp: reward.xpAwarded, balance: next });
           return next;
         });
-        showSuccess(`+${reward.xpAwarded} XP · +${reward.coinsAwarded} moedas`);
+        showSuccess(`+${reward.xpAwarded} XP · +${reward.coinsAwarded} ${t("dashboard.coinsWord", "moedas")}`);
         api.getFocusData().then((focus) => setFocusData(focus));
       }
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Não foi possível atualizar o plano.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorUpdatePlanAccented", "Não foi possível atualizar o plano."));
       throw error;
     }
   }
@@ -669,9 +672,9 @@ function DashboardContent() {
       const ws = weekStartIso(todayIso());
       const updated = await api.getWeeklyPlans(ws);
       setWeeklyPlans(updated);
-      showSuccess("Ocorrência pulada!");
+      showSuccess(t("dashboard.occurrenceSkipped", "Ocorrência pulada!"));
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Não foi possível pular o plano.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorSkipPlan", "Não foi possível pular o plano."));
     }
   }
 
@@ -681,9 +684,9 @@ function DashboardContent() {
       const ws = weekStartIso(todayIso());
       const updated = await api.getWeeklyPlans(ws);
       setWeeklyPlans(updated);
-      showSuccess("Plano excluído!");
+      showSuccess(t("dashboard.planDeleted", "Plano excluído!"));
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Não foi possível excluir o plano.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorDeletePlan", "Não foi possível excluir o plano."));
     }
   }
 
@@ -706,7 +709,7 @@ function DashboardContent() {
       } else {
         // Generic error - show generic message
         setToast({
-          message: error.message || "Não foi possível iniciar a sessão de foco.",
+          message: error.message || t("dashboard.errorStartFocus", "Não foi possível iniciar a sessão de foco."),
           type: "error",
         });
       }
@@ -737,9 +740,9 @@ function DashboardContent() {
       const result = await api.endFocus(sessionId, focusedSeconds, false, pausedCount, undefined, endReason);
       if (endReason === "completed") void refreshQuests();
       api.getFocusData().then((f) => setFocusData(f));
-      // Streak cresceu? Avisa na hora: "+1 dia de sequência".
+      // Streak cresceu? Avisa na hora: t("dashboard.streakDayAdded", "+1 dia de sequência").
       if (endReason === "completed" && result.streak && result.streak.currentStreak > result.streak.previousStreak) {
-        setToast({ message: "+1 dia de sequência", type: "success" });
+        setToast({ message: t("dashboard.streakDayAdded", "+1 dia de sequência"), type: "success" });
       }
       // Re-pull the snapshot so the streak badge reflects the (possibly new)
       // streak right away — the server already ran the real-time evaluation.
@@ -851,11 +854,11 @@ function DashboardContent() {
                 setRewardModal({ coins: coinsAwarded, xp: xpAwarded, balance: nextBalance });
                 return nextBalance;
               });
-              showSuccess(`+${coinsAwarded} moedas, +${xpAwarded} XP`);
+              showSuccess(`+${coinsAwarded} ${t("dashboard.coinsWord", "moedas")}, +${xpAwarded} XP`);
               api.getFocusData().then((focus) => setFocusData(focus));
             } else if (revertedXp > 0 || revertedCoins > 0) {
               setCoins((balance) => Math.max(0, balance - revertedCoins));
-              showSuccess("Progresso atualizado — recompensa do período revertida.");
+              showSuccess(t("dashboard.progressReverted", "Progresso atualizado — recompensa do período revertida."));
               api.getFocusData().then((focus) => setFocusData(focus));
             }
             nextJob.resolve();
@@ -867,7 +870,7 @@ function DashboardContent() {
               updateGoalState((current) =>
                 current.map((item) => item.id === goalId ? rollbackGoal : item),
               );
-              showError(error instanceof Error ? error.message : "Não foi possível atualizar a meta.");
+              showError(error instanceof Error ? error.message : t("dashboard.errorUpdateGoal", "Não foi possível atualizar a meta."));
             }
             nextJob.reject(error);
             drain();
@@ -892,7 +895,7 @@ function DashboardContent() {
     // The goal was already created server-side by CreateGoalModal; fetch fresh
     // reward info from the API response stored in the goal object isn't available
     // here, so we show a fixed creation toast.
-    showSuccess(`Meta criada! +5 XP ✨`);
+    showSuccess(t("dashboard.goalCreated", "Meta criada! +5 XP ✨"));
     api.getFocusData().then((f) => setFocusData(f));
   }
 
@@ -905,7 +908,7 @@ function DashboardContent() {
     try {
       await api.deleteGoal(goalId);
       goalServerRef.current.delete(goalId);
-      showSuccess("Meta excluída com sucesso.");
+      showSuccess(t("dashboard.goalDeleted", "Meta excluída com sucesso."));
     } catch (error) {
       if (goalSeqRef.current.get(goalId) === sequence) {
         goalServerRef.current.set(goalId, previousGoal);
@@ -913,7 +916,7 @@ function DashboardContent() {
           current.some((goal) => goal.id === goalId) ? current : [...current, previousGoal],
         );
       }
-      showError(error instanceof Error ? error.message : "Não foi possível excluir a meta.");
+      showError(error instanceof Error ? error.message : t("dashboard.errorDeleteGoal", "Não foi possível excluir a meta."));
     }
   }
 
@@ -963,14 +966,14 @@ function DashboardContent() {
             setRewardModal({ coins: coinsAwarded, xp: xpAwarded, balance: newBalance });
             return newBalance;
           });
-          showSuccess(`Meta concluída! +${xpAwarded} XP · +${coinsAwarded} moedas 🎉`);
+          showSuccess(t("dashboard.goalCompletedRewards", "Meta concluída!") + ` +${xpAwarded} XP · +${coinsAwarded} ${t("dashboard.coinsWord", "moedas")} 🎉`);
           api.getFocusData().then((f) => setFocusData(f));
         } else if (revertedXp > 0 || revertedCoins > 0) {
           setCoins((c) => Math.max(0, c - revertedCoins));
-          showSuccess("Meta atualizada — recompensa do período revertida.");
+          showSuccess(t("dashboard.goalUpdatedReverted", "Meta atualizada — recompensa do período revertida."));
           api.getFocusData().then((f) => setFocusData(f));
         } else {
-          showSuccess("Meta atualizada com sucesso.");
+          showSuccess(t("dashboard.goalUpdated", "Meta atualizada com sucesso."));
         }
       })
       .catch((error: unknown) => {
@@ -979,7 +982,7 @@ function DashboardContent() {
             current.map((item) => item.id === goalId ? previousGoal : item),
           );
         }
-        showError(error instanceof Error ? error.message : "Não foi possível atualizar a meta.");
+        showError(error instanceof Error ? error.message : t("dashboard.errorUpdateGoal", "Não foi possível atualizar a meta."));
       });
   }
 
@@ -989,12 +992,12 @@ function DashboardContent() {
     try {
       await goalProgressAction(goalId, "reset");
       if (!allowUndo) {
-        showSuccess("Meta reaberta.");
+        showSuccess(t("dashboard.goalReopened", "Meta reaberta."));
         return;
       }
-      showSuccessAction("Meta reaberta.", "Desfazer", () => {
+      showSuccessAction(t("dashboard.goalReopened", "Meta reaberta."), t("dashboard.undo", "Desfazer"), () => {
         void goalProgressAction(goalId, "set", previousGoal.currentValue)
-          .then(() => showSuccess("Meta concluída novamente."))
+          .then(() => showSuccess(t("dashboard.goalCompletedAgain", "Meta concluída novamente.")))
           .catch(() => {});
       });
     } catch {
@@ -1002,7 +1005,7 @@ function DashboardContent() {
     }
   }
 
-  const displayName = user?.displayName ?? snapshot?.user.displayName ?? "você";
+  const displayName = user?.displayName ?? snapshot?.user.displayName ?? t("dashboard.you", "você");
 
   if (loading || !user) {
     return (
@@ -1030,7 +1033,7 @@ function DashboardContent() {
           <motion.div variants={fadeUp} initial="hidden" animate="visible" className="min-w-0">
             <p className="mb-2 text-[10px] uppercase tracking-[.2em] text-[var(--accent)]">{todayLabel()}</p>
             <h1 className="font-display text-2xl tracking-[-.04em] sm:text-3xl text-[var(--text)]">
-              {greeting(displayName, seasonActive && themesEnabled ? season : null)}<span className="text-[var(--orange)]">.</span>
+              {greeting(displayName, seasonActive && themesEnabled ? season : null, t)}<span className="text-[var(--orange)]">.</span>
             </h1>
           </motion.div>
           <div className="flex items-center gap-3">
@@ -1055,8 +1058,8 @@ function DashboardContent() {
           <div className="relative z-10">
             <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
               <div className="min-w-0">
-                <span className="eyebrow"><Sparkles size={13} /> CHECK-IN DIARIO</span>
-                <p className="mt-2 text-xs text-[var(--text-muted)]">Isso nos ajuda a ajustar suas metas de foco hoje</p>
+                <span className="eyebrow"><Sparkles size={13} /> {t("dashboard.checkinEyebrow", "CHECK-IN DIARIO")}</span>
+                <p className="mt-2 text-xs text-[var(--text-muted)]">{t("dashboard.checkinSubtitle", "Isso nos ajuda a ajustar suas metas de foco hoje")}</p>
               </div>
               {snapshot?.streak && (
                 <StreakBadge
@@ -1071,7 +1074,7 @@ function DashboardContent() {
               )}
             </div>
 
-            <h2 className="font-display text-lg sm:text-xl text-[var(--text-secondary)] mb-4">Como você dormiu na noite passada?</h2>
+            <h2 className="font-display text-lg sm:text-xl text-[var(--text-secondary)] mb-4">{t("dashboard.sleepQuestion", "Como você dormiu na noite passada?")}</h2>
 
             {/* 2×2 on phones (4-across gets too cramped at 375px), 4-up from lg */}
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 mb-5">
@@ -1111,7 +1114,7 @@ function DashboardContent() {
               className="primary-button"
             >
               {checkinSaving ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-              {checkinSaving ? "Salvando..." : checkinSaved ? "Check-in salvo" : "Salvar check-in"}
+              {checkinSaving ? t("dashboard.saving", "Salvando...") : checkinSaved ? t("dashboard.checkinSavedBadge", "Check-in salvo") : t("dashboard.saveCheckin", "Salvar check-in")}
             </motion.button>
           </div>
         </motion.section>
@@ -1215,6 +1218,7 @@ function StreakBadge({
   shouldPop: boolean;
   onOpen?: () => void;
 }) {
+  const { t } = useLanguage();
   const progress = Math.min(streak / 30, 1);
   const circumference = 2 * Math.PI * 19;
   const offset = circumference - progress * circumference;
@@ -1235,16 +1239,16 @@ function StreakBadge({
       : "/streak/streak_alive.png";
 
   const statusLabel = state === "lost"
-    ? "Você perdeu sua sequência — não desista!"
+    ? t("dashboard.streakLost", "Você perdeu sua sequência — não desista!")
     : state === "protected"
       ? protectedNow
         ? shieldCount > 0
           ? `Sua sequência foi protegida por um escudo — você ainda tem ${shieldCount} escudo${shieldCount > 1 ? "s" : ""}!`
-          : "Sua sequência foi protegida por um escudo!"
-        : "Sua streak está em risco — complete uma sessão de foco hoje para mantê-la"
-      : "Sua sequência está ativa hoje — complete mais uma sessão amanhã para mantê-la!";
+          : t("dashboard.streakShieldProtected", "Sua sequência foi protegida por um escudo!")
+        : t("dashboard.streakAtRisk", "Sua streak está em risco — complete uma sessão de foco hoje para mantê-la")
+      : t("dashboard.streakActiveToday", "Sua sequência está ativa hoje — complete mais uma sessão amanhã para mantê-la!");
 
-  const dayLabel = streak === 1 ? "1 dia" : `${streak} dias`;
+  const dayLabel = streak === 1 ? t("dashboard.streakOneDay", "1 dia") : `${streak} ${t("dashboard.streakDaysWord", "dias")}`;
 
   // Portal-based tooltip so it is never trapped inside the check-in card's
   // `overflow-hidden` / stacking context. Positioned from the badge's on-screen
@@ -1290,7 +1294,7 @@ function StreakBadge({
         className={`streak-badge state-${state} ${atRisk ? "state-at-risk" : ""} ${shouldPop ? "pop" : ""}`}
         tabIndex={0}
         role="button"
-        aria-label={onOpen ? "Abrir calendário da sequência" : undefined}
+        aria-label={onOpen ? t("dashboard.openStreakCalendar", "Abrir calendário da sequência") : undefined}
         onClick={onOpen ? () => onOpen() : undefined}
         onKeyDown={onOpen ? (e) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -1342,7 +1346,7 @@ function StreakBadge({
         </div>
         <div className="flex flex-col">
           <span className="font-mono text-sm font-bold leading-tight text-[var(--orange)]">{dayLabel}</span>
-          <span className="text-[10px] leading-tight text-[var(--text-faint)]">sequência</span>
+          <span className="text-[10px] leading-tight text-[var(--text-faint)]">{t("dashboard.streakLabel", "sequência")}</span>
         </div>
       </div>
 

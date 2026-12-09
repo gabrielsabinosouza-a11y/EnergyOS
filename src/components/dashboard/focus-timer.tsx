@@ -41,6 +41,7 @@ import {
 } from "@/lib/session-alerts";
 import { ambientEngine } from "@/lib/ambient-sounds/engine";
 import { useRewardNotifications } from "@/lib/reward-notification-context";
+import { useLanguage } from "@/lib/language-context";
 import { AmbientSoundButton } from "@/components/dashboard/ambient-sound-button";
 import {
   focusPhaseAt,
@@ -191,6 +192,7 @@ function CountdownRing({ progress, size, isPaused, accentColor }: {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPause, onResume }: FocusTimerProps) {
+  const { t } = useLanguage();
   const [duration, setDuration] = useState(FOCUS_DURATION_DEFAULT_MINUTES);
   const [state, setState] = useState<TimerState>("idle");
   const [remaining, setRemaining] = useState(FOCUS_DURATION_DEFAULT_MINUTES * 60);
@@ -510,12 +512,12 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
     : 0;
   const graceProgress = Math.max(0, Math.min(1, graceSecondsRemaining / GRACE_PERIOD_SECONDS));
   const sessionStatusText = state === "idle"
-    ? "RITMO NO SEU TEMPO"
+    ? t("dashboard.focusPaceLabel", "RITMO NO SEU TEMPO")
     : isGracePeriod
-      ? "PERÍODO DE CANCELAMENTO"
+      ? t("dashboard.focusGracePeriod", "PERÍODO DE CANCELAMENTO")
       : isPaused
-        ? "PAUSADO"
-        : "EM ANDAMENTO";
+        ? t("dashboard.focusPaused", "PAUSADO")
+        : t("dashboard.focusRunning", "EM ANDAMENTO");
   const cfg = ENERGY_CONFIGS[selectedEnergy];
   // Aura occupies ~56% of the ring diameter, centered inside it.
   const imageSize = Math.round(RING_SIZE * 0.56);
@@ -695,7 +697,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
         notifyReward({
           type: "xp",
           amount: result.xpAwarded,
-          title: "Sessão de Foco Concluída",
+          title: t("dashboard.focusSessionCompletedTitle", "Sessão de Foco Concluída"),
           subtitle: `+${result.coinsAwarded} moedas`,
         });
       }

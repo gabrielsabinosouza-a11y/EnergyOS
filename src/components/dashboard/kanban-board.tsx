@@ -46,13 +46,8 @@ import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui";
 import { optimizeTaskImage, validateTaskImage } from "@/lib/kanban-image-upload";
 import { api } from "@/lib/api-client";
+import { useLanguage } from "@/lib/language-context";
 import Image from "next/image";
-
-const COLUMNS: { status: KanbanStatus; label: string; color: string }[] = [
-  { status: "todo", label: "A Fazer", color: "#71d4ff" },
-  { status: "doing", label: "Fazendo", color: "#ffb86b" },
-  { status: "done", label: "Feito", color: "#6bffb8" },
-];
 
 const PRIORITY_COLORS: Record<KanbanPriority, string> = {
   low: "#6bffb8",
@@ -1215,6 +1210,13 @@ export function KanbanBoard({
   // Column whose "+" opened the creation modal (null = closed).
   const [createStatus, setCreateStatus] = useState<KanbanStatus | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const { t } = useLanguage();
+
+  const COLUMNS: { status: KanbanStatus; label: string; color: string }[] = [
+    { status: "todo", label: t("dashboard.kanbanTodo", "A Fazer"), color: "#71d4ff" },
+    { status: "doing", label: t("dashboard.kanbanDoing", "Fazendo"), color: "#ffb86b" },
+    { status: "done", label: t("dashboard.kanbanDone", "Feito"), color: "#6bffb8" },
+  ];
 
   const handleAddTask = useCallback((status: KanbanStatus) => {
     setCreateStatus(status);
@@ -1259,7 +1261,7 @@ export function KanbanBoard({
       ...col,
       tasks: tasks.filter((t) => t.status === col.status).sort((a, b) => a.position - b.position),
     }));
-  }, [tasks]);
+  }, [tasks, COLUMNS]);
 
   return (
     <div className="panel p-6">

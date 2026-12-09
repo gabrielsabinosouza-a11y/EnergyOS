@@ -10,6 +10,7 @@ import { EventChip } from "./EventChip";
 import { Plus, X } from "lucide-react";
 import { PlanRow, planItemKey } from "./PlanRow";
 import { groupGoogleEventsByDate, GoogleEventChip, type GoogleCalendarEvent } from "./google-events";
+import { useLanguage } from "@/lib/language-context";
 
 type SizeMode = "mobile" | "tablet" | "desktop";
 
@@ -56,6 +57,7 @@ export function MonthView({
   onDeletePlan,
 }: MonthViewProps) {
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
   const [today, setToday] = useState<string | null>(null);
   const { year, month } = parseIsoKey(monthRange.start);
   const monthKey = monthRange.start.slice(0, 7);
@@ -370,10 +372,10 @@ export function MonthView({
             </div>
           </div>
 
-          <div className="mv-legend" aria-label="Legenda do calendário">
-            <span><i className="mv-legend-today" aria-hidden="true" />Hoje</span>
-            <span><i className="mv-legend-important" aria-hidden="true" />Dia importante</span>
-            <span><i className="mv-legend-plans" aria-hidden="true" />Com tarefas</span>
+          <div className="mv-legend" aria-label={t("planner.calendarLegend", "Legenda do calendário")}>
+            <span><i className="mv-legend-today" aria-hidden="true" />{t("planner.today", "Hoje")}</span>
+            <span><i className="mv-legend-important" aria-hidden="true" />{t("planner.importantDay", "Dia importante")}</span>
+            <span><i className="mv-legend-plans" aria-hidden="true" />{t("planner.withTasks", "Com tarefas")}</span>
           </div>
         </section>
 
@@ -436,6 +438,7 @@ const MonthCell = memo(function MonthCell({
   onOpenPopover,
   setButtonRef,
 }: MonthCellProps) {
+  const { t } = useLanguage();
   const { day } = parseIsoKey(date);
   const monthName = formatLocalDate(date, { month: "long" });
   const dayLabel = `${day} de ${monthName}`;
@@ -447,10 +450,10 @@ const MonthCell = memo(function MonthCell({
   const importantLabel = importantReasons.length > 0 ? importantReasons.join("; ") : null;
   const ariaLabel = [
     dayLabel,
-    isToday ? "hoje" : null,
-    dayPlans.length || dayGoogleEvents.length ? `${dayPlans.length + dayGoogleEvents.length} ${dayPlans.length + dayGoogleEvents.length === 1 ? "evento" : "eventos"}` : "sem eventos",
-    completedCount ? `${completedCount} concluídos` : null,
-    importantLabel ? `dia importante: ${importantLabel}` : null,
+    isToday ? t("planner.todayLower", "hoje") : null,
+    dayPlans.length || dayGoogleEvents.length ? `${dayPlans.length + dayGoogleEvents.length} ${dayPlans.length + dayGoogleEvents.length === 1 ? t("planner.eventOne", "evento") : t("planner.eventMany", "eventos")}` : t("planner.noEvents", "sem eventos"),
+    completedCount ? `${completedCount} ${t("planner.completedLower", "concluídos")}` : null,
+    importantLabel ? `${t("planner.importantDayLower", "dia importante")}: ${importantLabel}` : null,
   ].filter(Boolean).join(", ");
 
   const setRef = useCallback((element: HTMLButtonElement | null) => setButtonRef(date, element), [date, setButtonRef]);
@@ -484,7 +487,7 @@ const MonthCell = memo(function MonthCell({
             {day}
           </span>
           {dayPlans.length > 0 ? <span className="mv-has-plans-dot" /> : null}
-          {importantLabel ? <span className="mv-important-mark" title={`Importante: ${importantLabel}`} aria-label={`Importante: ${importantLabel}`}>!</span> : null}
+          {importantLabel ? <span className="mv-important-mark" title={`${t("planner.importantColon", "Importante: ")}${importantLabel}`} aria-label={`${t("planner.importantColon", "Importante: ")}${importantLabel}`}>!</span> : null}
         </div>
 
         {isMobile ? (
@@ -528,8 +531,8 @@ const MonthCell = memo(function MonthCell({
             event.stopPropagation();
             quickAdd();
           }}
-          aria-label={`Adicionar plano para ${weekday}, ${dayLabel}`}
-          title="Adicionar plano"
+          aria-label={`${t("planner.addPlanFor", "Adicionar plano para")} ${weekday}, ${dayLabel}`}
+          title={t("planner.addPlan", "Adicionar plano")}
         >
           <Plus size={14} aria-hidden="true" />
         </button>
@@ -543,9 +546,9 @@ const MonthCell = memo(function MonthCell({
             event.stopPropagation();
             onOpenPopover(event, date);
           }}
-          aria-label={`Mostrar mais ${hiddenCount} planos de ${dayLabel}`}
+          aria-label={`${t("planner.showMorePlans", "Mostrar mais")} ${hiddenCount} ${t("planner.showMorePlansOf", "planos de")} ${dayLabel}`}
         >
-          +{hiddenCount} mais
+          +{hiddenCount} {t("planner.more", "mais")}
         </button>
       ) : null}
     </div>
@@ -582,6 +585,7 @@ export function SelectedDayPanel({
   onClose,
   reduced,
 }: SelectedDayPanelProps) {
+  const { t } = useLanguage();
   const [actionError, setActionError] = useState<string | null>(null);
   const { day } = parseIsoKey(date);
   const weekday = formatLocalDate(date, { weekday: "long" });
@@ -597,16 +601,16 @@ export function SelectedDayPanel({
     try {
       await onToggleCompleted(plan, completed);
     } catch {
-      setActionError("Não foi possível atualizar a tarefa. Tente novamente.");
+      setActionError(t("planner.toggleTaskError", "Não foi possível atualizar a tarefa. Tente novamente."));
     }
   };
 
   return (
     <aside className="mv-day-panel">
       <div className="mv-panel-topline">
-        <span className="mv-panel-eyebrow">Dia selecionado</span>
+        <span className="mv-panel-eyebrow">{t("planner.selectedDay", "Dia selecionado")}</span>
         {onClose ? (
-          <button type="button" className="mv-panel-close" onClick={onClose} aria-label="Fechar agenda do dia">
+          <button type="button" className="mv-panel-close" onClick={onClose} aria-label={t("planner.closeDayAgenda", "Fechar agenda do dia")}>
             <X size={16} />
           </button>
         ) : null}
@@ -634,7 +638,7 @@ export function SelectedDayPanel({
             <div className="mv-panel-important">
               <span className="mv-panel-important__ring" aria-hidden="true">!</span>
               <div>
-                <p className="mv-panel-section-title">Dia importante</p>
+                <p className="mv-panel-section-title">{t("planner.importantDay", "Dia importante")}</p>
                 {importantReasons.map((reason) => <p key={reason} className="mv-panel-important__reason">{reason}</p>)}
               </div>
             </div>
@@ -645,7 +649,7 @@ export function SelectedDayPanel({
           {actionError ? <p className="mv-panel-error" role="alert">{actionError}</p> : null}
 
           <section className="mv-panel-section" aria-labelledby="mv-plans-heading">
-            <h3 id="mv-plans-heading" className="mv-panel-section-title">Tarefas e agenda</h3>
+            <h3 id="mv-plans-heading" className="mv-panel-section-title">{t("planner.tasksAndAgenda", "Tarefas e agenda")}</h3>
             {sortedPlans.length > 0 ? (
               <div className="mv-panel-task-list">
                 {sortedPlans.map((plan) => (
@@ -660,14 +664,14 @@ export function SelectedDayPanel({
                 ))}
               </div>
             ) : (
-              <p className="mv-panel-empty">Nenhum plano para este dia.</p>
+              <p className="mv-panel-empty">{t("planner.noPlansDayPeriod", "Nenhum plano para este dia.")}</p>
             )}
             {(googleEvents ?? []).length > 0 ? (
               <div className="mt-3 space-y-1.5">
                 {(googleEvents ?? []).map((ev) => (
                   <div key={ev.id} className="flex items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-400/[.05] px-3 py-2">
                     <GoogleEventChip event={ev} />
-                    <span className="ml-auto shrink-0 text-[9px] uppercase tracking-wide text-cyan-300/70">somente leitura</span>
+                    <span className="ml-auto shrink-0 text-[9px] uppercase tracking-wide text-cyan-300/70">{t("planner.readOnly", "somente leitura")}</span>
                   </div>
                 ))}
               </div>
