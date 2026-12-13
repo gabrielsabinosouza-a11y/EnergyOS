@@ -5,6 +5,7 @@ import { NotFoundError } from "../errors";
 import { todayIso, weekStartIso, addDaysIso } from "./dates";
 import { getGroupRoomPresenceCounts } from "./group-room-presence";
 import { GROUP_ACHIEVEMENTS, type GroupAchievementId, type GroupAchievementUnlock } from "./group-achievement-config";
+import { assertActiveGroupMember } from "./group-membership";
 
 // ─── Achievement definitions ──────────────────────────────────────────────────
 
@@ -179,6 +180,7 @@ export async function getGroupAchievementsStatus(
 ): Promise<GroupAchievementStatus[]> {
   parseProfileId(profileId);
   assertGroupId(groupId);
+  await assertActiveGroupMember(groupId, profileId);
   await ensureGroupAchievementsSchema();
 
   const rows = await pool.query<{ id: string; unlocked_at: string }>(

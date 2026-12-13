@@ -4,6 +4,7 @@ import { addCoins } from "./settings";
 import { getGroupTotalMinutes } from "./group-leaderboard";
 import { weekStartIso, todayIso, addDaysIso } from "./dates";
 import { parseProfileId } from "./validation";
+import { assertActiveGroupMember } from "./group-membership";
 
 // ─── Milestone definitions ────────────────────────────────────────────────────
 
@@ -111,6 +112,7 @@ export async function getGroupMilestones(
   groupId: number,
 ): Promise<{ milestones: GroupMilestoneStatus[]; totalMinutes: number }> {
   parseProfileId(profileId);
+  await assertActiveGroupMember(groupId, profileId);
 
   const totalMinutes = await getGroupTotalMinutes(groupId, "ALL_TIME");
 
@@ -204,6 +206,7 @@ export async function getGroupWeeklyQuest(
   groupId: number,
 ): Promise<GroupWeeklyQuestStatus> {
   parseProfileId(profileId);
+  await assertActiveGroupMember(groupId, profileId);
   await checkGroupWeeklyQuestProgress(groupId);
 
   const weekStart = weekStartIso(todayIso());

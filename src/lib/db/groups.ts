@@ -112,9 +112,12 @@ export async function setMemberMuted(
 ): Promise<void> {
   parseProfileId(profileId);
   parseProfileId(targetProfileId);
-  const actorRole = await getMemberRole(profileId, groupId);
+  const actor = await resolveMember(groupId, profileId);
+  if (!actor) throw new ForbiddenError("Você não faz parte deste grupo.");
+  if (actor.isBanned) throw new ForbiddenError("Você está banido deste grupo.");
   const targetRole = await getMemberRole(targetProfileId, groupId);
-  if (!actorRole || !targetRole) throw new NotFoundError("Membro não encontrado.");
+  if (!targetRole) throw new NotFoundError("Membro não encontrado.");
+  const actorRole = actor.role;
   if (!["OWNER", "ADMIN"].includes(actorRole)) throw new ForbiddenError("Só dono ou administrador pode silenciar membros.");
   if (targetProfileId === profileId || targetRole !== "MEMBER") {
     throw new ForbiddenError("Apenas membros comuns podem ser silenciados.");
@@ -127,7 +130,8 @@ export async function setMemberMuted(
 
 async function assertMember(groupId: number, profileId: string): Promise<void> {
   const result = await pool.query(
-    `select 1 from group_members where group_id = $1 and profile_id = $2`,
+    `select 1 from group_members where group_id = $1 and profile_id = $2
+       and coalesce(is_banned, false) = false`,
     [groupId, profileId],
   );
   if (!result.rows[0]) throw new ForbiddenError("Você não faz parte deste grupo.");
@@ -146,6 +150,7 @@ export async function setMemberBanned(
 
   const actor = await resolveMember(groupId, profileId);
   if (!actor) throw new ForbiddenError("Você não faz parte deste grupo.");
+  if (actor.isBanned) throw new ForbiddenError("Você está banido deste grupo.");
   const target = await resolveMember(groupId, targetProfileId);
   if (!target) throw new NotFoundError("Membro não encontrado.");
 
@@ -1198,7 +1203,7 @@ export async function updateGroupAvatar(profileId: string, groupId: number, avat
     throw new ValidationError("URL do avatar inválida.");
   }
   const actor = await resolveMember(groupId, profileId);
-  if (!actor || !canEditGroupSettings(actor.role)) {
+  if (!actor || actor.isBanned || !canEditGroupSettings(actor.role)) {
     throw new ForbiddenError("Só o dono do grupo pode alterar o avatar.");
   }
   const result = await pool.query(`update groups set avatar_url = $2 where id = $1`, [groupId, avatarUrl]);
@@ -1214,7 +1219,7 @@ export async function updateGroupDetails(
   if (!Number.isInteger(groupId) || groupId <= 0) throw new ValidationError("Grupo inválido.");
   
   const actor = await resolveMember(groupId, profileId);
-  if (!actor || !canEditGroupSettings(actor.role)) {
+  if (!actor || actor.isBanned || !canEditGroupSettings(actor.role)) {
     throw new ForbiddenError("Só o dono do grupo pode alterar os detalhes.");
   }
 
@@ -1436,8 +1441,10 @@ export async function updateMemberRole(
   if (!Number.isInteger(groupId) || groupId <= 0) throw new ValidationError("Grupo inválido.");
   if (!Object.prototype.hasOwnProperty.call(ROLE_RANK, newRole)) throw new ValidationError("Função inválida.");
 
-  const actorRole = await getMemberRole(profileId, groupId);
-  if (!actorRole) throw new ForbiddenError("Você não faz parte deste grupo.");
+  const actor = await resolveMember(groupId, profileId);
+  if (!actor) throw new ForbiddenError("Você não faz parte deste grupo.");
+  if (actor.isBanned) throw new ForbiddenError("Você está banido deste grupo.");
+  const actorRole = actor.role;
   if (actorRole !== 'OWNER') throw new ForbiddenError("Só o dono do grupo pode promover ou rebaixar membros.");
 
   if (targetProfileId === profileId) throw new ValidationError("Você não pode alterar sua própria função.");
@@ -1467,8 +1474,10 @@ export async function removeMember(
   parseProfileId(targetProfileId);
   if (!Number.isInteger(groupId) || groupId <= 0) throw new ValidationError("Grupo inválido.");
 
-  const actorRole = await getMemberRole(profileId, groupId);
-  if (!actorRole) throw new ForbiddenError("Você não faz parte deste grupo.");
+  const actor = await resolveMember(groupId, profileId);
+  if (!actor) throw new ForbiddenError("Você não faz parte deste grupo.");
+  if (actor.isBanned) throw new ForbiddenError("Você está banido deste grupo.");
+  const actorRole = actor.role;
   if (targetProfileId === profileId) throw new ValidationError("Para sair, use a opção de sair do grupo.");
 
   const targetRole = await getMemberRole(targetProfileId, groupId);
@@ -1498,8 +1507,10 @@ export async function deleteGroup(profileId: string, groupId: number): Promise<v
   parseProfileId(profileId);
   if (!Number.isInteger(groupId) || groupId <= 0) throw new ValidationError("Grupo inválido.");
 
-  const actorRole = await getMemberRole(profileId, groupId);
-  if (!actorRole) throw new ForbiddenError("Você não faz parte deste grupo.");
+  const actor = await resolveMember(groupId, profileId);
+  if (!actor) throw new ForbiddenError("Você não faz parte deste grupo.");
+  if (actor.isBanned) throw new ForbiddenError("Você está banido deste grupo.");
+  const actorRole = actor.role;
   if (actorRole !== 'OWNER') throw new ForbiddenError("Só o dono do grupo pode excluí-lo.");
 
   const result = await pool.query(`delete from groups where id = $1`, [groupId]);

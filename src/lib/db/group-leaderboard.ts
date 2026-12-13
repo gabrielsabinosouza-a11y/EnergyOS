@@ -248,9 +248,10 @@ export async function getGroupMemberContributions(
     throw new ValidationError("Grupo inválido.");
   }
 
-  // Verify user is a member
+  // Verify user is a non-banned member
   const memberCheck = await pool.query(
-    `select 1 from group_members where group_id = $1 and profile_id = $2`,
+    `select 1 from group_members where group_id = $1 and profile_id = $2
+       and coalesce(is_banned, false) = false`,
     [groupId, profileId]
   );
   if (!memberCheck.rows[0]) {
