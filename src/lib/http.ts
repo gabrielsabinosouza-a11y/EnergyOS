@@ -102,7 +102,8 @@ export async function handleRoute(
 
     // profileId (Firebase UID) is intentionally excluded from logs — it is
     // personal data and logs are shipped to third-party collectors.
-    const { profileId: _profileId, ...safeCtx } = ctx;
+    const safeCtx: RouteContext = { ...ctx };
+    delete safeCtx.profileId;
     if (error instanceof ValidationError) {
       console.error("[api] Validation error:", error.message, JSON.stringify(safeCtx));
       return jsonError(400, error.message);
