@@ -173,8 +173,8 @@ NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=715680979332
 NEXT_PUBLIC_FIREBASE_APP_ID=1:715680979332:web:0f9825c69a544937ce25d1
 NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=G-RJS07J2D7D
 
-# Database (REQUIRED)
-DATABASE_URL=postgresql://neondb_owner:npg_L6yXgb5BDdZi@ep-snowy-hill-acvp766i-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+# Database (REQUIRED) — get the real value from your Neon dashboard / .env.local
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/dbname?sslmode=require
 
 # Application (REQUIRED)
 NEXT_PUBLIC_APP_URL=http://localhost:3000
