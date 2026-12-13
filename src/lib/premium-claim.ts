@@ -42,9 +42,12 @@ export function isValidClaimCodeFormat(value: unknown): value is string {
  */
 export function hashClaimCode(profileId: string, email: string, code: string): string {
   const secret =
-    process.env.PREMIUM_LINK_CODE_SECRET
-    ?? process.env.KIWIFY_WEBHOOK_TOKEN
-    ?? "premium-link-dev-secret";
+    process.env.PREMIUM_LINK_CODE_SECRET ??
+    process.env.KIWIFY_WEBHOOK_TOKEN ??
+    (process.env.NODE_ENV === "production" ? undefined : "premium-link-dev-secret");
+  if (!secret) {
+    throw new Error("PREMIUM_LINK_CODE_SECRET (or KIWIFY_WEBHOOK_TOKEN) must be set in production.");
+  }
   return createHmac("sha256", secret)
     .update(`${profileId}:${email.trim().toLowerCase()}:${code}`)
     .digest("hex");

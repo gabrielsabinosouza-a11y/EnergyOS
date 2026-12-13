@@ -4,6 +4,7 @@ import { UnauthorizedError } from "@/lib/errors";
 import { handleRoute, jsonOk } from "@/lib/http";
 import { parseNumber } from "@/lib/db/validation";
 import { cleanupStaleRooms } from "@/lib/db/focus-rooms";
+import { secretEquals } from "@/lib/secret-compare";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
         request.headers.get("x-cron-secret") ??
         request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ??
         null;
-      if (!secret || !provided || provided !== secret) {
+      if (!secretEquals(provided, secret)) {
         throw new UnauthorizedError("Não autorizado.");
       }
     }

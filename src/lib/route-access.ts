@@ -13,7 +13,6 @@ export const protectedRoutes = [
   "/configuracoes",
   "/admin",
   "/relatorio",
-  "/api/test",
 ] as const;
 
 export const guestOnlyRoutes = ["/", "/login", "/cadastro"] as const;

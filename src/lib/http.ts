@@ -100,12 +100,15 @@ export async function handleRoute(
       logSlowRequest(ctx.route, ctx.method, duration);
     }
 
+    // profileId (Firebase UID) is intentionally excluded from logs — it is
+    // personal data and logs are shipped to third-party collectors.
+    const { profileId: _profileId, ...safeCtx } = ctx;
     if (error instanceof ValidationError) {
-      console.error("[api] Validation error:", error.message, JSON.stringify(ctx));
+      console.error("[api] Validation error:", error.message, JSON.stringify(safeCtx));
       return jsonError(400, error.message);
     }
     if (error instanceof AppError) {
-      console.error("[api] App error:", error.message, "Status:", error.status, JSON.stringify(ctx));
+      console.error("[api] App error:", error.message, "Status:", error.status, JSON.stringify(safeCtx));
       // Domain errors may carry extra response fields (e.g. the active focus
       // session on a 409) via `responseExtras`; they are merged next to
       // `error` so clients can react to structured bodies.
@@ -125,7 +128,6 @@ export async function handleRoute(
       JSON.stringify({
         route: ctx.route,
         method: ctx.method,
-        profileId: ctx.profileId,
         duration: Date.now() - startTime,
         error: caughtError instanceof Error ? caughtError.message : String(caughtError),
         code: caughtError?.code,

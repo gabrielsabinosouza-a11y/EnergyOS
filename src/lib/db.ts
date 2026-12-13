@@ -17,14 +17,13 @@ declare global {
 }
 
 const isNeon = /neon\.tech/.test(connectionString ?? '');
-// TLS policy: in production (or DATABASE_SSL_STRICT=true) the server
-// certificate is fully verified. Neon's AWS/GCP endpoints present
-// publicly-trusted certificates (Amazon Trust Services / Google Trust
-// Services), so Node's built-in root store validates them — verified
-// empirically against the production endpoint with rejectUnauthorized: true.
-// Optionally pin an explicit CA bundle via DATABASE_SSL_CA_PATH. Development
-// keeps the lenient mode so local/self-signed Postgres still works.
-const sslStrict = process.env.NODE_ENV === "production" || process.env.DATABASE_SSL_STRICT === "true";
+// TLS policy: the server certificate is verified by default — Neon's
+// AWS/GCP endpoints present publicly-trusted certificates (Amazon Trust
+// Services / Google Trust Services) that Node's root store validates.
+// Set DATABASE_SSL_INSECURE=true only for local/self-signed Postgres that
+// cannot present a trusted certificate. Optionally pin an explicit CA
+// bundle via DATABASE_SSL_CA_PATH.
+const sslStrict = process.env.DATABASE_SSL_INSECURE !== "true";
 const caPath = process.env.DATABASE_SSL_CA_PATH;
 
 const pool =

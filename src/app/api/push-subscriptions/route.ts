@@ -37,6 +37,7 @@ export async function POST(request: NextRequest) {
       values ($1, $2, $3, $4, $5, true)
       on conflict (endpoint)
       do update set p256dh = excluded.p256dh, auth = excluded.auth, device_name = excluded.device_name, active = true, last_used_at = now()
+      where push_subscriptions.profile_id = $1
     `, [profileId, endpoint, p256dh, auth, deviceName ?? null]);
 
     return jsonOk({ ok: true });

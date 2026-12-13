@@ -123,7 +123,7 @@ export async function purchaseXpBoost(
     if (balance === undefined) throw new BadRequestError("Moedas insuficientes.");
 
     const targetQuantity = currentQuantity + quantity;
-    console.log("[xp-boost] Upserting potion inventory:", { profileId, currentQuantity, quantity, targetQuantity });
+    console.log("[xp-boost] Upserting potion inventory:", { currentQuantity, quantity, targetQuantity });
     const upserted = await client.query<{ quantity: number }>(
       `insert into user_potions (profile_id, item_type, quantity, updated_at)
        values ($1, $2, $3, now())

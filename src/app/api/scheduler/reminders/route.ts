@@ -5,6 +5,7 @@ import { tryCreateNotification } from "@/lib/db/notifications";
 import { getActiveSeason, getNextSeasonStart, getSeasonEndDate, spDateKey } from "@/config/seasons";
 import { runPremiumReminderSweep } from "@/lib/premium-reminder-dispatch";
 import { endExpiredVacations } from "@/lib/db/vacation";
+import { secretEquals } from "@/lib/secret-compare";
 
 /**
  * Scheduler endpoint for sending reminders.
@@ -16,8 +17,9 @@ export async function POST(request: NextRequest) {
     // Security check - require secret header
     const authHeader = request.headers.get("Authorization") || request.headers.get("x-scheduler-secret");
     const expectedSecret = process.env.SCHEDULER_SECRET;
+    const provided = authHeader?.replace(/^Bearer\s+/i, "");
 
-    if (!expectedSecret || authHeader !== `Bearer ${expectedSecret}`) {
+    if (!secretEquals(provided, expectedSecret)) {
       return jsonOk({ error: "Unauthorized" }, 401);
     }
 
