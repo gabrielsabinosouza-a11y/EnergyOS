@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, Check, ChevronDown, Loader2, Lock, Plus, X } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Loader2, Lock, Plus, X, Palmtree, CalendarClock } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { CoinIcon } from "@/components/coin-icon";
@@ -21,6 +21,8 @@ import {
 import { XP_BOOST_SLOTS_FREE, XP_BOOST_SLOTS_PREMIUM } from "@/config/premium";
 import { formatRemaining } from "@/components/xp-boost/xp-boost-indicator";
 import { publishXpBoostInventory } from "@/lib/xp-boost-events";
+import { useLanguage } from "@/lib/language-context";
+import { addVacationDays, getDateKey, type VacationStatus } from "@/lib/vacation";
 
 export const COIN_BALANCE_EVENT = "energyos:coin-balance";
 export const XP_BALANCE_EVENT = "energyos:xp-balance";
@@ -53,8 +55,15 @@ export function HeaderPills({
   boostExpiresAt: boostExpiresAtProp,
 }: HeaderPillsProps) {
   const navigate = useRouter();
+  const { t, language } = useLanguage();
   const reduced = useReducedMotion();
   const [xpOpen, setXpOpen] = useState(false);
+  const [vacationOpen, setVacationOpen] = useState(false);
+  const [vacation, setVacation] = useState<VacationStatus | null>(null);
+  const [vacationDate, setVacationDate] = useState("");
+  const [vacationConfirm, setVacationConfirm] = useState<"start" | "end" | null>(null);
+  const [vacationBusy, setVacationBusy] = useState(false);
+  const [vacationError, setVacationError] = useState<string | null>(null);
   const [isPremium, setIsPremium] = useState<boolean | null>(null);
   const [potionQuantity, setPotionQuantity] = useState(0);
   const [maxPotionSlots, setMaxPotionSlots] = useState(XP_BOOST_SLOTS_FREE);
@@ -73,6 +82,61 @@ export function HeaderPills({
   const menuRef = useRef<HTMLDivElement>(null);
 
   const levelInfo = xp ? levelFromXP(xp) : null;
+
+  useEffect(() => {
+    let active = true;
+    api.getVacationStatus().then((status) => {
+      if (!active) return;
+      setVacation(status);
+      const today = getDateKey(new Date(), status.timezone);
+      setVacationDate(addVacationDays(today, Math.max(0, Math.min(6, status.budget.remainingDays - 1))));
+      setIsPremium(status.premium);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const closeVacation = () => {
+      if (!vacationBusy && !vacationConfirm) setVacationOpen(false);
+    };
+    window.addEventListener(HEADER_POPOVER_OPEN_EVENT, closeVacation);
+    return () => window.removeEventListener(HEADER_POPOVER_OPEN_EVENT, closeVacation);
+  }, [vacationBusy, vacationConfirm]);
+
+  async function refreshVacation() {
+    const status = await api.getVacationStatus();
+    setVacation(status);
+    return status;
+  }
+
+  async function submitVacationAction() {
+    if (!vacation || !vacationConfirm || vacationBusy) return;
+    setVacationBusy(true);
+    setVacationError(null);
+    try {
+      if (vacationConfirm === "start") {
+        await api.activateVacation(vacationDate, crypto.randomUUID());
+      } else if (vacation.active) {
+        await api.endVacation(vacation.active.id);
+      }
+      await refreshVacation();
+      setVacationConfirm(null);
+    } catch (error) {
+      setVacationError(error instanceof Error ? error.message : t("vacationHeader.actionFailed", "Could not update vacation mode."));
+    } finally {
+      setVacationBusy(false);
+    }
+  }
+
+  const vacationToday = vacation ? getDateKey(new Date(), vacation.timezone) : "";
+  const vacationMaxDate = vacation?.budget.remainingDays
+    ? addVacationDays(vacationToday, vacation.budget.remainingDays - 1)
+    : vacationToday;
+  const vacationLabel = vacation?.active
+    ? t("vacationHeader.activePill", "On vacation · {days} days left").replace("{days}", String(vacation.active.daysLeft))
+    : vacation?.cooldownUntil
+      ? t("vacationHeader.lockedPill", "Vacation · unlocks {date}").replace("{date}", new Date(vacation.cooldownUntil).toLocaleDateString(language === "en" ? "en-US" : language))
+      : t("vacationHeader.pill", "Vacation");
 
   // Chip de upgrade: só aparece para usuários free (premium não precisa).
   useEffect(() => {
@@ -258,7 +322,7 @@ export function HeaderPills({
   const boostDurationMinutes = Math.round(XP_BOOST_DURATION_MS / 60_000);
 
   return (
-    <div className="flex items-center gap-2 flex-wrap justify-end">
+    <div className="flex flex-wrap items-center justify-end gap-2">
       {/* Coin Pill */}
       {coins !== null && (
         <motion.button
@@ -299,6 +363,103 @@ export function HeaderPills({
           />
         </motion.button>
       )}
+
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => {
+            window.dispatchEvent(new Event(HEADER_POPOVER_OPEN_EVENT));
+            setVacationOpen((open) => !open);
+            setVacationConfirm(null);
+            setVacationError(null);
+            if (vacation) void refreshVacation().catch(() => undefined);
+          }}
+          className={`flex max-w-[calc(100vw-2rem)] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-lg backdrop-blur-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${vacation?.active ? "border-emerald-300/40 bg-emerald-400/10 text-emerald-200" : "border-emerald-300/25 bg-[color-mix(in_srgb,var(--bg-surface)_88%,transparent)] text-emerald-200 hover:border-emerald-300/50"}`}
+          aria-expanded={vacationOpen}
+          aria-controls="vacation-header-panel"
+          aria-label={vacationLabel}
+          title={vacationLabel}
+        >
+          <Palmtree size={15} className="shrink-0" />
+          <span className="truncate">{vacationLabel}</span>
+          {vacation?.unavailableReason && <Lock size={11} className="shrink-0 opacity-70" />}
+        </button>
+        <AnimatePresence>
+          {vacationOpen && (
+            <motion.section
+              id="vacation-header-panel"
+              role="dialog"
+              aria-label={t("vacationHeader.title", "Vacation mode")}
+              initial={{ opacity: 0, y: -6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.98 }}
+              className="absolute right-0 z-[110] mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-emerald-300/20 bg-[var(--bg-primary)] p-4 text-left shadow-2xl shadow-black/50"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <span className="rounded-lg bg-emerald-300/10 p-2 text-emerald-200"><Palmtree size={17} /></span>
+                  <div>
+                    <h2 className="text-sm font-semibold text-[var(--text)]">{t("vacationHeader.title", "Vacation mode")}</h2>
+                    <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">{t("vacationHeader.explanation", "Take time away while your streak stays safe. Focus sessions still grow it; days without focus keep it frozen.")}</p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setVacationOpen(false)} className="rounded-md p-1 text-[var(--text-muted)] hover:bg-white/[.06]" aria-label={t("common.close", "Close")}><X size={15} /></button>
+              </div>
+
+              {!vacation ? (
+                <p className="mt-4 flex items-center gap-2 text-xs text-[var(--text-muted)]"><Loader2 size={14} className="animate-spin" />{t("common.loading", "Loading...")}</p>
+              ) : (
+                <div className="mt-4 space-y-3 text-xs text-[var(--text-muted)]">
+                  <div className="flex items-center justify-between rounded-xl bg-white/[.04] px-3 py-2">
+                    <span>{t("vacationHeader.status", "Status")}</span>
+                    <strong className={vacation.active ? "text-emerald-200" : "text-[var(--text)]"}>
+                      {vacation.active ? t("vacationHeader.statusActive", "On vacation") : vacation.state === "off" ? t("vacationHeader.statusOff", "Available") : t("vacationHeader.statusLocked", "Locked")}
+                    </strong>
+                  </div>
+                  {vacation.active ? (
+                    <>
+                      <p className="rounded-xl border border-emerald-300/15 bg-emerald-300/[.06] px-3 py-2 text-emerald-100">{t("vacationHeader.enjoy", "You're on vacation, enjoy :D")}</p>
+                      <p>{t("vacationHeader.activeDates", "From {start} through {end} · {days} days left").replace("{start}", new Date(vacation.active.startAt).toLocaleDateString(language === "en" ? "en-US" : language, { timeZone: vacation.timezone })).replace("{end}", new Date(`${vacation.active.plannedEndDate}T12:00:00`).toLocaleDateString(language === "en" ? "en-US" : language)).replace("{days}", String(vacation.active.daysLeft))}</p>
+                    </>
+                  ) : vacation.unavailableReason === "premium_required" ? (
+                    <>
+                      <p>{t("vacationHeader.premiumRequired", "Vacation mode is available with Premium.")}</p>
+                      <Link href="/premium" className="inline-flex items-center gap-1.5 rounded-full border border-violet-300/30 bg-violet-400/10 px-3 py-2 font-semibold text-violet-100"><Lock size={13} />{t("vacationHeader.getPremium", "Explore Premium")}</Link>
+                    </>
+                  ) : vacation.unavailableReason === "locked" || vacation.unavailableReason === "budget_exhausted" ? (
+                    <p className="flex items-start gap-2"><CalendarClock size={15} className="mt-0.5 shrink-0 text-emerald-200" />{t("vacationHeader.unlockDate", "Your next 15 day vacation unlocks on {date}.").replace("{date}", new Date(vacation.budget.nextUnlockAt ?? vacation.cooldownUntil ?? "").toLocaleDateString(language === "en" ? "en-US" : language))}</p>
+                  ) : (
+                    <>
+                      <p>{t("vacationHeader.available", "You have {days} vacation days available, up to 15 days every 6 months.").replace("{days}", String(vacation.budget.remainingDays))}</p>
+                      <label className="block space-y-1">
+                        <span>{t("vacationHeader.endDate", "Last day of vacation")}</span>
+                        <input type="date" min={vacationToday} max={vacationMaxDate} value={vacationDate} onChange={(event) => setVacationDate(event.target.value)} className="w-full rounded-lg border border-white/10 bg-[var(--bg-surface)] px-3 py-2 text-[var(--text)]" />
+                      </label>
+                    </>
+                  )}
+
+                  {vacationConfirm && (
+                    <div className="rounded-xl border border-amber-300/20 bg-amber-300/[.06] p-3" role="alertdialog" aria-label={t("vacationHeader.confirmTitle", "Confirm vacation change")}>
+                      <p className="leading-5 text-amber-100">{vacationConfirm === "start" ? t("vacationHeader.confirmStart", "Turn on vacation mode through {date}?").replace("{date}", vacationDate) : t("vacationHeader.confirmEnd", "Turn off vacation mode now? Ending early loses the unused days.")}</p>
+                      {vacationConfirm === "end" && <p className="mt-1 text-amber-100/80">{t("vacationHeader.earlyLoss", "Turning it off early loses the unused days.")}</p>}
+                      <div className="mt-3 flex justify-end gap-2">
+                        <button type="button" onClick={() => setVacationConfirm(null)} disabled={vacationBusy} className="rounded-lg px-3 py-2 hover:bg-white/[.06]">{t("common.cancel", "Cancel")}</button>
+                        <button type="button" onClick={() => void submitVacationAction()} disabled={vacationBusy} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-300/15 px-3 py-2 font-semibold text-emerald-100 disabled:opacity-50">{vacationBusy && <Loader2 size={13} className="animate-spin" />}{t("common.confirm", "Confirm")}</button>
+                      </div>
+                    </div>
+                  )}
+                  {!vacationConfirm && (vacation.active ? (
+                    <button type="button" onClick={() => setVacationConfirm("end")} className="w-full rounded-xl border border-white/10 px-3 py-2.5 font-semibold text-[var(--text)] hover:bg-white/[.05]">{t("vacationHeader.turnOff", "Turn off vacation")}</button>
+                  ) : vacation.state === "off" ? (
+                    <button type="button" onClick={() => setVacationConfirm("start")} disabled={!vacationDate || vacationDate > vacationMaxDate} className="w-full rounded-xl bg-emerald-300/15 px-3 py-2.5 font-semibold text-emerald-100 hover:bg-emerald-300/20 disabled:opacity-45">{t("vacationHeader.turnOn", "Turn on vacation")}</button>
+                  ) : null)}
+                  {vacationError && <p role="alert" className="text-rose-300">{vacationError}</p>}
+                </div>
+              )}
+            </motion.section>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* XP Pill */}
       {xp !== null && levelInfo && (

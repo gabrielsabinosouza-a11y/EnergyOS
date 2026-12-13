@@ -19,7 +19,7 @@ import { parseProfileId } from "./validation";
 const DEFAULT_TIMEZONE = "America/Sao_Paulo";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-interface VacationRow extends VacationBudgetPeriod {
+interface VacationRow {
   id: string | number;
   user_id: string;
   days_used: number;
@@ -27,18 +27,21 @@ interface VacationRow extends VacationBudgetPeriod {
   planned_end_at: Date | string;
   ended_at: Date | string | null;
   streak_at_freeze: number;
-  start_date: Date | string;
-  planned_end_date: Date | string;
+  start_date: Date | string | null;
+  planned_end_date: Date | string | null;
   activation_key: string;
   welcome_back_seen_at: Date | string | null;
+  status: "active" | "ended" | "cancelled" | null;
+  timezone: string | null;
 }
 
 function iso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-function dateKey(value: Date | string): string {
-  return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+function dateKey(value: Date | string | null): string {
+  if (!value) return "0000-00-00";
+  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
 }
 
 async function getTimezone(userId: string, db: typeof pool | PoolClient = pool): Promise<string> {
@@ -47,8 +50,12 @@ async function getTimezone(userId: string, db: typeof pool | PoolClient = pool):
     [userId],
   );
   const timezone = result.rows[0]?.timezone ?? DEFAULT_TIMEZONE;
-  getDateKey(new Date(), timezone);
-  return timezone;
+  try {
+    getDateKey(new Date(), timezone);
+    return timezone;
+  } catch (e) {
+    return DEFAULT_TIMEZONE;
+  }
 }
 
 async function loadBudgetPeriods(userId: string, db: typeof pool | PoolClient = pool): Promise<VacationRow[]> {
@@ -95,7 +102,10 @@ async function finishVacation(
   try {
     await client.query("begin");
     transactionStarted = true;
-    await client.query(`select id from profiles where id = $1 for update`, [userId]);
+    const profile = await client.query<{ current_streak: number }>(
+      `select current_streak from profiles where id = $1 for update`,
+      [userId],
+    );
 
     const result = await client.query<VacationRow>(
       `select id, user_id, start_at, planned_end_at, ended_at, days_used, streak_at_freeze,
@@ -119,17 +129,17 @@ async function finishVacation(
       dateKey(period.start_date),
       dateKey(period.planned_end_date),
       endedAt,
-      period.timezone,
+      period.timezone ?? DEFAULT_TIMEZONE,
     );
     const status = automaticallyEnded ? "ended" : "cancelled";
 
     await client.query(
       `update vacation_periods
-          set status = $2, ended_at = $3, days_used = $4
+          set status = $2, ended_at = $3, days_used = $4, streak_at_freeze = $5
         where id = $1 and status = 'active'`,
-      [period.id, status, endedAt, daysUsed],
+      [period.id, status, endedAt, daysUsed, profile.rows[0]?.current_streak ?? period.streak_at_freeze],
     );
-    await sendWelcomeBack(client, userId, period.id, period.streak_at_freeze);
+    await sendWelcomeBack(client, userId, period.id, profile.rows[0]?.current_streak ?? period.streak_at_freeze);
     await client.query("commit");
     transactionStarted = false;
     ended = true;
@@ -184,19 +194,22 @@ export async function getVacationStatus(userId: string, now = new Date()): Promi
   ]);
   if (!profile.rows[0]) throw new NotFoundError("Profile not found.");
 
-  const budget = calculateVacationBudget(periods, profile.rows[0].created_at, now);
+    const budget = calculateVacationBudget(
+    periods.map((p) => ({
+      startAt: p.start_at,
+      startDate: dateKey(p.start_date),
+      plannedEndDate: dateKey(p.planned_end_date),
+      daysUsed: p.days_used,
+      status: p.status,
+      timezone: p.timezone,
+    })),
+    profile.rows[0].created_at,
+    now,
+  );
   const active = periods.find((period) => period.status === "active") ?? null;
   const cooldownActive = isVacationCooldownActive(budget.nextUnlockAt, now);
   const cooldownUntil = cooldownActive ? budget.nextUnlockAt : null;
-  const activeDaysLeft = active
-    ? Math.max(
-        0,
-        differenceInVacationDays(
-          dateKey(active.planned_end_date),
-          getDateKey(now, active.timezone),
-        ) + 1,
-      )
-    : 0;
+  
   const unavailableReason = active
     ? null
     : !premium
@@ -221,7 +234,20 @@ export async function getVacationStatus(userId: string, now = new Date()): Promi
           startAt: iso(active.start_at),
           plannedEndAt: iso(active.planned_end_at),
           plannedEndDate: dateKey(active.planned_end_date),
-          daysLeft: activeDaysLeft,
+          daysLeft: (() => {
+            try {
+              return Math.max(
+                0,
+                differenceInVacationDays(
+                  dateKey(active.planned_end_date),
+                  getDateKey(now, active.timezone ?? timezone),
+                ) + 1,
+              );
+            } catch (e) {
+              // Failsafe for invalid timezones
+              return 0;
+            }
+          })(),
           streakAtFreeze: active.streak_at_freeze,
         }
       : null,
@@ -284,7 +310,18 @@ export async function activateVacation(
       }
 
       const budgetPeriods = await loadBudgetPeriods(userId, client);
-      const budget = calculateVacationBudget(budgetPeriods, profile.rows[0].created_at, now);
+      const budget = calculateVacationBudget(
+        budgetPeriods.map((period) => ({
+          startAt: period.start_at,
+          startDate: dateKey(period.start_date),
+          plannedEndDate: dateKey(period.planned_end_date),
+          daysUsed: period.days_used,
+          status: period.status,
+          timezone: period.timezone,
+        })),
+        profile.rows[0].created_at,
+        now,
+      );
       if (budget.remainingDays <= 0) throw new ConflictError("No vacation days remain in the rolling budget.");
 
       if (isVacationCooldownActive(budget.nextUnlockAt, now)) {

@@ -1261,5 +1261,30 @@
     "ambientVolumeRainAria": "Volumen de la lluvia",
     "ambientVolumeFireAria": "Volumen de la chimenea",
     "ambientPreviewNote": "Vista previa de ~4s; el loop comienza con la sesión."
+  },
+  "vacationHeader": {
+    "pill": "Vacaciones",
+    "activePill": "De vacaciones · quedan {days} días",
+    "lockedPill": "Vacaciones · disponible {date}",
+    "title": "Modo vacaciones",
+    "explanation": "Tómate un descanso y mantén tu racha. Las sesiones de enfoque la aumentan; los días sin enfoque la dejan congelada.",
+    "status": "Estado",
+    "statusActive": "De vacaciones",
+    "statusOff": "Disponible",
+    "statusLocked": "Bloqueado",
+    "enjoy": "Estás de vacaciones, ¡disfruta! :D",
+    "activeDates": "Del {start} al {end} · quedan {days} días",
+    "premiumRequired": "El modo vacaciones está disponible con Premium.",
+    "getPremium": "Ver Premium",
+    "unlockDate": "Tus próximas vacaciones de 15 días estarán disponibles el {date}.",
+    "available": "Tienes {days} días de vacaciones disponibles, hasta 15 días cada 6 meses.",
+    "endDate": "Último día de vacaciones",
+    "confirmTitle": "Confirmar cambio de vacaciones",
+    "confirmStart": "¿Activar el modo vacaciones hasta el {date}?",
+    "confirmEnd": "¿Desactivar el modo vacaciones ahora? Si terminas antes, perderás los días no usados.",
+    "earlyLoss": "Si terminas antes, perderás los días no usados.",
+    "turnOff": "Terminar vacaciones",
+    "turnOn": "Empezar vacaciones",
+    "actionFailed": "No se pudo actualizar el modo vacaciones."
   }
 }

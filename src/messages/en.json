@@ -1264,5 +1264,30 @@
     "ambientVolumeRainAria": "Rain volume",
     "ambientVolumeFireAria": "Fireplace volume",
     "ambientPreviewNote": "~4s preview; the loop starts with the session."
+  },
+  "vacationHeader": {
+    "pill": "Vacation",
+    "activePill": "On vacation · {days} days left",
+    "lockedPill": "Vacation · unlocks {date}",
+    "title": "Vacation mode",
+    "explanation": "Take time away while your streak stays safe. Focus sessions still grow it; days without focus keep it frozen.",
+    "status": "Status",
+    "statusActive": "On vacation",
+    "statusOff": "Available",
+    "statusLocked": "Locked",
+    "enjoy": "You're on vacation, enjoy :D",
+    "activeDates": "From {start} through {end} · {days} days left",
+    "premiumRequired": "Vacation mode is available with Premium.",
+    "getPremium": "Explore Premium",
+    "unlockDate": "Your next 15 day vacation unlocks on {date}.",
+    "available": "You have {days} vacation days available, up to 15 days every 6 months.",
+    "endDate": "Last day of vacation",
+    "confirmTitle": "Confirm vacation change",
+    "confirmStart": "Turn on vacation mode through {date}?",
+    "confirmEnd": "Turn off vacation mode now? Ending early loses the unused days.",
+    "earlyLoss": "Turning it off early loses the unused days.",
+    "turnOff": "Turn off vacation",
+    "turnOn": "Turn on vacation",
+    "actionFailed": "Could not update vacation mode."
   }
 }

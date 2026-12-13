@@ -69,6 +69,26 @@ describe("vacation budget", () => {
     });
   });
 
+  it("clamps six month unlocks to the final calendar day when needed", () => {
+    const budget = calculateVacationBudget(
+      [{
+        startAt: new Date("2026-03-31T15:00:00.000Z"),
+        startDate: "2026-03-31",
+        plannedEndDate: "2026-04-01",
+        daysUsed: 2,
+        status: "ended",
+        timezone: "America/Sao_Paulo",
+      }],
+      new Date("2025-01-01T00:00:00.000Z"),
+      new Date("2026-09-30T15:00:00.000Z"),
+    );
+
+    assert.deepEqual(budget, {
+      remainingDays: 15,
+      nextUnlockAt: "2026-09-30T15:00:00.000Z",
+    });
+  });
+
   it("reports whether the unlock timestamp has passed", () => {
     const unlockAt = "2026-12-10T15:00:00.000Z";
     assert.equal(isVacationCooldownActive(unlockAt, new Date("2026-12-10T14:59:59.999Z")), true);

@@ -141,10 +141,10 @@ export function reconcileStreak({
   for (let i = 0; i <= MAX_WINDOW_DAYS; i += 1) {
     const day = shiftIso(today, -i);
     if (i === 0 && !isAlive(day)) continue; // today still open
-    if (vacationSet.has(day) || protectedSet.has(day)) {
-      // Vacation and shield days keep the run alive but do not add to its count.
-    } else if (focusSet.has(day)) {
+    if (focusSet.has(day)) {
       currentStreak += 1;
+    } else if (vacationSet.has(day) || protectedSet.has(day)) {
+      // Vacation and shield days without focus keep the run alive without adding to its count.
     } else {
       break;
     }
@@ -188,7 +188,7 @@ function computeBest(
   let prev: string | null = null;
   for (const day of alive) {
     const consecutive = prev !== null && shiftIso(prev, 1) === day;
-    const counts = focusSet.has(day) && !vacationSet.has(day);
+    const counts = focusSet.has(day);
     if (consecutive) {
       if (counts) run += 1;
     } else {

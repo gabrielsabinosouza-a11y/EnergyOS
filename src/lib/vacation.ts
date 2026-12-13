@@ -8,8 +8,8 @@ export interface VacationBudgetPeriod {
   startDate: string;
   plannedEndDate: string;
   daysUsed: number;
-  status: "active" | "ended" | "cancelled";
-  timezone: string;
+  status: "active" | "ended" | "cancelled" | null;
+  timezone: string | null;
 }
 
 export interface VacationBudget {
@@ -116,16 +116,14 @@ export function calculateVacationBudget(
   now: Date,
 ): VacationBudget {
   const latestVacation = periods.reduce(
-    (latest: VacationBudgetPeriod | null, p) => (!latest || p.startAt > latest.startAt ? p : latest),
+    (latest: VacationBudgetPeriod | null, p) => (!latest || new Date(p.startAt) > new Date(latest.startAt) ? p : latest),
     null,
   );
 
-  const unlockDate = new Date(createdAt);
-  unlockDate.setUTCMonth(unlockDate.getUTCMonth() + VACATION_UNLOCK_MONTHS);
+  const unlockDate = addUtcMonthsClamped(createdAt, VACATION_UNLOCK_MONTHS);
 
   if (latestVacation) {
-    const nextUnlock = new Date(latestVacation.startAt);
-    nextUnlock.setUTCMonth(nextUnlock.getUTCMonth() + VACATION_UNLOCK_MONTHS);
+    const nextUnlock = addUtcMonthsClamped(new Date(latestVacation.startAt), VACATION_UNLOCK_MONTHS);
     if (nextUnlock > unlockDate) {
       unlockDate.setTime(nextUnlock.getTime());
     }
@@ -157,13 +155,14 @@ export function getVacationStreakDays(
   const days = new Set<string>();
 
   for (const period of periods) {
+    const timezone = period.timezone ?? "America/Sao_Paulo";
     const usedDays = period.status === "active"
-      ? getVacationDaysUsedAt(period.startDate, period.plannedEndDate, now, period.timezone)
+      ? getVacationDaysUsedAt(period.startDate, period.plannedEndDate, now, timezone)
       : Math.max(0, Math.min(period.daysUsed, differenceInVacationDays(period.plannedEndDate, period.startDate) + 1));
     if (usedDays === 0) continue;
 
     const startAt = new Date(period.startAt);
-    const endExclusive = localMidnightUtc(addVacationDays(period.startDate, usedDays), period.timezone);
+    const endExclusive = localMidnightUtc(addVacationDays(period.startDate, usedDays), timezone);
     const firstProductDay = getDateKey(startAt, productTimezone);
     const lastProductDay = getDateKey(new Date(endExclusive.getTime() - 1), productTimezone);
 
@@ -184,4 +183,14 @@ function dateOrdinal(dateKey: string): number {
     throw new RangeError(`Invalid calendar date: ${dateKey}.`);
   }
   return timestamp / DAY_MS;
+}
+
+function addUtcMonthsClamped(date: Date, months: number): Date {
+  const result = new Date(date);
+  const dayOfMonth = result.getUTCDate();
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months);
+  const finalDayOfMonth = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate();
+  result.setUTCDate(Math.min(dayOfMonth, finalDayOfMonth));
+  return result;
 }

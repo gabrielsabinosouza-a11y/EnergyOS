@@ -66,11 +66,11 @@ export function computeStreakDayStates({
   while (cursor < monthEndExclusive) {
     if (cursor > today) {
       states[cursor] = "future";
-    } else if (vacationSet.has(cursor)) {
-      states[cursor] = "protected";
     } else if (focusSet.has(cursor)) {
       // Foco completo vence escudo (nunca rebaixa um dia com foco real).
       states[cursor] = "alive";
+    } else if (vacationSet.has(cursor)) {
+      states[cursor] = "protected";
     } else if (cursor === today) {
       states[cursor] = "pending";
     } else if (protectedSet.has(cursor)) {

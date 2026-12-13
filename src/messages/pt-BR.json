@@ -1261,5 +1261,30 @@
     "ambientVolumeRainAria": "Volume da chuva",
     "ambientVolumeFireAria": "Volume da lareira",
     "ambientPreviewNote": "Prévia de ~4s; o loop começa com a sessão."
+  },
+  "vacationHeader": {
+    "pill": "Férias",
+    "activePill": "De férias · faltam {days} dias",
+    "lockedPill": "Férias · libera em {date}",
+    "title": "Modo férias",
+    "explanation": "Descanse mantendo sua sequência protegida. Sessões de foco ainda aumentam a sequência; dias sem foco a mantêm congelada.",
+    "status": "Status",
+    "statusActive": "De férias",
+    "statusOff": "Disponível",
+    "statusLocked": "Bloqueado",
+    "enjoy": "Você está de férias, aproveite :D",
+    "activeDates": "De {start} até {end} · faltam {days} dias",
+    "premiumRequired": "O modo férias está disponível no Premium.",
+    "getPremium": "Conhecer o Premium",
+    "unlockDate": "Suas próximas férias de até 15 dias serão liberadas em {date}.",
+    "available": "Você tem {days} dias de férias disponíveis, até 15 dias a cada 6 meses.",
+    "endDate": "Último dia das férias",
+    "confirmTitle": "Confirmar alteração das férias",
+    "confirmStart": "Ativar o modo férias até {date}?",
+    "confirmEnd": "Desativar o modo férias agora? Ao encerrar antes, os dias não usados serão perdidos.",
+    "earlyLoss": "Ao encerrar antes, os dias não usados serão perdidos.",
+    "turnOff": "Encerrar férias",
+    "turnOn": "Ativar férias",
+    "actionFailed": "Não foi possível atualizar o modo férias."
   }
 }

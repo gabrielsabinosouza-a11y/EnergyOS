@@ -1029,7 +1029,7 @@ function DashboardContent() {
               {greeting(displayName, seasonActive && themesEnabled ? season : null, t)}<span className="text-[var(--orange)]">.</span>
             </h1>
           </motion.div>
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3">
             <HeaderPills
               xp={focusData?.xp?.totalXP ?? null}
               coins={coins}

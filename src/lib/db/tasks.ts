@@ -22,6 +22,11 @@ function assertTaskId(taskId: number): void {
   if (!Number.isInteger(taskId) || taskId <= 0) throw new ValidationError("Tarefa inválida.");
 }
 
+function vacationDateKey(value: Date | string | null): string {
+  if (!value) throw new Error("Vacation dates must be present.");
+  return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+}
+
 /** Colunas de task + categoria resolvida (join com categories). */
 const TASK_SELECT = `
   select t.id, t.profile_id, t.title, t.due_date, t.completed_at,
@@ -260,8 +265,8 @@ export async function computeStreak(profileId: string, today: string): Promise<S
     const vacationDays = getVacationStreakDays(
       vacationRows.map((row) => ({
         startAt: row.start_at,
-        startDate: typeof row.start_date === "string" ? row.start_date : row.start_date.toISOString().slice(0, 10),
-        plannedEndDate: typeof row.planned_end_date === "string" ? row.planned_end_date : row.planned_end_date.toISOString().slice(0, 10),
+        startDate: vacationDateKey(row.start_date),
+        plannedEndDate: vacationDateKey(row.planned_end_date),
         daysUsed: row.days_used,
         status: row.status,
         timezone: row.timezone,
@@ -300,7 +305,7 @@ export async function computeStreak(profileId: string, today: string): Promise<S
       [profileId, today],
     );
     const protectedDays = protectedRes.rows.map((r) => r.day);
-    const focusDays = [...sessionsByDay.keys()].filter((day) => !vacationSet.has(day));
+    const focusDays = [...sessionsByDay.keys()];
     reconciliation = reconcileStreak({
       focusDays,
       protectedDays,
@@ -369,20 +374,17 @@ for (const day of [...protectedDays, ...newProtectedDays]) {
     }
 
     // Nunca confiar no número antigo: regravar a partir do histórico real.
-    const currentStreakToPersist = activeVacation?.streak_at_freeze ?? currentStreak;
+    const currentStreakToPersist = currentStreak;
     currentStreakResult = currentStreakToPersist;
-    longestStreakResult = activeVacation ? profile.rows[0].longest_streak : bestStreak;
+    longestStreakResult = bestStreak;
     shieldCountResult = activeVacation ? baseShields : shields;
     await client.query(
       `update profiles
           set current_streak = $2,
-              longest_streak = case when $5::boolean
-                then coalesce(longest_streak, 0)
-                else greatest(coalesce(longest_streak, 0), $3)
-              end,
+              longest_streak = greatest(coalesce(longest_streak, 0), $3),
               streak_shield_count = $4
         where id = $1`,
-      [profileId, currentStreakToPersist, bestStreak, activeVacation ? baseShields : shields, !!activeVacation],
+      [profileId, currentStreakToPersist, bestStreak, activeVacation ? baseShields : shields],
     );
 
     await client.query("commit");
@@ -399,9 +401,7 @@ for (const day of [...protectedDays, ...newProtectedDays]) {
     // Use structured logger in production if needed.
 
   // Missão "1 dia de sequência" (idempotente: set, não incrementa).
-  if (!vacationSet.has(today)) {
-    await recordMissionProgress(profileId, "STREAK_DAY", { setTo: todayQualified ? 1 : 0, questDate: today });
-  }
+  await recordMissionProgress(profileId, "STREAK_DAY", { setTo: todayQualified ? 1 : 0, questDate: today });
 
   // Status dos dias exibidos no popup.
   const yesterday = addDaysIso(today, -1);
@@ -432,9 +432,11 @@ for (const day of [...protectedDays, ...newProtectedDays]) {
     longestStreak: longestStreakResult,
     todayQualified,
     todayTotal: todaySessions,
-    todayStatus: vacationSet.has(today)
-      ? "protected"
-      : (logByDate.get(today) as StreakDayStatus | undefined) ?? null,
+    todayStatus: todayQualified
+      ? "success"
+      : vacationSet.has(today)
+        ? "protected"
+        : (logByDate.get(today) as StreakDayStatus | undefined) ?? null,
     yesterdayStatus: vacationSet.has(yesterday)
       ? "protected"
       : (logByDate.get(yesterday) as StreakDayStatus | undefined) ?? null,
@@ -471,8 +473,8 @@ export async function getStreakCalendar(
   const vacationDays = getVacationStreakDays(
     vacationRows.map((row) => ({
       startAt: row.start_at,
-      startDate: typeof row.start_date === "string" ? row.start_date : row.start_date.toISOString().slice(0, 10),
-      plannedEndDate: typeof row.planned_end_date === "string" ? row.planned_end_date : row.planned_end_date.toISOString().slice(0, 10),
+      startDate: vacationDateKey(row.start_date),
+      plannedEndDate: vacationDateKey(row.planned_end_date),
       daysUsed: row.days_used,
       status: row.status,
       timezone: row.timezone,
@@ -510,8 +512,8 @@ export async function getStreakMonthCounts(
   const vacationDays = new Set(getVacationStreakDays(
     vacationRows.map((row) => ({
       startAt: row.start_at,
-      startDate: typeof row.start_date === "string" ? row.start_date : row.start_date.toISOString().slice(0, 10),
-      plannedEndDate: typeof row.planned_end_date === "string" ? row.planned_end_date : row.planned_end_date.toISOString().slice(0, 10),
+      startDate: vacationDateKey(row.start_date),
+      plannedEndDate: vacationDateKey(row.planned_end_date),
       daysUsed: row.days_used,
       status: row.status,
       timezone: row.timezone,
@@ -520,7 +522,7 @@ export async function getStreakMonthCounts(
     APP_TIMEZONE,
   ));
   return computeMonthStreakCounts(
-    focusDays.filter((day) => !vacationDays.has(day)),
+    focusDays,
     protectedDays.filter((day) => !vacationDays.has(day)),
   );
 }
@@ -597,8 +599,8 @@ export async function getStreakInfo(
   const vacationDays = new Set(getVacationStreakDays(
     vacationRows.map((row) => ({
       startAt: row.start_at,
-      startDate: typeof row.start_date === "string" ? row.start_date : row.start_date.toISOString().slice(0, 10),
-      plannedEndDate: typeof row.planned_end_date === "string" ? row.planned_end_date : row.planned_end_date.toISOString().slice(0, 10),
+      startDate: vacationDateKey(row.start_date),
+      plannedEndDate: vacationDateKey(row.planned_end_date),
       daysUsed: row.days_used,
       status: row.status,
       timezone: row.timezone,
@@ -618,7 +620,7 @@ export async function getStreakInfo(
     [profileId, APP_TIMEZONE, today],
   );
   const todaySessions = Number(sessionsRes.rows[0]?.n ?? 0);
-  const todayQualified = todaySessions > 0 && !vacationDays.has(today);
+  const todayQualified = todaySessions > 0;
 
   // Get status for today and yesterday from streak_day_log
   const yesterday = addDaysIso(today, -1);
@@ -649,9 +651,11 @@ export async function getStreakInfo(
     longestStreak,
     todayQualified,
     todayTotal: todaySessions,
-    todayStatus: vacationDays.has(today)
-      ? "protected"
-      : (logByDate.get(today) as StreakDayStatus | undefined) ?? null,
+    todayStatus: todayQualified
+      ? "success"
+      : vacationDays.has(today)
+        ? "protected"
+        : (logByDate.get(today) as StreakDayStatus | undefined) ?? null,
     yesterdayStatus: vacationDays.has(yesterday)
       ? "protected"
       : (logByDate.get(yesterday) as StreakDayStatus | undefined) ?? null,
