@@ -4,7 +4,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { parseProfileId, parseTitle, ValidationError } from "./validation";
 import { getProfileData } from "./profile-data";
 import { tryCreateNotification } from "./notifications";
-import { getPremiumProfileIds } from "./subscriptions";
+import { getPremiumProfileIds, isPremiumUser } from "./subscriptions";
 
 interface ProfileLiteRow {
   id: string;
@@ -335,11 +335,54 @@ export async function assertFriends(profileId: string, otherId: string): Promise
   }
 }
 
+/**
+ * Limited public profile for non-friends: identity + social signals only.
+ * Stats that reveal engagement depth (XP, rank, lifetime focus, achievements,
+ * banner, role, last-active) stay behind the friendship gate.
+ */
 export async function getBasicPublicProfile(viewerId: string, targetId: string): Promise<PublicProfile> {
   parseProfileId(viewerId);
   const otherId = parseProfileId(targetId);
   if (viewerId === otherId) return getPublicProfile(viewerId, otherId);
-  return { ...(await getProfileData(otherId)), isFriend: false, isOwner: false };
+
+  const [row, isPremium] = await Promise.all([
+    pool.query<{
+      id: string;
+      display_name: string;
+      username: string | null;
+      photo_url: string | null;
+      created_at: Date | string;
+      current_streak: number | null;
+      longest_streak: number | null;
+      equipped_decoration_id: string | null;
+    }>(
+      `select id, display_name, username, photo_url, created_at,
+              current_streak, longest_streak, equipped_decoration_id
+         from profiles where id = $1`,
+      [otherId],
+    ),
+    isPremiumUser(otherId),
+  ]);
+  const profile = row.rows[0];
+  if (!profile) throw new NotFoundError("Perfil não encontrado.");
+
+  return {
+    id: profile.id,
+    displayName: profile.display_name,
+    username: profile.username ?? undefined,
+    photoUrl: profile.photo_url ?? undefined,
+    createdAt: new Date(profile.created_at).toISOString(),
+    currentStreak: profile.current_streak ?? 0,
+    longestStreak: profile.longest_streak ?? 0,
+    lifetimeFocusMinutes: 0,
+    equippedDecorationId: profile.equipped_decoration_id ?? undefined,
+    achievements: [],
+    featuredAchievementIds: [],
+    featuredAchievements: [],
+    isPremium,
+    isFriend: false,
+    isOwner: false,
+  };
 }
 
 export async function getPublicProfile(viewerId: string, targetId: string): Promise<PublicProfile> {
