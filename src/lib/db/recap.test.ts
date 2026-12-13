@@ -1,6 +1,12 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import pool from "../db";
+
+// These tests INSERT/DELETE real rows (focus_sessions, xp_ledger,
+// monthly_recaps). They only run when explicitly opted in via
+// RUN_DB_TESTS=1 against a disposable test database — never against
+// production data.
+const describeDb = process.env.RUN_DB_TESTS === "1" ? describe : describe.skip;
 import {
   computeGoalsCompleted,
   generateRecap,
@@ -22,7 +28,7 @@ function getMonthEnd(monthStart: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-describe("Recap Metrics Computation", () => {
+describeDb("Recap Metrics Computation", () => {
   const TEST_PROFILE_ID = "0e719da0-f486-469c-b27f-9b3b5612fb50";
 
   // Test 1: Month boundaries in America/Sao_Paulo
@@ -37,11 +43,12 @@ describe("Recap Metrics Computation", () => {
     assert.equal(septStart, "2026-09-01", "September 2026 should start on 2026-09-01");
     assert.equal(septEnd, "2026-10-01", "September 2026 should end on 2026-10-01");
     
-    // Test a day boundary: 2026-09-30 23:59:59 America/Sao_Paulo = 2026-10-01 02:59:59 UTC
-    // Should still be counted as September
-    const septBoundary = "2026-09-30";
-    const utcBoundary = new Date("2026-09-30T23:59:59-03:00").toISOString().slice(0, 10);
-    assert.equal(utcBoundary, "2026-09-30", "Day boundary should be consistent");
+    // Test a day boundary: 2026-09-30 23:59:59 America/Sao_Paulo (UTC-3)
+    // is 2026-10-01T02:59:59Z — still September in São Paulo, October in UTC.
+    const instant = new Date("2026-09-30T23:59:59-03:00");
+    assert.equal(instant.toISOString(), "2026-10-01T02:59:59.000Z");
+    const spDay = instant.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    assert.equal(spDay, "2026-09-30", "SP day boundary should still be September 30");
   });
 
   // Test 2: XP is computed from xp_ledger for the month, not cumulative
@@ -162,7 +169,7 @@ describe("Recap Metrics Computation", () => {
 });
 
 // Test double-click safety for recap generation
-describe("Recap Generation Idempotency", () => {
+describeDb("Recap Generation Idempotency", () => {
   const PROFILE_ID = "0e719da0-f486-469c-b27f-9b3b5612fb50";
   
   it("increments generation_number on each regeneration", async () => {
@@ -219,7 +226,7 @@ describe("Recap month boundaries (America/Sao_Paulo)", () => {
 });
 
 // ── Filtro de atividade por janela SP: último dia do mês e primeiro do próximo ───
-describe("Recap activity window in America/Sao_Paulo", () => {
+describeDb("Recap activity window in America/Sao_Paulo", () => {
   const PROFILE_ID = "0e719da0-f486-469c-b27f-9b3b5612fb50";
 
   // SP Sep 30 23:30 = UTC Oct 1 02:30  (dentro de setembro SP, FORA de setembro UTC-meia-noite)
@@ -325,7 +332,7 @@ describe("Recap activity window in America/Sao_Paulo", () => {
 });
 
 // ── Geração idempotente: mesma linha, totais idênticos ───────────────────────
-describe("Recap generation idempotency", () => {
+describeDb("Recap generation idempotency", () => {
   const PROFILE_ID = "0e719da0-f486-469c-b27f-9b3b5612fb50";
 
   it("gerar o mesmo mês duas vezes produz um único registro com totais idênticos", async () => {
