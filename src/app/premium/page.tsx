@@ -69,7 +69,7 @@ const BENEFITS = [
   {
     image: "/PREMIUM_PAGE/vacation_mode.png",
     title: "Modo férias",
-    desc: `Pause sua sequência por até ${PREMIUM_LIMITS.VACATION_MAX_DAYS_PER_180_DAYS} dias a cada 6 meses sem perder o progresso.`,
+    desc: "Pause sua sequência por até 15 dias a cada 6 meses sem perder o progresso.",
   },
   {
     image: "/PREMIUM_PAGE/poison_slot.png",
@@ -509,9 +509,9 @@ export default function PremiumPage() {
                 <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl transition-shadow group-hover:shadow-[0_0_20px_rgba(139,92,246,.4)]">
                   {image ? (
                     <Image src={image} alt="" width={40} height={40} className="object-contain" />
-                  ) : (
+                  ) : Icon ? (
                     <Icon size={18} className="text-violet-300" />
-                  )}
+                  ) : null}
                 </div>
                 <h3 className="text-sm font-semibold text-white">{title}</h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">{desc}</p>

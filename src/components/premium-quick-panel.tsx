@@ -115,7 +115,7 @@ export function PremiumQuickPanel({
   const [boost, setBoost] = useState<BoostStatus | null>(null);
   const [shields, setShields] = useState<number | null>(null);
   const [calendar, setCalendar] = useState<CalendarStatus | null>(null);
-  const [cooldownDays, setCooldownDays] = useState(0);
+
   const [activationStep, setActivationStep] = useState(false);
   const [endDate, setEndDate] = useState("");
   const [ending, setEnding] = useState(false);
@@ -136,9 +136,7 @@ export function PremiumQuickPanel({
     let failed = false;
     if (vacationResult.status === "fulfilled") {
       setVacation(vacationResult.value);
-      setCooldownDays(vacationResult.value.cooldownUntil
-        ? Math.max(1, Math.ceil((Date.parse(vacationResult.value.cooldownUntil) - Date.now()) / 86_400_000))
-        : 0);
+
       onVacationChange?.(vacationResult.value);
     } else failed = true;
     if (boostResult.status === "fulfilled") setBoost(boostResult.value);
@@ -398,16 +396,11 @@ export function PremiumQuickPanel({
                 </div>
                 {vacation && (
                   <div className="mt-2 space-y-1 text-xs text-[var(--text-muted)]">
-                    <p>{message("budgetAvailable", { remaining: vacation.budget.remainingDays })}</p>
-                    <p>{message("budgetUsed", { used: vacation.budget.usedDays })}</p>
-                    {vacation.budget.oldestReleaseDate && vacation.unavailableReason !== "budget_exhausted" && (
-                      <p>{message("oldestRelease", { date: formatDate(vacation.budget.oldestReleaseDate, locale) })}</p>
+                    {vacation.state === "off" && (
+                      <p>{message("vacationAvailable", { remaining: vacation.budget.remainingDays })}</p>
                     )}
-                    {vacation.state === "unavailable" && vacation.unavailableReason === "cooldown" && vacation.cooldownUntil && (
-                      <p>{message("cooldown", { days: cooldownDays })}</p>
-                    )}
-                    {vacation.state === "unavailable" && vacation.unavailableReason === "budget_exhausted" && vacation.budget.oldestReleaseDate && (
-                      <p>{message("budgetExhausted", { date: formatDate(vacation.budget.oldestReleaseDate, locale) })}</p>
+                    {vacation.state === "unavailable" && vacation.unavailableReason === "locked" && vacation.budget.nextUnlockAt && (
+                      <p>{message("vacationLocked", { date: formatDate(vacation.budget.nextUnlockAt, locale) })}</p>
                     )}
                     {vacation.active && (
                       <>
@@ -446,7 +439,7 @@ export function PremiumQuickPanel({
                     {dateAvailable && (
                       <div className="rounded-lg bg-violet-400/[.07] px-3 py-2 text-xs leading-relaxed text-violet-100">
                         <p>{message("activateSummary", { streak, date: formatDate(endDate, locale) })}</p>
-                        <p className="mt-1">{message("remainingAfter", { days: vacation!.budget.remainingDays - selectedDays })}</p>
+
                       </div>
                     )}
                     <div className="flex flex-wrap gap-2">

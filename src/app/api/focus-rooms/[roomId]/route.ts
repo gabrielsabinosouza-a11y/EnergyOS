@@ -12,7 +12,7 @@ import {
   createJoinRequest,
   deleteFocusRoom,
 } from "@/lib/db/focus-rooms";
-import { getWatchingAdCount } from "./watching-ad/route";
+import { getWatchingAdCount } from "@/lib/focus-room-watching-ad";
 
 function isNumeric(value: string) {
   return /^\d+$/.test(value);

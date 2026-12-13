@@ -3,9 +3,6 @@ import pool from "../db";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { ACCESS_GRANTING_STATUSES } from "@/config/premium";
 import {
-  VACATION_BUDGET_DAYS,
-  VACATION_COOLDOWN_DAYS,
-  VACATION_WINDOW_DAYS,
   addVacationDays,
   calculateVacationBudget,
   differenceInVacationDays,
@@ -52,17 +49,6 @@ async function getTimezone(userId: string, db: typeof pool | PoolClient = pool):
   const timezone = result.rows[0]?.timezone ?? DEFAULT_TIMEZONE;
   getDateKey(new Date(), timezone);
   return timezone;
-}
-
-async function getLatestEndedAt(userId: string, db: typeof pool | PoolClient = pool): Promise<Date | null> {
-  const result = await db.query<{ ended_at: Date | string | null }>(
-    `select ended_at from vacation_periods
-     where user_id = $1 and status in ('ended', 'cancelled') and ended_at is not null
-     order by ended_at desc limit 1`,
-    [userId],
-  );
-  const value = result.rows[0]?.ended_at;
-  return value ? new Date(value) : null;
 }
 
 async function loadBudgetPeriods(userId: string, db: typeof pool | PoolClient = pool): Promise<VacationRow[]> {
@@ -127,7 +113,7 @@ async function finishVacation(
 
     const hasPremium = await isPremiumUser(userId, client);
     const plannedEnd = new Date(period.planned_end_at);
-    const automaticallyEnded = automatic || !hasPremium || plannedEnd.getTime() <= now.getTime();
+    const automaticallyEnded = automatic || !hasPremium;
     const endedAt = plannedEnd.getTime() <= now.getTime() ? plannedEnd : now;
     const daysUsed = getVacationDaysUsedAt(
       dateKey(period.start_date),
@@ -163,8 +149,8 @@ async function finishVacation(
 }
 
 async function endExpiredUserVacation(userId: string, now: Date): Promise<void> {
-  const result = await pool.query<{ id: string | number; planned_end_at: Date | string }>(
-    `select id, planned_end_at from vacation_periods
+  const result = await pool.query<{ id: string | number }>(
+    `select id from vacation_periods
       where user_id = $1 and status = 'active'
       order by start_at desc limit 1`,
     [userId],
@@ -172,8 +158,7 @@ async function endExpiredUserVacation(userId: string, now: Date): Promise<void> 
   const active = result.rows[0];
   if (!active) return;
 
-  const premium = await isPremiumUser(userId);
-  if (!premium || new Date(active.planned_end_at).getTime() <= now.getTime()) {
+  if (!(await isPremiumUser(userId))) {
     await finishVacation(userId, active.id, now, true);
   }
 }
@@ -182,11 +167,11 @@ export async function getVacationStatus(userId: string, now = new Date()): Promi
   parseProfileId(userId);
   await endExpiredUserVacation(userId, now);
 
-  const [premium, timezone, periods, lastEndedAt, welcomeResult] = await Promise.all([
+  const [premium, timezone, periods, profile, welcomeResult] = await Promise.all([
     isPremiumUser(userId),
     getTimezone(userId),
     loadBudgetPeriods(userId),
-    getLatestEndedAt(userId),
+    pool.query<{ created_at: Date }>(`select created_at from profiles where id = $1`, [userId]),
     pool.query<VacationRow>(
       `select id, user_id, start_at, planned_end_at, ended_at, days_used, streak_at_freeze,
               status, timezone, start_date, planned_end_date, activation_key, welcome_back_seen_at
@@ -197,12 +182,12 @@ export async function getVacationStatus(userId: string, now = new Date()): Promi
       [userId],
     ),
   ]);
-  const budget = calculateVacationBudget(periods, now);
+  if (!profile.rows[0]) throw new NotFoundError("Profile not found.");
+
+  const budget = calculateVacationBudget(periods, profile.rows[0].created_at, now);
   const active = periods.find((period) => period.status === "active") ?? null;
-  const cooldownActive = isVacationCooldownActive(lastEndedAt, now);
-  const cooldownUntil = cooldownActive && lastEndedAt
-    ? new Date(lastEndedAt.getTime() + VACATION_COOLDOWN_DAYS * 24 * 60 * 60 * 1000).toISOString()
-    : null;
+  const cooldownActive = isVacationCooldownActive(budget.nextUnlockAt, now);
+  const cooldownUntil = cooldownActive ? budget.nextUnlockAt : null;
   const activeDaysLeft = active
     ? Math.max(
         0,
@@ -219,7 +204,7 @@ export async function getVacationStatus(userId: string, now = new Date()): Promi
     : budget.remainingDays <= 0
       ? "budget_exhausted"
       : cooldownActive
-        ? "cooldown"
+        ? "locked"
         : null;
   const welcome = welcomeResult.rows[0];
 
@@ -266,8 +251,8 @@ export async function activateVacation(
   try {
     await client.query("begin");
     transactionStarted = true;
-    const profile = await client.query<{ current_streak: number }>(
-      `select current_streak from profiles where id = $1 for update`,
+    const profile = await client.query<{ current_streak: number; created_at: Date }>(
+      `select current_streak, created_at from profiles where id = $1 for update`,
       [userId],
     );
     if (!profile.rows[0]) throw new NotFoundError("Profile not found.");
@@ -299,11 +284,10 @@ export async function activateVacation(
       }
 
       const budgetPeriods = await loadBudgetPeriods(userId, client);
-      const budget = calculateVacationBudget(budgetPeriods, now);
+      const budget = calculateVacationBudget(budgetPeriods, profile.rows[0].created_at, now);
       if (budget.remainingDays <= 0) throw new ConflictError("No vacation days remain in the rolling budget.");
 
-      const latestEnd = await getLatestEndedAt(userId, client);
-      if (isVacationCooldownActive(latestEnd, now)) {
+      if (isVacationCooldownActive(budget.nextUnlockAt, now)) {
         throw new ConflictError("Vacation mode is cooling down.");
       }
 
@@ -424,5 +408,3 @@ export async function getVacationPeriodsForStreak(
   );
   return result.rows;
 }
-
-export { VACATION_BUDGET_DAYS, VACATION_WINDOW_DAYS };

@@ -3,85 +3,76 @@ import { describe, it } from "node:test";
 import {
   addVacationDays,
   calculateVacationBudget,
-  getVacationDaysUsedAtEnd,
   getVacationStreakDays,
   isVacationCooldownActive,
   localMidnightUtc,
 } from "./vacation";
 
 describe("vacation budget", () => {
-  it("counts only the portion of a period inside the rolling 180-day window", () => {
+  it("unlocks the vacation budget after the profile's initial six-month period", () => {
+    const createdAt = new Date("2026-06-10T15:00:00.000Z");
+    const beforeUnlock = calculateVacationBudget([], createdAt, new Date("2026-12-10T14:59:59.999Z"));
+    const atUnlock = calculateVacationBudget([], createdAt, new Date("2026-12-10T15:00:00.000Z"));
+
+    assert.deepEqual(beforeUnlock, {
+      remainingDays: 0,
+      nextUnlockAt: "2026-12-10T15:00:00.000Z",
+    });
+    assert.deepEqual(atUnlock, {
+      remainingDays: 15,
+      nextUnlockAt: "2026-12-10T15:00:00.000Z",
+    });
+  });
+
+  it("starts the next six-month period from the latest vacation", () => {
+    const period = {
+      startAt: new Date("2026-06-10T15:00:00.000Z"),
+      startDate: "2026-06-10",
+      plannedEndDate: "2026-06-14",
+      daysUsed: 5,
+      status: "ended" as const,
+      timezone: "America/Sao_Paulo",
+    };
+    const beforeUnlock = calculateVacationBudget(
+      [period],
+      new Date("2025-01-01T00:00:00.000Z"),
+      new Date("2026-12-10T14:59:59.999Z"),
+    );
+    const atUnlock = calculateVacationBudget(
+      [period],
+      new Date("2025-01-01T00:00:00.000Z"),
+      new Date("2026-12-10T15:00:00.000Z"),
+    );
+
+    assert.equal(beforeUnlock.remainingDays, 0);
+    assert.equal(beforeUnlock.nextUnlockAt, "2026-12-10T15:00:00.000Z");
+    assert.equal(atUnlock.remainingDays, 15);
+  });
+
+  it("uses the later of profile eligibility and the latest vacation", () => {
     const budget = calculateVacationBudget(
       [{
-        startDate: "2026-06-10",
-        plannedEndDate: "2026-06-14",
+        startAt: new Date("2027-01-10T15:00:00.000Z"),
+        startDate: "2027-01-10",
+        plannedEndDate: "2027-01-14",
         daysUsed: 5,
         status: "ended",
         timezone: "America/Sao_Paulo",
       }],
-      new Date("2026-12-09T15:00:00.000Z"),
+      new Date("2026-01-01T00:00:00.000Z"),
+      new Date("2027-07-10T14:59:59.999Z"),
     );
 
     assert.deepEqual(budget, {
-      usedDays: 2,
-      remainingDays: 13,
-      oldestReleaseDate: "2026-12-10",
+      remainingDays: 0,
+      nextUnlockAt: "2027-07-10T15:00:00.000Z",
     });
   });
 
-  it("refunds unelapsed dates when a vacation ends early", () => {
-    const now = new Date("2026-12-03T16:00:00.000Z");
-    const daysUsed = getVacationDaysUsedAtEnd(
-      "2026-12-01",
-      "2026-12-10",
-      now,
-      "America/Sao_Paulo",
-    );
-    const budget = calculateVacationBudget(
-      [{
-        startDate: "2026-12-01",
-        plannedEndDate: "2026-12-10",
-        daysUsed,
-        status: "cancelled",
-        timezone: "America/Sao_Paulo",
-      }],
-      now,
-    );
-
-    assert.equal(daysUsed, 3);
-    assert.equal(budget.usedDays, 3);
-    assert.equal(budget.remainingDays, 12);
-  });
-
-  it("releases the oldest used day exactly when it exits the rolling window", () => {
-    const budget = calculateVacationBudget(
-      [{
-        startDate: "2026-06-13",
-        plannedEndDate: "2026-06-13",
-        daysUsed: 1,
-        status: "ended",
-        timezone: "America/Sao_Paulo",
-      }],
-      new Date("2026-12-09T15:00:00.000Z"),
-    );
-
-    assert.equal(budget.oldestReleaseDate, "2026-12-10");
-    assert.equal(calculateVacationBudget(
-      [{
-        startDate: "2026-06-13",
-        plannedEndDate: "2026-06-13",
-        daysUsed: 1,
-        status: "ended",
-        timezone: "America/Sao_Paulo",
-      }],
-      new Date("2026-12-10T15:00:00.000Z"),
-    ).usedDays, 0);
-  });
-
-  it("applies the 7-day cooldown from the actual end timestamp", () => {
-    const endedAt = "2026-12-01T10:00:00.000Z";
-    assert.equal(isVacationCooldownActive(endedAt, new Date("2026-12-08T09:59:59.999Z")), true);
-    assert.equal(isVacationCooldownActive(endedAt, new Date("2026-12-08T10:00:00.000Z")), false);
+  it("reports whether the unlock timestamp has passed", () => {
+    const unlockAt = "2026-12-10T15:00:00.000Z";
+    assert.equal(isVacationCooldownActive(unlockAt, new Date("2026-12-10T14:59:59.999Z")), true);
+    assert.equal(isVacationCooldownActive(unlockAt, new Date("2026-12-10T15:00:00.000Z")), false);
   });
 });
 
