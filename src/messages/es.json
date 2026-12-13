@@ -429,6 +429,9 @@
       "groupAchievement": "Logro de grupo desbloqueado: ",
       "allConfirmed": "¡Todos confirmaron — nueva sesión iniciada. ¡Vamos a enfocar!"
     },
+    "ad": {
+      "othersWatching": "Algunas personas están viendo un anuncio. Volverán en breve."
+    },
     "errors": {
       "connectionLost": "La sala perdió la conexión. Reconectando y sincronizando el estado…",
       "decline": "Error al rechazar",
@@ -942,6 +945,10 @@
     "empty": {
       "frames": "Ningún marco disponible todavía."
     },
+    "premium": {
+      "label": "Premium",
+      "upgrade": "Obtener Premium"
+    },
     "banner": {
       "upload": "Subir banner",
       "change": "Cambiar banner",
@@ -1225,6 +1232,9 @@
     "dragRingHint": "Arrastra el anillo para definir la duración",
     "coinsIfCompleted": "{n} monedas si completas",
     "startFocus": "Iniciar enfoque",
+    "focusSaveFailed": "Aún no pudimos guardar la sesión completada. La sesión se conservó; vuelve a intentarlo para recibir tus recompensas.",
+    "focusSavePending": "Guardando sesión…",
+    "retryFocusSave": "Reintentar guardado",
     "pause": "Pausar",
     "resume": "Continuar",
     "giveUp": "Rendirse",

@@ -1,10 +1,10 @@
-export const VACATION_BUDGET_DAYS = 15;
-export const VACATION_WINDOW_DAYS = 180;
-export const VACATION_COOLDOWN_DAYS = 7;
+export const VACATION_MAX_DAYS = 15;
+export const VACATION_UNLOCK_MONTHS = 6;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface VacationBudgetPeriod {
+  startAt: Date | string;
   startDate: string;
   plannedEndDate: string;
   daysUsed: number;
@@ -13,15 +13,14 @@ export interface VacationBudgetPeriod {
 }
 
 export interface VacationBudget {
-  usedDays: number;
   remainingDays: number;
-  oldestReleaseDate: string | null;
+  nextUnlockAt: string | null;
 }
 
 export interface VacationStatus {
   premium: boolean;
   state: "active" | "off" | "unavailable";
-  unavailableReason: "premium_required" | "budget_exhausted" | "cooldown" | null;
+  unavailableReason: "premium_required" | "budget_exhausted" | "cooldown" | "locked" | null;
   timezone: string;
   budget: VacationBudget;
   cooldownUntil: string | null;
@@ -113,37 +112,31 @@ export function getVacationDaysUsedAtEnd(
 
 export function calculateVacationBudget(
   periods: VacationBudgetPeriod[],
+  createdAt: Date,
   now: Date,
 ): VacationBudget {
-  let usedDays = 0;
-  let oldestUsedDate: string | null = null;
+  const latestVacation = periods.reduce(
+    (latest: VacationBudgetPeriod | null, p) => (!latest || p.startAt > latest.startAt ? p : latest),
+    null,
+  );
 
-  for (const period of periods) {
-    const daysUsed = period.status === "active"
-      ? getVacationDaysUsedAt(period.startDate, period.plannedEndDate, now, period.timezone)
-      : Math.max(0, Math.min(period.daysUsed, differenceInVacationDays(period.plannedEndDate, period.startDate) + 1));
-    if (daysUsed === 0) continue;
+  const unlockDate = new Date(createdAt);
+  unlockDate.setUTCMonth(unlockDate.getUTCMonth() + VACATION_UNLOCK_MONTHS);
 
-    const today = getDateKey(now, period.timezone);
-    const windowStart = addVacationDays(today, -(VACATION_WINDOW_DAYS - 1));
-    const windowEnd = addVacationDays(today, 1);
-    const usedEnd = addVacationDays(period.startDate, daysUsed);
-    const overlapStart = period.startDate > windowStart ? period.startDate : windowStart;
-    const overlapEnd = usedEnd < windowEnd ? usedEnd : windowEnd;
-    const overlap = Math.max(0, differenceInVacationDays(overlapEnd, overlapStart));
-
-    usedDays += overlap;
-    if (overlap > 0 && (oldestUsedDate === null || overlapStart < oldestUsedDate)) {
-      oldestUsedDate = overlapStart;
+  if (latestVacation) {
+    const nextUnlock = new Date(latestVacation.startAt);
+    nextUnlock.setUTCMonth(nextUnlock.getUTCMonth() + VACATION_UNLOCK_MONTHS);
+    if (nextUnlock > unlockDate) {
+      unlockDate.setTime(nextUnlock.getTime());
     }
   }
 
+  const nextUnlockAt = unlockDate.toISOString();
+  const remainingDays = now >= unlockDate ? VACATION_MAX_DAYS : 0;
+
   return {
-    usedDays,
-    remainingDays: Math.max(0, VACATION_BUDGET_DAYS - usedDays),
-    oldestReleaseDate: oldestUsedDate
-      ? addVacationDays(oldestUsedDate, VACATION_WINDOW_DAYS)
-      : null,
+    remainingDays,
+    nextUnlockAt,
   };
 }
 
@@ -153,7 +146,7 @@ export function isVacationCooldownActive(
 ): boolean {
   if (!endedAt) return false;
   const endedAtMs = typeof endedAt === "string" ? Date.parse(endedAt) : endedAt.getTime();
-  return Number.isFinite(endedAtMs) && now.getTime() < endedAtMs + VACATION_COOLDOWN_DAYS * DAY_MS;
+  return Number.isFinite(endedAtMs) && now.getTime() < endedAtMs;
 }
 
 export function getVacationStreakDays(

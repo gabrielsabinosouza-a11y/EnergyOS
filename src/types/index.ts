@@ -971,6 +971,7 @@ export interface StoreItem {
   /** Season id when this is a seasonal (Edição Limitada) frame. */
   seasonId?: string | null;
   isSeasonal?: boolean;
+  isPremiumOnly?: boolean;
   sortOrder?: number;
 }
 

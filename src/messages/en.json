@@ -429,6 +429,12 @@
       "groupAchievement": "Group achievement unlocked: ",
       "allConfirmed": "Everyone confirmed — new session started. Let's focus!"
     },
+    "ad": {
+      "othersWatching": "Some people are watching an ad. They'll be back shortly."
+    },
+    "ad": {
+      "othersWatching": "Some people are watching an ad. They'll be back shortly."
+    },
     "errors": {
       "connectionLost": "The room lost connection. Reconnecting and syncing state…",
       "decline": "Failed to decline",
@@ -942,6 +948,10 @@
     "empty": {
       "frames": "No frames available yet."
     },
+    "premium": {
+      "label": "Premium",
+      "upgrade": "Get Premium"
+    },
     "banner": {
       "upload": "Upload banner",
       "change": "Change banner",
@@ -1225,6 +1235,9 @@
     "dragRingHint": "Drag the ring to set the duration",
     "coinsIfCompleted": "{n} coins if completed",
     "startFocus": "Start focus",
+    "focusSaveFailed": "We couldn't save that completed focus session yet. Your session is kept; retry to claim its rewards.",
+    "focusSavePending": "Saving session…",
+    "retryFocusSave": "Retry saving",
     "pause": "Pause",
     "resume": "Resume",
     "giveUp": "Give up",

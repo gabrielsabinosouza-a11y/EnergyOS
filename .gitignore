@@ -56,6 +56,8 @@ energyos-data.sql
 
 aider/
 *.sql
+!migrations/2026-12-13-premium-avatar-frames.sql
+!migrations/2026-12-13-premium-frame-entitlements.sql
 *.dump
 *.backup
 *.bak

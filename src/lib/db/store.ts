@@ -6,6 +6,7 @@ import { SHIELD_COST } from "@/lib/streak-shields";
 import { getEntitlements } from "@/lib/db/subscriptions";
 import { resolveOwnedAuras } from "@/lib/premium-auras";
 import { PREMIUM_AURA_TYPES } from "@/lib/energy-assets";
+import { isPremiumFrameId } from "@/lib/premium-frames";
 import {
   SEASONAL_AURAS,
   getActiveSeason,
@@ -68,6 +69,9 @@ export async function purchaseDecoration(
   decorationId: string,
 ): Promise<{ balance: number }> {
   parseProfileId(profileId);
+  if (isPremiumFrameId(decorationId)) {
+    throw new ForbiddenError("Esta moldura está disponível apenas no Premium.");
+  }
 
   const [decoration, entitlements] = await Promise.all([
     pool.query<{ price: number; season_id: string | null }>(
@@ -124,12 +128,21 @@ export async function equipDecoration(
   decorationId: string | null,
 ): Promise<void> {
   parseProfileId(profileId);
+  const isPremiumFrame = isPremiumFrameId(decorationId);
   if (decorationId) {
+    const hasPremiumAccess = isPremiumFrame
+      ? (await getEntitlements(profileId)).isPremium
+      : false;
     const owned = await pool.query(
       `select 1 from user_decorations where profile_id = $1 and decoration_id = $2`,
       [profileId, decorationId],
     );
-    if (!owned.rows[0]) throw new ForbiddenError("Você não possui esta decoração.");
+    if (isPremiumFrame && !hasPremiumAccess && !owned.rows[0]) {
+      throw new ForbiddenError("Esta moldura está disponível apenas no Premium.");
+    }
+    if (!isPremiumFrame && !owned.rows[0]) {
+      throw new ForbiddenError("Você não possui esta decoração.");
+    }
   }
   const result = await pool.query(
     `update profiles set equipped_decoration_id = $2 where id = $1`,
@@ -451,6 +464,7 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
   const profile = profiles.rows[0] ?? null;
   const ownedIds = new Set(ownedDecs.rows.map((row) => row.decoration_id));
   const equippedDecorationId = profile?.equipped_decoration_id ?? null;
+  const isPremium = entitlements.isPremium;
 
   const items: StoreItem[] = decs.rows.map((row) => ({
     id: row.id,
@@ -460,10 +474,12 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
     price: row.price,
     rarity: row.rarity,
     sortOrder: row.sort_order,
-    owned: ownedIds.has(row.id),
-    equipped: equippedDecorationId === row.id,
+    owned: isPremiumFrameId(row.id) ? isPremium || ownedIds.has(row.id) : ownedIds.has(row.id),
+    equipped: equippedDecorationId === row.id
+      && (!isPremiumFrameId(row.id) || isPremium || ownedIds.has(row.id)),
     seasonId: row.season_id,
     isSeasonal: !!row.season_id,
+    isPremiumOnly: isPremiumFrameId(row.id),
   }));
 
   // Server-authoritative season info for the countdown — the client never
@@ -475,8 +491,6 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
     NEXT_PUBLIC_FORCE_SEASON: process.env.NEXT_PUBLIC_FORCE_SEASON,
   });
   const activeSeason = getActiveSeason(now, override);
-  const isPremium = entitlements.isPremium;
-
   // Visibility rule: out-of-season seasonal items the user does NOT own are
   // never sent to the client (devtools must not reveal them). Owned seasonal
   // items stay visible/equippable forever (KEEP_OWNED_SEASONAL_VISIBLE).

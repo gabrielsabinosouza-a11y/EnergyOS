@@ -21,6 +21,27 @@ export interface NormalizedKiwifyEvent {
   raw: JsonRecord;
 }
 
+export function canApplyKiwifyStatusTransition(
+  current: SubscriptionStatus | null,
+  incoming: SubscriptionStatus,
+): boolean {
+  if (current === "ended") return incoming === "ended";
+  if (current === "canceled") return incoming === "canceled" || incoming === "ended";
+  return true;
+}
+
+export function resolveKiwifyAccessUntil(
+  status: SubscriptionStatus,
+  current: Date | string | null,
+  incoming: Date | null,
+): Date | null {
+  const currentDate = current === null ? null : new Date(current);
+  if (status === "canceled" && currentDate) {
+    return incoming && incoming.getTime() > currentDate.getTime() ? incoming : currentDate;
+  }
+  return incoming ?? currentDate;
+}
+
 function record(value: unknown): JsonRecord | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as JsonRecord
@@ -104,7 +125,7 @@ export function normalizeKiwifyEvent(
     case "subscription_canceled":
       status = paymentStatus === "refunded"
         || paymentStatus === "chargedback"
-        || hasAccess === false
+        || paymentStatus === "chargeback"
         ? "ended"
         : "canceled";
       break;

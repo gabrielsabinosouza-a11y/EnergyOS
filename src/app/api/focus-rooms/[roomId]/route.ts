@@ -12,6 +12,7 @@ import {
   createJoinRequest,
   deleteFocusRoom,
 } from "@/lib/db/focus-rooms";
+import { getWatchingAdCount } from "./watching-ad/route";
 
 function isNumeric(value: string) {
   return /^\d+$/.test(value);
@@ -33,7 +34,7 @@ export async function GET(
       : await getFocusRoomByCode(profileId, roomId);
 
     if (!room) return notFound("Room not found");
-    return jsonOk({ room, serverTime: new Date().toISOString() });
+    return jsonOk({ room, watchingAdCount: getWatchingAdCount(room.id), serverTime: new Date().toISOString() });
   });
 }
 

@@ -357,6 +357,20 @@ function StoreItemCard({
           transition={justPurchased ? { duration: 0.9, times: [0, 0.4, 1] } : undefined}
           className="relative flex h-full w-full cursor-pointer flex-col items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-center backdrop-blur-md transition-colors hover:border-white/[0.14]"
         >
+          {item.isPremiumOnly && (
+            <motion.div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-0 rounded-2xl opacity-25"
+              style={{
+                backgroundImage: "linear-gradient(115deg, transparent 12%, rgba(255,107,214,.36) 32%, rgba(113,212,255,.32) 50%, rgba(255,215,107,.3) 68%, transparent 88%)",
+                backgroundSize: "240% 240%",
+                mixBlendMode: "screen",
+              }}
+              animate={reduced ? undefined : { backgroundPosition: ["0% 50%", "100% 50%", "0% 50%"] }}
+              transition={reduced ? undefined : { duration: 8, repeat: Infinity, ease: "linear" }}
+            />
+          )}
+
           {/* icon bubble */}
           <div
             className="relative flex h-[86px] w-[86px] items-center justify-center rounded-full"
@@ -379,6 +393,13 @@ function StoreItemCard({
 
           <span className="relative text-xs text-[var(--text-secondary)]">{item.name}</span>
 
+          {item.isPremiumOnly && (
+            <span className="relative inline-flex items-center gap-1 rounded-full border border-violet-300/30 bg-violet-400/10 px-2 py-0.5 text-[10px] font-semibold text-violet-200">
+              <PremiumIcon size={12} alt="" />
+              {t("store.premium.label", "Premium")}
+            </span>
+          )}
+
           <span
             className="relative rounded-full px-2 py-0.5 text-[10px] font-semibold"
             style={{ background: c.bg, color: c.border, border: `1px solid ${c.border}33` }}
@@ -399,7 +420,16 @@ function StoreItemCard({
           )}
 
           <div className="relative mt-auto w-full" onClick={(e) => e.stopPropagation()}>
-            {item.equipped ? (
+            {item.isPremiumOnly && !item.owned ? (
+              <Link
+                href="/premium"
+                onClick={(event) => event.stopPropagation()}
+                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-violet-300/25 bg-violet-400/10 px-3 text-[11px] font-semibold text-violet-100 transition hover:border-violet-200/50 hover:bg-violet-400/20 active:scale-[0.98]"
+              >
+                <PremiumIcon size={14} alt="" />
+                {t("store.premium.upgrade", "Get Premium")}
+              </Link>
+            ) : item.equipped ? (
               <PriceButton
                 price={item.price}
                 state="equipped"
@@ -540,7 +570,16 @@ function DecorationModal({
         )}
 
         <div className="flex gap-2">
-          {item.equipped ? (
+          {item.isPremiumOnly && !item.owned ? (
+            <Link
+              href="/premium"
+              onClick={(event) => event.stopPropagation()}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-violet-300/25 bg-violet-400/10 py-2.5 text-xs font-semibold text-violet-100 transition hover:border-violet-200/50 hover:bg-violet-400/20 active:scale-[0.98]"
+            >
+              <PremiumIcon size={14} alt="" />
+              {t("store.premium.upgrade", "Get Premium")}
+            </Link>
+          ) : item.equipped ? (
             <div className="flex-1">
               <PriceButton
                 price={item.price}

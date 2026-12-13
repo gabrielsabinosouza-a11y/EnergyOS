@@ -161,7 +161,11 @@ export async function POST(request: NextRequest) {
     console.info(
       `[kiwify-webhook] ${result} type=${event.eventType} order=${event.orderId} linked=${Boolean(profileId)}`,
     );
-    return NextResponse.json({ ok: true, duplicate: result === "duplicate" });
+    return NextResponse.json({
+      ok: true,
+      duplicate: result === "duplicate",
+      stale: result === "stale",
+    });
   } catch (error) {
     console.error("[kiwify-webhook] Failed to process verified event", error);
     return errorResponse("processing_failed", 500);

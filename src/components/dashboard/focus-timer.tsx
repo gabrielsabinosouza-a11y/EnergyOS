@@ -72,6 +72,23 @@ interface PersistedSession {
 }
 
 const STORAGE_KEY = "energyos_focus_session";
+const FOCUS_COMPLETION_TIMEOUT_MS = 30_000;
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("Focus session completion timed out")), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timeout);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timeout);
+        reject(error);
+      },
+    );
+  });
+}
 
 // ─── Session Persistence Utilities ───────────────────────────────────────────
 
@@ -211,6 +228,8 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   const [promptDismissed, setPromptDismissed] = useState(false);
   const [showGiveUpConfirm, setShowGiveUpConfirm] = useState(false);
   const [postFocusAdSessionId, setPostFocusAdSessionId] = useState<number | null>(null);
+  const [completionSaveFailed, setCompletionSaveFailed] = useState(false);
+  const [completionSavePending, setCompletionSavePending] = useState(false);
   const [cancelNotice, setCancelNotice] = useState("");
   const [giveUpNotice, setGiveUpNotice] = useState("");
   const [actionError, setActionError] = useState("");
@@ -239,6 +258,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   const noticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const elapsedScaleRef = useRef(1);
   const growthAuraRef = useRef<string | null>(null);
+  const completionSaveErrorRef = useRef("");
   const stageBurstSeqRef = useRef(0);
   const prevStageRef = useRef<TimerGrowthStage | "die" | null>(null);
   const postFocusAdRequestsRef = useRef<Set<number>>(new Set());
@@ -259,6 +279,12 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   useEffect(() => { stateRef.current = state; }, [state]);
   useEffect(() => { selectedEnergyRef.current = selectedEnergy; }, [selectedEnergy]);
   useEffect(() => { soundEnabledRef.current = soundEnabled; }, [soundEnabled]);
+  useEffect(() => {
+    completionSaveErrorRef.current = t(
+      "dashboard.focusSaveFailed",
+      "We couldn't save that completed focus session yet. Your session is kept; retry to claim its rewards.",
+    );
+  }, [t]);
 
   // Dev-only timer speed (see readTimerSpeedMultiplier).
   useEffect(() => { elapsedScaleRef.current = readTimerSpeedMultiplier(); }, []);
@@ -331,7 +357,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
       const now = Date.now();
       pausedCountRef.current = typeof persisted.pausedCount === "number" ? persisted.pausedCount : 0;
       let remainingMs: number;
-      if (typeof persisted.remainingMs === "number" && persisted.remainingMs > 0) {
+      if (typeof persisted.remainingMs === "number" && persisted.remainingMs >= 0) {
         remainingMs = persisted.remainingMs;
         if (persisted.status === "running" && typeof persisted.runningSince === "number") {
           remainingMs = Math.max(0, remainingMs - (now - persisted.runningSince));
@@ -378,12 +404,30 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
           }, 100);
         }
       } else {
-        // Session completed while tab was closed - trigger completion
-        // Use a temporary function to handle this case
+        // Session completed while the tab was closed; keep it recoverable if
+        // the server cannot persist the completion on the first attempt.
         const handleCompletedWhileClosed = async (sessionId: number, durationMinutes: number) => {
+          sessionRef.current = {
+            id: sessionId,
+            startedAt: persisted.sessionStartedAt ?? now,
+          };
+          durationRef.current = durationMinutes;
+          growthAuraRef.current = persisted.sessionAuraId ?? persisted.selectedEnergy ?? selectedEnergyRef.current;
+          remainingMsRef.current = 0;
+          remainingRef.current = 0;
+          runningSinceRef.current = null;
+          completedRef.current = true;
+          setRemaining(0);
+          setState("paused");
+          stateRef.current = "paused";
+          setCompletionSaveFailed(true);
+          setCompletionSavePending(true);
           try {
             const focusedSeconds = durationMinutes * 60;
-            const result = await onEnd(sessionId, focusedSeconds, pausedCountRef.current, "completed");
+            const result = await withTimeout(
+              onEnd(sessionId, focusedSeconds, pausedCountRef.current, "completed"),
+              FOCUS_COMPLETION_TIMEOUT_MS,
+            );
             void maybeShowPostFocusAd(sessionId);
             presentCelebration({
               sessionId,
@@ -413,14 +457,13 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
             
             // Clear persistence
             clearSessionState();
+            setCompletionSaveFailed(false);
           } catch (error) {
-            console.error("Failed to handle completed session:", error);
-            // On error, reset to idle state but don't show completion
-            sessionRef.current = null;
-            runningSinceRef.current = null;
-            setState("idle");
-            stateRef.current = "idle";
-            clearSessionState();
+            completedRef.current = false;
+            setActionError(completionSaveErrorRef.current);
+            console.error("[focus-timer] failed to persist restored focus session:", error);
+          } finally {
+            setCompletionSavePending(false);
           }
         };
 
@@ -693,6 +736,15 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
     if (!sess || completedRef.current) return;
     completedRef.current = true;
     stopInterval();
+    setCompletionSavePending(true);
+    setCompletionSaveFailed(true);
+    setActionError("");
+    remainingMsRef.current = 0;
+    remainingRef.current = 0;
+    runningSinceRef.current = null;
+    setRemaining(0);
+    setState("paused");
+    stateRef.current = "paused";
     // Ambient bed fades out slowly (~3s) under the celebration; the gentle
     // completion chime keeps its own schedule below.
     ambientEngine.fadeOutFinish();
@@ -700,37 +752,47 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
     const focusedSeconds = durationRef.current * 60;
     const focusedMinutes = durationRef.current;
 
+    let result: Awaited<ReturnType<FocusTimerProps["onEnd"]>>;
     try {
-      const result = await onEnd(sess.id, focusedSeconds, pausedCountRef.current, "completed");
-      void maybeShowPostFocusAd(sess.id);
-      presentCelebration({
-        sessionId: sess.id,
-        coins: result.coinsAwarded,
-        xp: result.xpAwarded,
-        durationMinutes: focusedMinutes,
-        streakPrevious: result.streak?.previousStreak,
-        streakCurrent: result.streak?.currentStreak,
-        auraId: growthAuraRef.current,
+      result = await withTimeout(
+        onEnd(sess.id, focusedSeconds, pausedCountRef.current, "completed"),
+        FOCUS_COMPLETION_TIMEOUT_MS,
+      );
+    } catch (error) {
+      completedRef.current = false;
+      setCompletionSavePending(false);
+      setActionError(t("dashboard.focusSaveFailed", "We couldn't save that completed focus session yet. Your session is kept; retry to claim its rewards."));
+      console.error("[focus-timer] failed to persist completed focus session:", error);
+      return;
+    }
+
+    setCompletionSavePending(false);
+    setCompletionSaveFailed(false);
+    void maybeShowPostFocusAd(sess.id);
+    presentCelebration({
+      sessionId: sess.id,
+      coins: result.coinsAwarded,
+      xp: result.xpAwarded,
+      durationMinutes: focusedMinutes,
+      streakPrevious: result.streak?.previousStreak,
+      streakCurrent: result.streak?.currentStreak,
+      auraId: growthAuraRef.current,
+    });
+
+    if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
+      notifyReward({
+        type: "xp",
+        amount: result.xpAwarded,
+        title: t("dashboard.focusSessionCompletedTitle", "Sessão de Foco Concluída"),
+        subtitle: `+${result.coinsAwarded} moedas`,
       });
+    }
 
-      // Notify reward
-      if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
-        notifyReward({
-          type: "xp",
-          amount: result.xpAwarded,
-          title: t("dashboard.focusSessionCompletedTitle", "Sessão de Foco Concluída"),
-          subtitle: `+${result.coinsAwarded} moedas`,
-        });
-      }
-
-      // Multi-layered alerting — the chime plays regardless of tab focus; the
-      // native notification + tab-title flash only apply to out-of-view ends.
-      if (soundEnabledRef.current) playCompletionSound();
-      if (typeof document !== "undefined" && document.hidden) {
-        sendSystemCompletionNotification(result.xpAwarded);
-        startCompletionTitleFlash();
-      }
-    } catch { /* handled by parent */ }
+    if (soundEnabledRef.current) playCompletionSound();
+    if (typeof document !== "undefined" && document.hidden) {
+      sendSystemCompletionNotification(result.xpAwarded);
+      startCompletionTitleFlash();
+    }
 
     sessionRef.current = null;
     runningSinceRef.current = null;
@@ -1194,7 +1256,18 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
           )}
 
           {state === "paused" && (
-            <>
+            completionSaveFailed ? (
+              <motion.button
+                whileTap={completionSavePending ? undefined : { scale: 0.97 }}
+                onClick={() => void completeSession()}
+                disabled={completionSavePending}
+                className="flex min-h-12 items-center gap-2 rounded-full bg-[#ff6268] px-5 py-3 text-sm font-bold text-white shadow-[0_8px_24px_-10px_rgba(255,93,97,.75)] transition hover:brightness-105 disabled:cursor-wait disabled:opacity-70"
+              >
+                {completionSavePending
+                  ? t("dashboard.focusSavePending", "Saving session…")
+                  : t("dashboard.retryFocusSave", "Retry saving")}
+              </motion.button>
+            ) : <>
               <motion.button whileTap={{ scale: 0.92 }} onClick={() => void handleResume()}
                 className="flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-[var(--bg-primary)] hover:opacity-90 transition-opacity"
                 style={{ background: cfg.accent, transition: "background-color 0.4s ease, opacity 0.2s" }}>

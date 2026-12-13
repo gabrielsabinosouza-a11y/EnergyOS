@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { verifyKiwifySignature, normalizeKiwifyEvent } from "./kiwify-webhook";
+import {
+  canApplyKiwifyStatusTransition,
+  resolveKiwifyAccessUntil,
+  verifyKiwifySignature,
+  normalizeKiwifyEvent,
+} from "./kiwify-webhook";
 
 const SECRET = "test-webhook-secret-12345";
 const MONTHLY = "prod-monthly-123";
@@ -113,7 +118,7 @@ test("normalize: subscription_canceled com has_access → canceled (não corta)"
   assert.equal(event.status, "canceled");
 });
 
-test("normalize: subscription_canceled com has_access=false → ended", () => {
+test("normalize: subscription_canceled com has_access=false preserva período pago", () => {
   const event = normalizeKiwifyEvent(
     payload({
       webhook_event_type: "subscription_canceled",
@@ -125,7 +130,21 @@ test("normalize: subscription_canceled com has_access=false → ended", () => {
     PRODUCTS,
   );
   assert.ok(event);
-  assert.equal(event.status, "ended");
+  assert.equal(event.status, "canceled");
+});
+
+test("normalize: subscription_canceled com reembolso ou chargeback encerra acesso", () => {
+  for (const paymentStatus of ["refunded", "chargedback", "chargeback"]) {
+    const event = normalizeKiwifyEvent(
+      payload({
+        webhook_event_type: "subscription_canceled",
+        order_status: paymentStatus,
+      }),
+      PRODUCTS,
+    );
+    assert.ok(event, paymentStatus);
+    assert.equal(event.status, "ended", paymentStatus);
+  }
 });
 
 test("normalize: order_refunded → ended (revoga imediato)", () => {
@@ -227,4 +246,27 @@ test("idempotency: order_id + event_type formam a chave de dedup", () => {
   assert.ok(a && b && dup);
   assert.notEqual(`${a.orderId}:${a.eventType}`, `${b.orderId}:${b.eventType}`);
   assert.equal(`${dup.orderId}:${dup.eventType}`, `${a.orderId}:${a.eventType}`);
+});
+
+test("status: eventos atrasados não reabrem assinaturas canceladas ou encerradas", () => {
+  assert.equal(canApplyKiwifyStatusTransition("active", "canceled"), true);
+  assert.equal(canApplyKiwifyStatusTransition("canceled", "canceled"), true);
+  assert.equal(canApplyKiwifyStatusTransition("canceled", "ended"), true);
+  assert.equal(canApplyKiwifyStatusTransition("canceled", "active"), false);
+  assert.equal(canApplyKiwifyStatusTransition("ended", "late"), false);
+  assert.equal(canApplyKiwifyStatusTransition("ended", "active"), false);
+  assert.equal(canApplyKiwifyStatusTransition("ended", "ended"), true);
+  assert.equal(canApplyKiwifyStatusTransition(null, "active"), true);
+});
+
+test("status: cancelamento mantém o maior período pago conhecido", () => {
+  const current = new Date("2026-12-30T00:00:00.000Z");
+  assert.equal(
+    resolveKiwifyAccessUntil("canceled", current, new Date("2026-12-20T00:00:00.000Z"))?.toISOString(),
+    current.toISOString(),
+  );
+  assert.equal(
+    resolveKiwifyAccessUntil("canceled", current, new Date("2027-01-15T00:00:00.000Z"))?.toISOString(),
+    "2027-01-15T00:00:00.000Z",
+  );
 });

@@ -592,7 +592,7 @@ export const api = {
   createFocusRoom: (durationMinutes: number, energyType?: string) =>
     request<{ room: import("@/lib/db/focus-rooms").FocusRoom; serverTime?: string }>("/api/focus-rooms", { method: "POST", body: JSON.stringify({ durationMinutes, energyType }) }),
   getFocusRooms: () => request<{ rooms: import("@/lib/db/focus-rooms").FocusRoom[] }>("/api/focus-rooms"),
-  getFocusRoomById: (id: number) => request<{ room: import("@/lib/db/focus-rooms").FocusRoom; serverTime?: string }>(`/api/focus-rooms/${id}`),
+  getFocusRoomById: (id: number) => request<{ room: import("@/lib/db/focus-rooms").FocusRoom; watchingAdCount?: number; serverTime?: string }>(`/api/focus-rooms/${id}`),
   getFocusRoomByCode: (code: string) => request<{ room: import("@/lib/db/focus-rooms").FocusRoom; serverTime?: string }>(`/api/focus-rooms/${code}`),
   heartbeatFocusRoomPresence: (roomId: number) =>
     request<{ unlockedGroupAchievements: GroupAchievementUnlock[] }>(`/api/focus-rooms/${roomId}/presence`, { method: "POST" }),
@@ -644,6 +644,8 @@ export const api = {
     request<{ room: import("@/lib/db/focus-rooms").FocusRoom; message: string; serverTime?: string }>(`/api/focus-rooms/${roomId}/cancel-confirmation`, { method: "POST" }),
   removeParticipantFromRoom: (roomId: number, participantProfileId: string) =>
     request<{ message: string }>(`/api/focus-rooms/${roomId}/remove-participant`, { method: "POST", body: JSON.stringify({ participantProfileId }) }),
+  setRoomWatchingAd: (roomId: number, watching: boolean) =>
+    request<{ ok: boolean; watching: boolean }>(`/api/focus-rooms/${roomId}/watching-ad`, { method: "POST", body: JSON.stringify({ watching }) }),
   cleanupFocusRooms: () =>
     request<{ ok: true; expired: number; deleted: number }>("/api/focus-rooms/cleanup", { method: "POST" }),
 

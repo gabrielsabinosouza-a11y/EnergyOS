@@ -4,6 +4,12 @@ import { parseProfileId, ValidationError } from "./validation";
 import { ACCESS_GRANTING_STATUSES, type PremiumPlan, type SubscriptionStatus } from "@/config/premium";
 import { AppError } from "@/lib/errors";
 import {
+  canApplyKiwifyStatusTransition,
+  resolveKiwifyAccessUntil,
+} from "@/lib/kiwify-webhook";
+import { PREMIUM_AURA_TYPES } from "@/lib/energy-assets";
+import { PREMIUM_FRAME_IDS } from "@/lib/premium-frames";
+import {
   CLAIM_MAX_ATTEMPTS,
   claimCodeMatches,
   claimRateLimitMessage,
@@ -167,13 +173,52 @@ export interface KiwifySubscriptionEvent {
   raw?: unknown;
 }
 
+async function clearPremiumSelections(client: PoolClient, profileId: string): Promise<void> {
+  await client.query(
+    `update profiles
+     set equipped_decoration_id = null
+     where id = $1
+       and equipped_decoration_id = any($2::text[])
+       and not exists (
+         select 1 from user_decorations
+         where profile_id = profiles.id
+           and decoration_id = profiles.equipped_decoration_id
+       )`,
+    [profileId, [...PREMIUM_FRAME_IDS]],
+  );
+  await client.query(
+    `update user_settings
+     set last_selected_aura = case
+           when last_selected_aura = any($2::text[]) then 'flame'
+           else last_selected_aura
+         end,
+         seasonal_theme = case
+           when seasonal_theme = 'prime' then null
+           else seasonal_theme
+         end
+     where profile_id = $1`,
+    [profileId, [...PREMIUM_AURA_TYPES]],
+  );
+}
+
+async function clearPremiumSelectionsIfExpired(client: PoolClient, profileId: string): Promise<void> {
+  const active = await client.query<{ has_access: boolean }>(
+    `select exists(
+       select 1 from subscriptions
+       where profile_id = $1 and status = any($2::text[]) and access_until > now()
+     ) as has_access`,
+    [profileId, [...ACCESS_GRANTING_STATUSES]],
+  );
+  if (!active.rows[0]?.has_access) await clearPremiumSelections(client, profileId);
+}
+
 /**
  * Registra o evento (dedup por provider+order_id+event_type) e faz upsert da
- * assinatura. Retorna "processed" | "duplicate".
+ * assinatura. Eventos atrasados não reabrem assinaturas canceladas/encerradas.
  */
 export async function recordSubscriptionEvent(
   event: KiwifySubscriptionEvent,
-): Promise<"processed" | "duplicate"> {
+): Promise<"processed" | "duplicate" | "stale"> {
   const client = await pool.connect();
   try {
     await client.query("begin");
@@ -217,13 +262,23 @@ export async function recordSubscriptionEvent(
     }
 
     if (event.subscriptionId && event.profileId && event.status) {
-      const current = await client.query<{ access_until: Date | string }>(
-        `select access_until from subscriptions
+      const current = await client.query<{ status: SubscriptionStatus; access_until: Date | string }>(
+        `select status, access_until from subscriptions
          where provider = 'kiwify' and provider_subscription_id = $1
          for update`,
         [event.subscriptionId],
       );
-      const accessUntil = event.accessUntil ?? current.rows[0]?.access_until ?? null;
+      const currentRow = current.rows[0];
+      if (!canApplyKiwifyStatusTransition(currentRow?.status ?? null, event.status)) {
+        await client.query("commit");
+        return "stale";
+      }
+
+      const accessUntil = resolveKiwifyAccessUntil(
+        event.status,
+        currentRow?.access_until ?? null,
+        event.accessUntil,
+      ) ?? (event.status === "canceled" || event.status === "ended" ? new Date() : null);
       if (event.status === "active" && !accessUntil) {
         throw new ValidationError("Kiwify approval is missing the paid-through date.");
       }
@@ -231,7 +286,7 @@ export async function recordSubscriptionEvent(
         await client.query("commit");
         return "processed";
       }
-      await client.query(
+      const updated = await client.query(
         `insert into subscriptions
            (profile_id, provider, provider_subscription_id, provider_order_id, buyer_email,
             plan, status, access_until, started_at, next_billing_at, payment_status,
@@ -250,7 +305,10 @@ export async function recordSubscriptionEvent(
            payment_status = coalesce(excluded.payment_status, subscriptions.payment_status),
            provider_customer_id = coalesce(excluded.provider_customer_id, subscriptions.provider_customer_id),
            raw = excluded.raw,
-           updated_at = now()`,
+           updated_at = now()
+         where subscriptions.status not in ('canceled', 'ended')
+            or excluded.status = 'ended'
+            or (subscriptions.status = 'canceled' and excluded.status = 'canceled')`,
         [
           event.profileId,
           event.subscriptionId,
@@ -266,6 +324,11 @@ export async function recordSubscriptionEvent(
           event.raw ? JSON.stringify(event.raw) : null,
         ],
       );
+      if (updated.rowCount === 0) {
+        await client.query("commit");
+        return "stale";
+      }
+      await clearPremiumSelectionsIfExpired(client, event.profileId);
     }
 
     await client.query("commit");
@@ -321,7 +384,10 @@ export function parsePlan(value: unknown): PremiumPlan {
  * (nem por tracking param nem por e-mail). Idempotente por order_id.
  */
 export async function parkPendingSubscription(event: KiwifySubscriptionEvent & { buyerEmail: string }): Promise<void> {
-  if (!event.status || !event.accessUntil || !event.subscriptionId) return;
+  if (!event.status || !event.subscriptionId) return;
+  const accessUntil = event.accessUntil
+    ?? (event.status === "canceled" || event.status === "ended" ? new Date() : null);
+  if (!accessUntil) return;
   await pool.query(
     `insert into pending_subscriptions
        (provider, provider_subscription_id, provider_order_id, buyer_email,
@@ -337,14 +403,17 @@ export async function parkPendingSubscription(event: KiwifySubscriptionEvent & {
        next_billing_at = coalesce(excluded.next_billing_at, pending_subscriptions.next_billing_at),
        payment_status = coalesce(excluded.payment_status, pending_subscriptions.payment_status),
        provider_customer_id = coalesce(excluded.provider_customer_id, pending_subscriptions.provider_customer_id),
-       raw = excluded.raw`,
+       raw = excluded.raw
+     where pending_subscriptions.status not in ('canceled', 'ended')
+        or excluded.status = 'ended'
+        or (pending_subscriptions.status = 'canceled' and excluded.status = 'canceled')`,
     [
       event.subscriptionId ?? null,
       event.orderId ?? "",
       event.buyerEmail.toLowerCase(),
       event.plan,
       event.status,
-      event.accessUntil,
+      accessUntil,
       event.startedAt ?? null,
       event.nextBillingAt ?? null,
       event.paymentStatus ?? null,
@@ -394,8 +463,7 @@ export async function claimPendingSubscriptions(
       [email],
     );
     for (const row of pending.rows) {
-      // Só materializa como assinatura se o status ainda concede acesso
-      // (canceled/ended históricos ficam apenas no log de eventos).
+      // Preserve the pending event sequence so terminal status cannot be lost.
       await client.query(
         `insert into subscription_events
            (provider, event_type, provider_subscription_id, provider_order_id, profile_id, payload)
@@ -408,47 +476,61 @@ export async function claimPendingSubscriptions(
           row.raw ? JSON.stringify(row.raw) : null,
         ],
       );
-      if (row.provider_subscription_id && ACCESS_GRANTING_STATUSES.includes(row.status)) {
-        await client.query(
-          `insert into subscriptions
-             (profile_id, provider, provider_subscription_id, provider_order_id, buyer_email,
-              plan, status, access_until, started_at, next_billing_at, payment_status,
-              provider_customer_id, raw)
-           values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-           on conflict (provider, provider_subscription_id) where provider_subscription_id is not null
-           do update set
-             profile_id = excluded.profile_id,
-             provider_order_id = excluded.provider_order_id,
-             buyer_email = coalesce(excluded.buyer_email, subscriptions.buyer_email),
-             plan = excluded.plan,
-             status = excluded.status,
-             access_until = excluded.access_until,
-             started_at = coalesce(excluded.started_at, subscriptions.started_at),
-             next_billing_at = coalesce(excluded.next_billing_at, subscriptions.next_billing_at),
-             payment_status = coalesce(excluded.payment_status, subscriptions.payment_status),
-             provider_customer_id = coalesce(excluded.provider_customer_id, subscriptions.provider_customer_id),
-             raw = excluded.raw,
-             updated_at = now()`,
-          [
-            profileId,
-            row.provider_subscription_id,
-            row.provider_order_id,
-            row.buyer_email,
-            row.plan,
-            row.status,
-            row.access_until,
-            row.started_at,
-            row.next_billing_at,
-            row.payment_status,
-            row.provider_customer_id,
-            row.raw ? JSON.stringify(row.raw) : null,
-          ],
+      if (row.provider_subscription_id) {
+        const current = await client.query<{ status: SubscriptionStatus }>(
+          `select status from subscriptions
+           where provider = 'kiwify' and provider_subscription_id = $1
+           for update`,
+          [row.provider_subscription_id],
         );
+        if (canApplyKiwifyStatusTransition(current.rows[0]?.status ?? null, row.status)) {
+          await client.query(
+            `insert into subscriptions
+               (profile_id, provider, provider_subscription_id, provider_order_id, buyer_email,
+                plan, status, access_until, started_at, next_billing_at, payment_status,
+                provider_customer_id, raw)
+             values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             on conflict (provider, provider_subscription_id) where provider_subscription_id is not null
+             do update set
+               profile_id = excluded.profile_id,
+               provider_order_id = excluded.provider_order_id,
+               buyer_email = coalesce(excluded.buyer_email, subscriptions.buyer_email),
+               plan = excluded.plan,
+               status = excluded.status,
+               access_until = excluded.access_until,
+               started_at = coalesce(excluded.started_at, subscriptions.started_at),
+               next_billing_at = coalesce(excluded.next_billing_at, subscriptions.next_billing_at),
+               payment_status = coalesce(excluded.payment_status, subscriptions.payment_status),
+               provider_customer_id = coalesce(excluded.provider_customer_id, subscriptions.provider_customer_id),
+               raw = excluded.raw,
+               updated_at = now()
+             where subscriptions.status not in ('canceled', 'ended')
+                or excluded.status = 'ended'
+                or (subscriptions.status = 'canceled' and excluded.status = 'canceled')`,
+            [
+              profileId,
+              row.provider_subscription_id,
+              row.provider_order_id,
+              row.buyer_email,
+              row.plan,
+              row.status,
+              row.access_until,
+              row.started_at,
+              row.next_billing_at,
+              row.payment_status,
+              row.provider_customer_id,
+              row.raw ? JSON.stringify(row.raw) : null,
+            ],
+          );
+        }
       }
       await client.query(
         `update pending_subscriptions set claimed_by = $1 where provider_order_id = $2 and claimed_by is null`,
         [profileId, row.provider_order_id],
       );
+    }
+    if (pending.rows.length > 0) {
+      await clearPremiumSelectionsIfExpired(client, profileId);
     }
     await client.query("commit");
     return pending.rows.length;

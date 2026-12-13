@@ -36,6 +36,8 @@ import { Modal } from "@/components/modal";
 import { ShareRoomModal } from "@/components/share-room-modal";
 import { api } from "@/lib/api-client";
 import { isOwned } from "@/lib/item-ownership";
+import { claimFocusAdSession } from "@/lib/focus-post-ad";
+import { FocusPostAdModal } from "@/components/dashboard/focus-post-ad-modal";
 import type { FocusRoom } from "@/lib/db/focus-rooms";
 import { ENERGY_CONFIGS, ENERGY_TYPES, resolveDefaultEnergy, type EnergyType, type EnergyConfig } from "@/lib/energy-assets";
 import { CircularDurationPicker, FocusDurationReadout } from "@/components/dashboard/circular-duration-picker";
@@ -463,6 +465,12 @@ export default function FocusRoomsPage() {
   const [pendingCounts, setPendingCounts] = useState<Record<number, number>>({});
   const [roomFilter, setRoomFilter] = useState<FocusRoomListFilter>("all");
 
+  // Post-focus ad state
+  const [showRoomAd, setShowRoomAd] = useState(false);
+  const [watchingAdCount, setWatchingAdCount] = useState(0);
+  const [isPremium, setIsPremium] = useState(false);
+  const [premiumBannerDismissed, setPremiumBannerDismissed] = useState(false);
+
   // Countdown clock
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
@@ -561,6 +569,16 @@ export default function FocusRoomsPage() {
     return () => { active = false; };
   }, [user]);
 
+  // Load premium status once so we know whether to show ads or the banner.
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    api.getPremiumStatus()
+      .then((s) => { if (active) setIsPremium(s.entitlements.isPremium); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [user]);
+
   // ── Room detail polling ────────────────────────────────────────────────────
   const pollRoom = useCallback(async () => {
     if (!currentRoom) return;
@@ -568,6 +586,10 @@ export default function FocusRoomsPage() {
       const data = await api.getFocusRoomById(currentRoom.id);
       setRoomConnectionLost(false);
       const next = data.room;
+      // Update watching-ad count for the premium banner
+      const newCount = data.watchingAdCount ?? 0;
+      setWatchingAdCount(newCount);
+      if (newCount === 0) setPremiumBannerDismissed(false);
       if (!next) {
         pendingDurationRef.current = null;
         setCurrentRoom(null);
@@ -895,10 +917,16 @@ export default function FocusRoomsPage() {
     if (sharedRemainingMs <= 0) {
       // Award this participant's XP/quest/jardim and mark the room completed.
       finalizeSession(currentRoom, currentRoom.durationMinutes * 60, true);
+      // Show post-focus ad for free users (once per session, same rules as solo).
+      const sess = roomSessionRef.current;
+      if (sess && !isPremium && claimFocusAdSession(sess.sessionId)) {
+        setShowRoomAd(true);
+        api.setRoomWatchingAd(currentRoom.id, true).catch(() => {});
+      }
       // Also transition the local view immediately
       setCurrentRoom((prev) => prev ? { ...prev, status: "completed" } : prev);
     }
-  }, [isRunningRoom, sharedRemainingMs, currentRoom, finalizeSession]);
+  }, [isRunningRoom, sharedRemainingMs, currentRoom, finalizeSession, isPremium]);
 
   // When the room becomes COMPLETED server-side while my own session is still
   // unfinalized — another participant's timer hit zero first, or the host
@@ -926,6 +954,12 @@ export default function FocusRoomsPage() {
 
   // Keep selected energy in a ref so completion closure reads latest
   const selectEnergyRef = useRef<string>(selectedEnergyType);
+
+  // Close the room ad and clear the server-side watching flag.
+  const closeRoomAd = useCallback(() => {
+    setShowRoomAd(false);
+    if (currentRoom) api.setRoomWatchingAd(currentRoom.id, false).catch(() => {});
+  }, [currentRoom]);
 
   // ── Handlers ────────────────────────────────────────────────────────────────
 
@@ -1003,6 +1037,9 @@ export default function FocusRoomsPage() {
     if (!currentRoom) return;
     setLoadingAction("leaving");
     setError(null);
+    // Clear any in-progress ad flag before leaving
+    setShowRoomAd(false);
+    api.setRoomWatchingAd(currentRoom.id, false).catch(() => {});
     try {
       if (currentRoom.status === "active" || currentRoom.status === "paused") {
         // Active/paused: mark as gave up instead of removing from history
@@ -1031,6 +1068,9 @@ export default function FocusRoomsPage() {
     if (!currentRoom) return;
     setLoadingAction("givingup");
     setError(null);
+    // Clear any in-progress ad flag
+    setShowRoomAd(false);
+    api.setRoomWatchingAd(currentRoom.id, false).catch(() => {});
     try {
       await api.giveUpFocusRoom(currentRoom.id);
       await finalizeSession(currentRoom, 0, false);
@@ -2126,6 +2166,32 @@ export default function FocusRoomsPage() {
             }}
             onClose={() => setShowEnergyPicker(false)}
           />
+        )}
+
+        {/* Post-focus ad modal — free users only, once per round */}
+        <FocusPostAdModal
+          open={showRoomAd}
+          onClose={closeRoomAd}
+        />
+
+        {/* Premium "others watching" banner — non-blocking, dismissible */}
+        {isPremium && !showRoomAd && !premiumBannerDismissed && watchingAdCount > 0 && pageState === "room" && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            className="fixed bottom-24 left-1/2 z-30 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-violet-400/25 bg-[#101427]/95 px-4 py-2.5 text-xs text-violet-200 shadow-xl backdrop-blur lg:bottom-4"
+          >
+            <span>{t("rooms.ad.othersWatching", "Some people are watching an ad. They'll be back shortly.")}</span>
+            <button
+              type="button"
+              onClick={() => setPremiumBannerDismissed(true)}
+              aria-label={t("common.close", "Close")}
+              className="ml-1 shrink-0 text-violet-300 hover:text-white"
+            >
+              <X size={14} />
+            </button>
+          </motion.div>
         )}
       </main>
     </AppShell>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import {
   motion,
   AnimatePresence,
@@ -9,17 +10,12 @@ import {
   useMotionValueEvent,
 } from "framer-motion";
 import {
-  Shield,
-  Palmtree,
   CalendarSync,
-  Sparkles,
   Check,
   X,
   ExternalLink,
   Loader2,
   AlertCircle,
-  FlaskConical,
-  Infinity as InfinityIcon,
   Zap,
   AlertTriangle,
 } from "lucide-react";
@@ -56,37 +52,37 @@ const BENEFITS = [
     desc: "O ícone EnergyOS Premium visível no perfil, amigos, chat, grupos e rankings.",
   },
   {
-    icon: Sparkles,
+    image: "/PREMIUM_PAGE/custom_themes.png",
     title: "Temas exclusivos para o app",
     desc: "Visuais premium para o energyOS, sazonais e colecionáveis.",
   },
   {
-    icon: Sparkles,
+    image: "/PREMIUM_PAGE/synthwave_theme.png",
     title: "Tema Synthwave: visual premium com LED e grid retrô",
     desc: "Personalize o EnergyOS com magenta, violeta e ciano, bordas LED e um grid de horizonte sutil.",
   },
   {
-    icon: Shield,
+    image: "/PREMIUM_PAGE/shields_slots.png",
     title: `${PREMIUM_LIMITS.SHIELD_SLOTS_PREMIUM} espaços de escudo`,
     desc: `O plano grátis tem ${PREMIUM_LIMITS.SHIELD_SLOTS_FREE}. Premium libera +2 espaços — os escudos continuam comprados com moedas na Loja.`,
   },
   {
-    icon: Palmtree,
+    image: "/PREMIUM_PAGE/vacation_mode.png",
     title: "Modo férias",
-    desc: `Pause sua sequência por até ${PREMIUM_LIMITS.VACATION_MAX_DAYS_PER_YEAR} dias por ano sem perder o progresso.`,
+    desc: `Pause sua sequência por até ${PREMIUM_LIMITS.VACATION_MAX_DAYS_PER_180_DAYS} dias a cada 6 meses sem perder o progresso.`,
   },
   {
-    icon: FlaskConical,
+    image: "/PREMIUM_PAGE/poison_slot.png",
     title: "Slot extra de poção XP em dobro",
     desc: "Guarde mais uma poção de XP em dobro no inventário e ative quando quiser.",
   },
   {
-    icon: InfinityIcon,
+    image: "/PREMIUM_PAGE/no_ads.png",
     title: "Sem anúncios",
     desc: "Foco total, sem distrações.",
   },
   {
-    icon: CalendarSync,
+    image: "/PREMIUM_PAGE/google_calendar.png",
     title: "Sincronização com Google Calendar",
     desc: "Suas tarefas e sessões de foco aparecem no seu calendário — e o contrário também.",
   },
@@ -501,7 +497,7 @@ export default function PremiumPage() {
         <section id="beneficios" className="mt-20 scroll-mt-24">
           <h2 className="text-center text-2xl font-bold tracking-tight text-white">Tudo que o Premium libera</h2>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {BENEFITS.map(({ icon: Icon, title, desc }, i) => (
+            {BENEFITS.map(({ icon: Icon, image, title, desc }, i) => (
               <motion.div
                 key={title}
                 initial={reduced ? false : { opacity: 0, y: 16 }}
@@ -510,11 +506,12 @@ export default function PremiumPage() {
                 transition={{ duration: 0.4, delay: (i % 4) * 0.06 }}
                 className="glass-card group p-5 transition-transform duration-300 hover:-translate-y-1"
               >
-                <div
-                  className="mb-3 grid h-10 w-10 place-items-center rounded-xl transition-shadow group-hover:shadow-[0_0_20px_rgba(139,92,246,.4)]"
-                  style={{ background: "linear-gradient(135deg,rgba(124,58,237,.25),rgba(34,211,238,.15))" }}
-                >
-                  <Icon size={18} className="text-violet-300" />
+                <div className="mb-3 grid h-10 w-10 place-items-center rounded-xl transition-shadow group-hover:shadow-[0_0_20px_rgba(139,92,246,.4)]">
+                  {image ? (
+                    <Image src={image} alt="" width={40} height={40} className="object-contain" />
+                  ) : (
+                    <Icon size={18} className="text-violet-300" />
+                  )}
                 </div>
                 <h3 className="text-sm font-semibold text-white">{title}</h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">{desc}</p>

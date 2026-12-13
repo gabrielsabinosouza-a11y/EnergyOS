@@ -151,7 +151,10 @@ try {
     ['frame_nature',   'Natureza Viva',     'Folhas e vines que crescem ao redor',           '/decorations/frame_nature.svg',   600,  'common',    5],
     ['frame_electric', 'Raio Elétrico',     'Faíscas elétricas que circundam o avatar',      '/decorations/frame_electric.svg', 700,  'common',    6],
     ['frame_cosmic',   'Nebulosa',          'Névoa cósmica com estrelas cintilantes',        '/decorations/frame_cosmic.svg',   1500, 'epic',      7],
-    ['frame_diamond',  'Diamante Puro',     'Um frame de diamante com reflexos perfeitos',   '/decorations/frame_diamond.svg',  1800, 'legendary', 8]
+    ['frame_diamond',  'Diamante Puro',     'Um frame de diamante com reflexos perfeitos',   '/decorations/frame_diamond.svg',  1800, 'legendary', 8],
+    ['frame_hotel',    'Hotel Synthwave',   'Moldura neon inspirada no Hotel Synthwave',     '/decorations/EVENTs/PREMIUM/hote_synthwave.png', 0, 'legendary', 9],
+    ['frame_palm',     'Coqueiro Synthwave','Moldura neon com coqueiros tropicais',           '/decorations/EVENTs/PREMIUM/palm_tree.png', 0,  'legendary', 10],
+    ['frame_sunset',   'Sol Synthwave',     'Moldura neon com um sol de synthwave',           '/decorations/EVENTs/PREMIUM/sun.png', 0, 'legendary', 11]
   ];
   
   for (const [id, name, description, image_url, price, rarity, sort_order] of decorations) {

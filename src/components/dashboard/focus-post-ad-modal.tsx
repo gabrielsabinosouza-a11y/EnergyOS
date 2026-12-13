@@ -200,7 +200,7 @@ export function FocusPostAdModal({
               <div className="overflow-hidden rounded-2xl border border-white/10 bg-black shadow-[0_0_36px_rgba(255,93,97,.12)]">
                 <video
                   ref={videoRef}
-                  src={tabVisible ? VIDEO_SRC : undefined}
+                  src={VIDEO_SRC}
                   autoPlay
                   playsInline
                   preload={tabVisible ? "auto" : "none"}

@@ -19,6 +19,7 @@ import { recordMissionProgress } from "./daily-quests";
 import { onFocusSessionCompleted } from "./tasks";
 import { addCoins } from "./settings";
 import { creditXP } from "./xp";
+import { addLeagueXP } from "./league-new";
 import { recordGroupContribution } from "./group-leaderboard";
 import { checkAndUnlockMilestones, checkGroupWeeklyQuestProgress } from "./group-milestones";
 import { checkGroupSynchrony } from "./group-synchrony";
@@ -663,137 +664,164 @@ export async function endFocusSession(
   if (!Number.isFinite(focusedSeconds) || focusedSeconds < 0) throw new ValidationError("Duração inválida.");
   if (!Number.isFinite(pausedCount) || pausedCount < 0) pausedCount = 0;
 
-  const session = await pool.query<FocusRow>(
-    `select id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned, energy_type,
-            end_reason, focused_seconds, paused_at, total_paused_seconds, now() as server_now
-       from focus_sessions where profile_id = $1 and id = $2`,
-    [profileId, sessionId],
-  );
-  if (!session.rows[0]) throw new NotFoundError("Sessão não encontrada.");
-
-  // Idempotent: a repeated end (e.g. a focus room auto-completing a session
-  // the client also tries to end, or a timer re-firing on a stale persisted
-  // session) is not an error. Reward the already-finalized values exactly once.
-  if (session.rows[0].ended_at) {
-    const storedDuration = Math.max(0, Number(session.rows[0].duration_minutes) || 0);
-    const coinsAwarded = session.rows[0].end_reason === "gave_up" ? 0 : focusCoinsForDuration(storedDuration);
-    return {
-      session: mapFocus(session.rows[0]),
-      xpAwarded: Number(session.rows[0].xp_earned) || 0,
-      coinsAwarded,
-      questsUpdated: 0,
-      streak: null,
-      unlockedGroupAchievements: [],
-    };
-  }
-
-  // SECURITY: the reported duration is clamped server-side. A client could
-  // otherwise claim hours of focus for a 25-minute session and farm XP/coins,
-  // quest progress, streak, garden and group contributions. The cap is the
-  // session's own target duration (the maximum legitimate reward).
-  const rawTarget = session.rows[0].target_duration_minutes
-    ? Math.round(session.rows[0].target_duration_minutes)
-    : FOCUS_DURATION_MAX_MINUTES;
-  const targetCap = Math.max(1, Math.min(rawTarget, FOCUS_DURATION_MAX_MINUTES));
-  const serverNow = session.rows[0].server_now!;
-  const startedAtMs = timestampMs(session.rows[0].started_at);
-  const endTimeMs = endedAt ? timestampMs(endedAt) : timestampMs(serverNow);
-  if (endReason === "gave_up" && focusPhaseAt(startedAtMs, timestampMs(serverNow)) === "grace_period") {
-    throw new ConflictError("O período de cancelamento ainda está ativo.");
-  }
-  const actualFocusedSeconds = focusedSecondsAt(
-    startedAtMs,
-    endTimeMs,
-    Number(session.rows[0].total_paused_seconds) || 0,
-    session.rows[0].paused_at ? timestampMs(session.rows[0].paused_at) : null,
-  );
-  const targetSeconds = targetCap * 60;
-  if (endReason === "completed" && actualFocusedSeconds < targetSeconds - 3) {
-    throw new ConflictError("A sessão ainda não atingiu a duração planejada.");
-  }
-  const durationMinutes = Math.min(finalizedFocusMinutes(actualFocusedSeconds), targetCap);
-  const baseXP = Math.round(durationMinutes * FOCUS_XP_PER_MIN);
-  // Coins are a pure function of focused time and are NEVER scaled by the 2x XP
-  // boost. The XP potion multiplies only XP (via creditXP → calculateXPWithBoost);
-  // coins follow focusCoinsForDuration (25/hora, piso 9, teto 50) regardless.
-  const coins = focusCoinsForDuration(durationMinutes);
-
-  // Atomic claim. The room flow (a completed room finalizing a co-participant's
-  // open session) can race with that participant's own client calling endFocus.
-  // Only the request whose UPDATE actually flips ended_at from NULL to a value
-  // proceeds to award; any concurrent or late end returns the stored values.
-  // This keeps coins, missions, streak, garden and the event row exactly-once.
-  // `endedAt` (when supplied) is the TRUE end instant — used when a room session
-  // is finalized after the fact so rewards land on the day the focus actually
-  // happened, not on the day the user finally came back to claim it.
-  const updated = await pool.query<FocusRow>(
-    `update focus_sessions
-        set duration_minutes = $3, focused_seconds = $6,
-            ended_at = coalesce($5::timestamptz, now()), xp_earned = 0,
-            paused_count = coalesce(paused_count, $4),
-            end_reason = $7, paused_at = null, away_started_at = null
-      where profile_id = $1 and id = $2 and ended_at is null
-      returning id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned,
-                end_reason, focused_seconds`,
-    [profileId, sessionId, durationMinutes, pausedCount, endedAt ? new Date(endedAt).toISOString() : null, actualFocusedSeconds, endReason],
-  );
-  if (!updated.rows[0]) {
-    const stored = await pool.query<FocusRow>(
-      `      select id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned, end_reason
-       from focus_sessions where profile_id = $1 and id = $2`,
+  let sessionRow!: FocusRow;
+  let updatedRow!: FocusRow;
+  let durationMinutes = 0;
+  let coins = 0;
+  let xpAwarded = 0;
+  const client = await pool.connect();
+  let transactionCommitted = false;
+  try {
+    await client.query("BEGIN");
+    const session = await client.query<FocusRow>(
+      `select id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned, energy_type,
+              end_reason, focused_seconds, paused_at, total_paused_seconds, now() as server_now
+         from focus_sessions where profile_id = $1 and id = $2
+         for update`,
       [profileId, sessionId],
     );
-    const row = stored.rows[0];
-    if (!row) throw new NotFoundError("Sessão não encontrada.");
-    return {
-      session: mapFocus(row),
-      xpAwarded: Number(row.xp_earned) || 0,
-      coinsAwarded: row.end_reason === "gave_up" ? 0 : focusCoinsForDuration(Math.max(0, Number(row.duration_minutes) || 0)),
-      questsUpdated: 0,
-      streak: null,
-      unlockedGroupAchievements: [],
-    };
-  }
+    sessionRow = session.rows[0];
+    if (!sessionRow) throw new NotFoundError("Sessão não encontrada.");
 
-  // Record a zero-duration give-up idempotently, but do not award XP, coins,
-  // quests, streak progress, group credit, or a completed focus event.
-  if (!focusSessionEffects(endReason).awardRewards || durationMinutes === 0) {
-    // Post-migration: mark status for accurate exclusion/audit. Safe to ignore
-    // when the status column/type has not been applied yet.
-    try {
-      const statusValue = endReason === "completed" ? "completed" : "gave_up";
-      await pool.query(
-        `update focus_sessions set status = $3::focus_session_status where profile_id = $1 and id = $2`,
-        [profileId, sessionId, statusValue],
+    // A repeated end returns the already-finalized values exactly once.
+    if (sessionRow.ended_at) {
+      await client.query("COMMIT");
+      transactionCommitted = true;
+      const storedDuration = Math.max(0, Number(sessionRow.duration_minutes) || 0);
+      return {
+        session: mapFocus(sessionRow),
+        xpAwarded: Number(sessionRow.xp_earned) || 0,
+        coinsAwarded: sessionRow.end_reason === "gave_up" ? 0 : focusCoinsForDuration(storedDuration),
+        questsUpdated: 0,
+        streak: null,
+        unlockedGroupAchievements: [],
+      };
+    }
+
+    // SECURITY: the reported duration is clamped server-side. A client could
+    // otherwise claim hours of focus for a 25-minute session and farm XP/coins,
+    // quest progress, streak, garden and group contributions.
+    const rawTarget = sessionRow.target_duration_minutes
+      ? Math.round(sessionRow.target_duration_minutes)
+      : FOCUS_DURATION_MAX_MINUTES;
+    const targetCap = Math.max(1, Math.min(rawTarget, FOCUS_DURATION_MAX_MINUTES));
+    const serverNow = sessionRow.server_now!;
+    const startedAtMs = timestampMs(sessionRow.started_at);
+    const endTimeMs = endedAt ? timestampMs(endedAt) : timestampMs(serverNow);
+    if (endReason === "gave_up" && focusPhaseAt(startedAtMs, timestampMs(serverNow)) === "grace_period") {
+      throw new ConflictError("O período de cancelamento ainda está ativo.");
+    }
+    const actualFocusedSeconds = focusedSecondsAt(
+      startedAtMs,
+      endTimeMs,
+      Number(sessionRow.total_paused_seconds) || 0,
+      sessionRow.paused_at ? timestampMs(sessionRow.paused_at) : null,
+    );
+    const targetSeconds = targetCap * 60;
+    if (endReason === "completed" && actualFocusedSeconds < targetSeconds - 3) {
+      throw new ConflictError("A sessão ainda não atingiu a duração planejada.");
+    }
+    durationMinutes = Math.min(finalizedFocusMinutes(actualFocusedSeconds), targetCap);
+    const baseXP = Math.round(durationMinutes * FOCUS_XP_PER_MIN);
+    coins = focusCoinsForDuration(durationMinutes);
+
+    // Locking the session serializes room finalization with the user's own
+    // completion request; session state and core rewards commit together.
+    // `endedAt` is the true end instant for delayed room finalization.
+    const updated = await client.query<FocusRow>(
+      `update focus_sessions
+          set duration_minutes = $3, focused_seconds = $6,
+              ended_at = coalesce($5::timestamptz, now()), xp_earned = 0,
+              paused_count = coalesce(paused_count, $4),
+              end_reason = $7, paused_at = null, away_started_at = null
+        where profile_id = $1 and id = $2 and ended_at is null
+        returning id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned,
+                  end_reason, focused_seconds`,
+      [profileId, sessionId, durationMinutes, pausedCount, endedAt ? new Date(endedAt).toISOString() : null, actualFocusedSeconds, endReason],
+    );
+    if (!updated.rows[0]) {
+      const stored = await client.query<FocusRow>(
+        `select id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned, end_reason
+           from focus_sessions where profile_id = $1 and id = $2`,
+        [profileId, sessionId],
       );
-    } catch (error) {
-      const pgError = error as { code?: string };
-      if (pgError.code !== "42703" && pgError.code !== "42704" && pgError.code !== "22P02") {
-        throw error;
+      const row = stored.rows[0];
+      if (!row) throw new NotFoundError("Sessão não encontrada.");
+      await client.query("COMMIT");
+      transactionCommitted = true;
+      return {
+        session: mapFocus(row),
+        xpAwarded: Number(row.xp_earned) || 0,
+        coinsAwarded: row.end_reason === "gave_up" ? 0 : focusCoinsForDuration(Math.max(0, Number(row.duration_minutes) || 0)),
+        questsUpdated: 0,
+        streak: null,
+        unlockedGroupAchievements: [],
+      };
+    }
+    updatedRow = updated.rows[0];
+
+    // Record a zero-duration give-up idempotently without awarding rewards.
+    if (!focusSessionEffects(endReason).awardRewards || durationMinutes === 0) {
+      await client.query("COMMIT");
+      transactionCommitted = true;
+      try {
+        const statusValue = endReason === "completed" ? "completed" : "gave_up";
+        await pool.query(
+          `update focus_sessions set status = $3::focus_session_status where profile_id = $1 and id = $2`,
+          [profileId, sessionId, statusValue],
+        );
+      } catch (error) {
+        const pgError = error as { code?: string };
+        if (pgError.code !== "42703" && pgError.code !== "42704" && pgError.code !== "22P02") throw error;
+      }
+      await finalizeGardenEntries(profileId, sessionId, "gave_up", durationMinutes);
+      if (sessionRow.room_id) await clearGroupRoomPresence(Number(sessionRow.room_id), profileId);
+      return {
+        session: mapFocus(updatedRow),
+        xpAwarded: 0,
+        coinsAwarded: 0,
+        questsUpdated: 0,
+        streak: null,
+        unlockedGroupAchievements: [],
+      };
+    }
+
+    // Coins stay at the base amount; XP may be doubled by an active 2x boost.
+    xpAwarded = baseXP > 0
+      ? await creditXP(profileId, "focus", sessionId, baseXP, { db: client })
+      : 0;
+
+    await client.query(
+      `update focus_sessions set xp_earned = $3 where profile_id = $1 and id = $2`,
+      [profileId, sessionId, xpAwarded],
+    );
+
+    if (coins > 0) await addCoins(profileId, coins, client);
+
+    await client.query("COMMIT");
+    transactionCommitted = true;
+  } catch (error) {
+    if (!transactionCommitted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("[focus] failed to roll back session completion transaction:", rollbackError);
       }
     }
-    await finalizeGardenEntries(profileId, sessionId, "gave_up", durationMinutes);
-    if (session.rows[0].room_id) await clearGroupRoomPresence(Number(session.rows[0].room_id), profileId);
-    return {
-      session: mapFocus(updated.rows[0]),
-      xpAwarded: 0,
-      coinsAwarded: 0,
-      questsUpdated: 0,
-      streak: null,
-      unlockedGroupAchievements: [],
-    };
+    throw error;
+  } finally {
+    client.release();
   }
 
-  // Coins stay at the base amount; XP may be doubled by an active 2x boost.
-  const xpAwarded = baseXP > 0 ? await creditXP(profileId, "focus", sessionId, baseXP) : 0;
+  if (xpAwarded > 0) {
+    try {
+      await addLeagueXP(profileId, xpAwarded);
+    } catch (error) {
+      console.error("[focus] session and core rewards saved; league XP update failed:", error);
+    }
+  }
 
-  await pool.query(
-    `update focus_sessions set xp_earned = $3 where profile_id = $1 and id = $2`,
-    [profileId, sessionId, xpAwarded],
-  );
-
-  // Post-migration: mark completed sessions for accurate stats/auditing.
-  // Ignored safely when the status column/type has not been applied yet.
+  // Post-migration status is ancillary to the session and core rewards.
   try {
     await pool.query(
       `update focus_sessions set status = 'completed'::focus_session_status where profile_id = $1 and id = $2`,
@@ -801,13 +829,7 @@ export async function endFocusSession(
     );
   } catch (error) {
     const pgError = error as { code?: string };
-    if (pgError.code !== "42703" && pgError.code !== "42704" && pgError.code !== "22P02") {
-      throw error;
-    }
-  }
-
-  if (coins > 0) {
-    await addCoins(profileId, coins);
+    if (pgError.code !== "42703" && pgError.code !== "42704" && pgError.code !== "22P02") throw error;
   }
 
   // Update daily missions via the shared metric hook. This replaces the old
@@ -818,7 +840,7 @@ export async function endFocusSession(
   // All progress is booked against the day the session actually ENDED (which
   // can differ from today when a room session is finalized late), so a session
   // is never counted on the wrong date.
-  const endDate = dayInTz(updated.rows[0].ended_at ?? new Date());
+  const endDate = dayInTz(updatedRow.ended_at ?? new Date());
   await recordMissionProgress(profileId, "SESSIONS_COMPLETED", { incrementBy: 1, questDate: endDate });
   await recordMissionProgress(profileId, "TOTAL_MINUTES", { incrementBy: durationMinutes, questDate: endDate });
 
@@ -833,7 +855,7 @@ export async function endFocusSession(
   // "Focus before 9am" is evaluated against the session start in the product TZ.
   const startedLocalHour = Number(
     new Intl.DateTimeFormat("en-US", { timeZone: APP_TIMEZONE, hour: "numeric", hour12: false }).format(
-      new Date(typeof session.rows[0].started_at === "string" ? session.rows[0].started_at : session.rows[0].started_at),
+      new Date(sessionRow.started_at),
     ),
   );
   if (startedLocalHour < 9) {
@@ -846,7 +868,7 @@ export async function endFocusSession(
   // Given-up sessions (fewer focused minutes than the target) and abandoned ones
   // do not affect the streak. The day is passed explicitly so a session
   // finalized late extends the streak on the day the focus really happened.
-  const targetMinutes = session.rows[0].target_duration_minutes ?? 0;
+  const targetMinutes = sessionRow.target_duration_minutes ?? 0;
   const completedThreshold = targetMinutes * STREAK_COMPLETION_THRESHOLD;
   // Streak: qualquer sessão completada (>= 1 min focado) avança a sequência;
   // o recálculo é idempotente e roda uma única transação.
@@ -865,7 +887,7 @@ export async function endFocusSession(
   // focus_rooms or focus_sessions, so rows survive any room/session deletion.
   // Achievements (deep_focus, flow_state, focus_companion) read from here.
   let participantCount = 1;
-  if (session.rows[0].room_id) {
+  if (sessionRow.room_id) {
     const pc = await pool.query<{ count: string | number }>(
       `select count(*)::int as count
        from room_participants
@@ -873,7 +895,7 @@ export async function endFocusSession(
          and joined_at <= $2
          and session_status in ('focusing', 'completed', 'left')
          and coalesce(completed_at, gave_up_at, now()) > $3`,
-      [session.rows[0].room_id, updated.rows[0].ended_at ?? new Date(), session.rows[0].started_at],
+      [sessionRow.room_id, updatedRow.ended_at ?? new Date(), sessionRow.started_at],
     );
     participantCount = Number(pc.rows[0]?.count ?? 1);
   }
@@ -888,12 +910,12 @@ export async function endFocusSession(
       [
         profileId,
         sessionId,
-        session.rows[0].room_id ?? null,
+        sessionRow.room_id ?? null,
         participantCount,
         durationMinutes,
         pausedCount,
         completed,
-        updated.rows[0].ended_at ?? new Date(),
+        updatedRow.ended_at ?? new Date(),
       ],
     );
   } catch (error) {
@@ -918,7 +940,7 @@ export async function endFocusSession(
 
   const unlockedGroupAchievements: GroupAchievementUnlock[] = [];
   if (durationMinutes >= completedThreshold) {
-    const endedAt = updated.rows[0].ended_at;
+    const endedAt = updatedRow.ended_at;
     if (endedAt) {
       const completedAt = typeof endedAt === "string"
         ? endedAt
@@ -936,7 +958,7 @@ export async function endFocusSession(
       checkAndUnlockMilestones(group_id),
       checkGroupWeeklyQuestProgress(group_id),
       checkGroupAchievements(group_id),
-      session.rows[0].room_id
+      sessionRow.room_id
         ? checkGroupSynchrony(group_id)
         : Promise.resolve(null),
     ]);
@@ -950,12 +972,12 @@ export async function endFocusSession(
       }
     }
   }
-  if (session.rows[0].room_id) {
-    await clearGroupRoomPresence(Number(session.rows[0].room_id), profileId);
+  if (sessionRow.room_id) {
+    await clearGroupRoomPresence(Number(sessionRow.room_id), profileId);
   }
 
   const questsUpdated = 1;
-  updated.rows[0].xp_earned = xpAwarded;
+  updatedRow.xp_earned = xpAwarded;
 
   await tryCreateNotification({
     userId: profileId,
@@ -967,7 +989,7 @@ export async function endFocusSession(
   });
 
   return {
-    session: mapFocus(updated.rows[0]),
+    session: mapFocus(updatedRow),
     xpAwarded,
     coinsAwarded: coins,
     questsUpdated,

@@ -429,6 +429,9 @@
       "groupAchievement": "Conquista de grupo desbloqueada: ",
       "allConfirmed": "Todos confirmaram — nova sessão iniciada. Bora focar!"
     },
+    "ad": {
+      "othersWatching": "Algumas pessoas estão assistindo a um anúncio. Elas voltam em breve."
+    },
     "errors": {
       "connectionLost": "A sala perdeu a conexão. Reconectando e sincronizando o estado…",
       "decline": "Erro ao recusar",
@@ -942,6 +945,10 @@
     "empty": {
       "frames": "Nenhuma moldura disponível ainda."
     },
+    "premium": {
+      "label": "Premium",
+      "upgrade": "Assinar Premium"
+    },
     "banner": {
       "upload": "Enviar banner",
       "change": "Trocar banner",
@@ -1225,6 +1232,9 @@
     "dragRingHint": "Arraste o aro para definir a duração",
     "coinsIfCompleted": "{n} moedas se completar",
     "startFocus": "Iniciar foco",
+    "focusSaveFailed": "Não foi possível salvar sua sessão concluída. Sua sessão foi mantida; tente novamente para receber as recompensas.",
+    "focusSavePending": "Salvando sessão…",
+    "retryFocusSave": "Tentar salvar novamente",
     "pause": "Pausar",
     "resume": "Continuar",
     "giveUp": "Desistir",
