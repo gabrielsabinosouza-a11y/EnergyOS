@@ -35,6 +35,9 @@ export async function searchUsers(profileId: string, query: string): Promise<Use
   if (q.length === 1 && !/^[\p{L}\p{N}_-]$/u.test(q)) {
     throw new ValidationError("Busca inválida.");
   }
+  // Escape LIKE metacharacters so user input can't widen the match.
+  // Backslash is Postgres' default LIKE escape character.
+  const likeQ = q.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 
   const result = await pool.query<
     ProfileLiteRow & {
@@ -63,7 +66,7 @@ export async function searchUsers(profileId: string, query: string): Promise<Use
        p.last_active_at desc nulls last,
        p.display_name asc
      limit 20`,
-    [profileId, q, q ? `%${q}%` : "%"],
+    [profileId, likeQ, `%${likeQ}%`],
   );
 
   const premiumIds = await getPremiumProfileIds(result.rows.map((r) => r.id));
