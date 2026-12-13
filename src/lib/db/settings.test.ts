@@ -30,3 +30,15 @@ test("Prime theme and effects are saved as user-scoped settings", () => {
   assert.match(prime.query, /prime_effects_enabled = excluded\.prime_effects_enabled/);
   assert.deepEqual(prime.values, ["profile-1", false, "prime"]);
 });
+
+test("seasonal theme 'auto' is stored as an explicit choice, null clears it", () => {
+  // "auto" explícito = segue o calendário (diferente de null = nunca escolheu,
+  // que usa o tema padrão Synthwave para Premium).
+  const auto = buildSettingsUpsert("profile-1", { seasonalTheme: "auto" });
+  assert.ok(auto);
+  assert.deepEqual(auto.values, ["profile-1", "auto"]);
+
+  const cleared = buildSettingsUpsert("profile-1", { seasonalTheme: null });
+  assert.ok(cleared);
+  assert.deepEqual(cleared.values, ["profile-1", null]);
+});

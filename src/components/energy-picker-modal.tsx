@@ -22,6 +22,7 @@ import { useSeason } from "@/components/seasonal/season-provider";
 import {
   KEEP_OWNED_SEASONAL_VISIBLE,
   SEASONS,
+  getSeasonEndDate,
   getSeasonalAura,
 } from "@/config/seasons";
 
@@ -46,7 +47,9 @@ export function EnergyPickerModal({
 }: EnergyPickerModalProps) {
   const router = useRouter();
   const reduced = useReducedMotion();
-  const { season: activeSeason, endsAt: seasonEndsAt } = useSeason();
+  const { calendarSeason } = useSeason();
+  const activeSeason = calendarSeason;
+  const seasonEndsAt = calendarSeason ? getSeasonEndDate(calendarSeason) : null;
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = "energy-picker-title";
   const auraIsOwned = (itemId: string) => isOwned(itemId, ownedAuras);

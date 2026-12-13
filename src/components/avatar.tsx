@@ -37,6 +37,9 @@ export const FRAME_ASSETS: Record<string, FrameAsset> = {
   frame_electric: { imageUrl: "/decorations/frame_electric.svg", rarity: "common", photoScale:  0.90, overscale: 1.10 },
   frame_cosmic: { imageUrl: "/decorations/frame_cosmic.svg", rarity: "epic", photoScale:  0.90, overscale: 1.08 },
   frame_diamond: { imageUrl: "/decorations/frame_diamond.svg", rarity: "legendary", photoScale:  0.90, overscale: 1.12 },
+  frame_luna: { imageUrl: "/decorations/frame_luna.svg", rarity: "common", photoScale:  0.90, overscale: 1.10 },
+  frame_prisma: { imageUrl: "/decorations/frame_prisma.svg", rarity: "rare", photoScale:  0.90, overscale: 1.10 },
+  frame_eclipse: { imageUrl: "/decorations/frame_eclipse.svg", rarity: "legendary", photoScale:  0.90, overscale: 1.12 },
   // Seasonal frames — generated from the shared catalog so DB ids and art
   // paths stay in sync. Missing art falls back to the rarity ring via onError.
   ...Object.fromEntries(
@@ -60,6 +63,7 @@ const RARITY_BORDER: Record<DecorationRarity, string> = {
   rare: "#b69cff",
   epic: "#ffb86b",
   legendary: "#ffd76b",
+  limited: "#ff6bd6",
 };
 
 const RARITY_GLOW: Record<DecorationRarity, string> = {
@@ -67,6 +71,7 @@ const RARITY_GLOW: Record<DecorationRarity, string> = {
   rare: "rgba(182,156,255,0.30)",
   epic: "rgba(255,184,107,0.32)",
   legendary: "rgba(255,215,107,0.38)",
+  limited: "rgba(255,107,214,0.36)",
 };
 
 function DecorationRing({ rarity, size }: { rarity: DecorationRarity; size: number }) {

@@ -1,7 +1,9 @@
 /**
- * Shared motion/design tokens — single source of truth for animation timing,
- * easing curves and the 3D tilt preset. Keep UI animation values here so every
- * surface (cards, buttons, modals, celebrations) stays consistent.
+ * Shared motion/design tokens — single source of truth for animation timing
+ * and easing curves. Keep UI animation values here so every surface (cards,
+ * buttons, modals, celebrations) stays consistent. Cards are flat: the
+ * legacy TILT preset below is retained only for import compatibility and
+ * is no longer applied to any card.
  */
 
 export const EASE = {
@@ -27,7 +29,7 @@ export const SPRING = {
   smooth: { type: "spring", stiffness: 260, damping: 30 } as const,
 } as const;
 
-/** Mouse-follow 3D tilt limits (degrees). */
+/** Legacy mouse-follow tilt limits — unused by cards (flat by design). */
 export const TILT = {
   maxDeg: 8,
   perspective: 900,

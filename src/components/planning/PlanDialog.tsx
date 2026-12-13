@@ -9,6 +9,7 @@ import { recurrenceInitialDate, syncInitialWeekday, validateWeeklyRecurrence, we
 import { isValidTime24 } from "@/lib/planning/time";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui";
+import { useLanguage } from "@/lib/language-context";
 import { PlannerDatePicker } from "./PlannerDatePicker";
 import { CategoryPicker } from "./CategoryPicker";
 
@@ -100,6 +101,7 @@ export function PlanDialog({
   const [recurrenceErrors, setRecurrenceErrors] = useState<RecurrenceFormErrors>({});
   const [touchedFields, setTouchedFields] = useState({ planDate: false, repeatDays: false, repeatUntil: false, repeatCount: false });
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const { t } = useLanguage();
   const dateFieldRef = useRef<HTMLDivElement>(null);
   const repeatDaysRef = useRef<HTMLDivElement>(null);
   const repeatUntilRef = useRef<HTMLDivElement>(null);
@@ -216,24 +218,24 @@ export function PlanDialog({
     }
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      setError("Informe o título do plano.");
+      setError(t("planner.errorTitleRequired", "Informe o título do plano."));
       return null;
     }
     if (trimmedTitle.length > PLAN_NAME_MAX) {
-      setError(`Use até ${PLAN_NAME_MAX} caracteres.`);
+      setError(t("planner.errorTitleMax", "Use até ") + `${PLAN_NAME_MAX}` + t("planner.errorTitleMaxSuffix", " caracteres."));
       return null;
     }
     const parsedCategoryId = Number(selectedCategoryId);
     if (selectedCategoryId && (!Number.isInteger(parsedCategoryId) || parsedCategoryId <= 0)) {
-      setError("Escolha uma categoria.");
+      setError(t("planner.errorCategory", "Escolha uma categoria."));
       return null;
     }
     if ((startTime && !isValidTime24(startTime)) || (endTime && !isValidTime24(endTime))) {
-      setError("Informe os horários no formato 24 horas, como 09:00.");
+      setError(t("planner.errorTimeFormat", "Informe os horários no formato 24 horas, como 09:00."));
       return null;
     }
     if (startTime && endTime && !recurringOccurrence && endTime <= startTime) {
-      setError("O horário de fim deve ser posterior ao início.");
+      setError(t("planner.errorEndTime", "O horário de fim deve ser posterior ao início."));
       return null;
     }
     setError("");
@@ -276,7 +278,7 @@ export function PlanDialog({
       setPendingScope(null);
       onClose();
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Não foi possível salvar o plano.");
+      setError(saveError instanceof Error ? saveError.message : t("planner.errorSave", "Não foi possível salvar o plano."));
     } finally {
       setLoading(false);
     }
@@ -312,20 +314,20 @@ export function PlanDialog({
       <Modal
         open={open}
         onClose={handleClose}
-        title={plan ? "Editar plano" : "Novo plano"}
+        title={plan ? t("planner.editPlanTitle", "Editar plano") : t("planner.newPlanTitle", "Novo plano")}
         description={recurringOccurrence
-          ? "Escolha se as alterações serão aplicadas a esta ocorrência ou à série."
-          : "Defina título e categoria. Data e horário são opcionais."}
+          ? t("planner.recurringScopeDescription", "Escolha se as alterações serão aplicadas a esta ocorrência ou à série.")
+          : t("planner.newPlanDescription", "Defina título e categoria. Data e horário são opcionais.")}
         variant="center"
         surface="glass"
         panelClassName="planner-glass-modal max-w-[520px]"
         footer={
           <div className="w-full">
-            {submitAttempted && recurrenceErrorSummary ? <p className="mb-3 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300" role="status" aria-live="polite">Revise os campos da repetição: {recurrenceErrorSummary}</p> : null}
+            {submitAttempted && recurrenceErrorSummary ? <p className="mb-3 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300" role="status" aria-live="polite">{t("planner.reviewRecurrence", "Revise os campos da repetição:")} {recurrenceErrorSummary}</p> : null}
             {error ? <p className="mb-3 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300" role="alert">{error}</p> : null}
             <div className="flex items-center gap-2">
             <Button type="button" variant="ghost" onClick={handleCancel} disabled={loading} className="ml-auto">
-              Cancelar
+              {t("planner.cancel", "Cancelar")}
             </Button>
             <Button
               type="submit"
@@ -334,7 +336,7 @@ export function PlanDialog({
               disabled={loading}
               className="glass-cta"
             >
-              {plan ? "Salvar alterações" : "Criar plano"}
+              {plan ? t("planner.saveChanges", "Salvar alterações") : t("planner.createPlan", "Criar plano")}
             </Button>
             </div>
           </div>
@@ -343,7 +345,7 @@ export function PlanDialog({
         <form id="planner-plan-form" onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-1.5">
             <label htmlFor="planner-plan-title" className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-              Título
+              {t("planner.fieldTitle", "Título")}
             </label>
             <input
               id="planner-plan-title"
@@ -351,7 +353,7 @@ export function PlanDialog({
               required
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="Ex.: Ir à academia"
+              placeholder={t("planner.titlePlaceholder", "Ex.: Ir à academia")}
               maxLength={PLAN_NAME_MAX}
               className="glass-field"
             />
@@ -359,14 +361,14 @@ export function PlanDialog({
 
           <div className="space-y-1.5">
             <label htmlFor="planner-plan-description" className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-              Descrição
-              <span className="ml-1.5 rounded-full border border-[var(--border-subtle)] px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-[var(--text-faint)]">opcional</span>
+              {t("planner.fieldDescription", "Descrição")}
+              <span className="ml-1.5 rounded-full border border-[var(--border-subtle)] px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-[var(--text-faint)]">{t("planner.optional", "opcional")}</span>
             </label>
             <textarea
               id="planner-plan-description"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder="Adicione detalhes para lembrar o que precisa ser feito..."
+              placeholder={t("planner.descriptionPlaceholder", "Adicione detalhes para lembrar o que precisa ser feito...")}
               maxLength={1000}
               rows={3}
               className="glass-field min-h-[88px] resize-y"
@@ -376,7 +378,7 @@ export function PlanDialog({
 
           <div className="space-y-2">
             <label htmlFor="planner-plan-category" className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-              Categoria
+              {t("planner.fieldCategory", "Categoria")}
             </label>
             <CategoryPicker
               id="planner-plan-category"
@@ -390,17 +392,17 @@ export function PlanDialog({
 
           <div className="space-y-1.5">
             <label htmlFor="planner-plan-date" className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-              {repeatWeekly ? "Data inicial" : "Data"}
-              {!repeatWeekly && <span className="rounded-full border border-[var(--border-subtle)] px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-[var(--text-faint)]">opcional</span>}
+              {repeatWeekly ? t("planner.startDate", "Data inicial") : t("planner.fieldDate", "Data")}
+              {!repeatWeekly && <span className="rounded-full border border-[var(--border-subtle)] px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-[var(--text-faint)]">{t("planner.optional", "opcional")}</span>}
               {repeatWeekly && <span className="text-red-300" aria-hidden="true">*</span>}
             </label>
             <div ref={dateFieldRef} className="relative space-y-1" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) touchRecurrenceField("planDate"); }}>
               <PlannerDatePicker
                 id="planner-plan-date"
-                label={repeatWeekly ? "Data inicial" : "Data do plano"}
+                label={repeatWeekly ? t("planner.startDate", "Data inicial") : t("planner.planDateLabel", "Data do plano")}
                 value={planDate}
                 onChange={handleDateChange}
-                placeholder="Sem data"
+                placeholder={t("planner.noDatePlaceholder", "Sem data")}
                 disabled={Boolean(recurringOccurrence)}
                 aria-required={repeatWeekly}
                 onBlur={() => touchRecurrenceField("planDate")}
@@ -414,9 +416,9 @@ export function PlanDialog({
           <div className={`grid gap-3 ${recurringOccurrence ? "grid-cols-1" : "grid-cols-2"}`}>
             <div className="space-y-1.5">
               <label htmlFor="planner-plan-start-time" className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                Início
+                {t("planner.startTime", "Início")}
                 <span className="rounded-full border border-[var(--border-subtle)] px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-[var(--text-faint)]">
-                  opcional
+                  {t("planner.optional", "opcional")}
                 </span>
               </label>
               <div className="relative">
@@ -426,19 +428,19 @@ export function PlanDialog({
                   step={300}
                   value={startTime ?? ""}
                   onChange={(event) => setStartTime(event.target.value || null)}
-                  aria-label="Escolher horário de início"
+                  aria-label={t("planner.pickStartTime", "Escolher horário de início")}
                   className="glass-field tabular-nums pr-10"
                 />
                 <Clock size={16} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
               </div>
-              <p className="text-[10px] text-[var(--text-faint)]">Toque no campo para abrir o seletor de horário.</p>
+              <p className="text-[10px] text-[var(--text-faint)]">{t("planner.tapToOpenTimePicker", "Toque no campo para abrir o seletor de horário.")}</p>
             </div>
             {!recurringOccurrence ? (
               <div className="space-y-1.5">
                 <label htmlFor="planner-plan-end-time" className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                  Fim
+                  {t("planner.endTime", "Fim")}
                   <span className="rounded-full border border-[var(--border-subtle)] px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-[var(--text-faint)]">
-                    opcional
+                    {t("planner.optional", "opcional")}
                   </span>
                 </label>
                 <div className="relative">
@@ -448,12 +450,12 @@ export function PlanDialog({
                     step={300}
                     value={endTime ?? ""}
                     onChange={(event) => setEndTime(event.target.value || null)}
-                    aria-label="Escolher horário de fim"
+                    aria-label={t("planner.pickEndTime", "Escolher horário de fim")}
                     className="glass-field tabular-nums pr-10"
                   />
                   <Clock size={16} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                 </div>
-                <p className="text-[10px] text-[var(--text-faint)]">Toque no campo para abrir o seletor de horário.</p>
+                <p className="text-[10px] text-[var(--text-faint)]">{t("planner.tapToOpenTimePicker", "Toque no campo para abrir o seletor de horário.")}</p>
               </div>
             ) : null}
           </div>
@@ -462,7 +464,7 @@ export function PlanDialog({
             <section className="glass-section space-y-4 p-4" aria-labelledby="planner-repeat-label">
               <div>
                 <h3 id="planner-repeat-label" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                  Repetir
+                  {t("planner.repeat", "Repetir")}
                 </h3>
                 <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <button
@@ -471,7 +473,7 @@ export function PlanDialog({
                     onClick={() => handleRepeatChange(false)}
                     className="glass-segment px-3 py-2.5 text-sm font-medium"
                   >
-                    Não repetir
+                    {t("planner.dontRepeat", "Não repetir")}
                   </button>
                   <button
                     type="button"
@@ -480,11 +482,11 @@ export function PlanDialog({
                     className="glass-segment flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium"
                   >
                     <Repeat size={14} aria-hidden="true" />
-                    Semanalmente
+                    {t("planner.weekly", "Semanalmente")}
                   </button>
                 </div>
-                {preservingInterval ? <p className="mt-2 text-xs text-[var(--text-muted)]">Regra atual: a cada {plan?.repeatInterval ?? 2} semanas. Escolha uma opção para substituí-la.</p> : null}
-                {repeatWeekly ? <p className="mt-2 text-xs text-[var(--text-muted)]">A primeira ocorrência será no próximo dia selecionado a partir da data inicial.</p> : null}
+                {preservingInterval ? <p className="mt-2 text-xs text-[var(--text-muted)]">{t("planner.currentRulePrefix", "Regra atual: a cada ")}{plan?.repeatInterval ?? 2}{t("planner.currentRuleSuffix", " semanas. Escolha uma opção para substituí-la.")}</p> : null}
+                {repeatWeekly ? <p className="mt-2 text-xs text-[var(--text-muted)]">{t("planner.firstOccurrenceNote", "A primeira ocorrência será no próximo dia selecionado a partir da data inicial.")}</p> : null}
               </div>
 
               {repeatWeekly ? (
@@ -492,7 +494,7 @@ export function PlanDialog({
                   <div ref={repeatDaysRef} className="space-y-2" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) touchRecurrenceField("repeatDays"); }}>
                   {/* Group validity belongs to the set of weekday toggles, not an individual day. */}
                   {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props */}
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Dias da semana" aria-invalid={Boolean(recurrenceErrors.repeatDays)} aria-describedby={recurrenceErrors.repeatDays ? "planner-repeat-days-error" : undefined}>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("planner.weekdays", "Dias da semana")} aria-invalid={Boolean(recurrenceErrors.repeatDays)} aria-describedby={recurrenceErrors.repeatDays ? "planner-repeat-days-error" : undefined}>
                     {WEEKDAYS.map(({ label, value }) => {
                       const selected = repeatDays.includes(value);
                       return (
@@ -512,7 +514,7 @@ export function PlanDialog({
                   {recurrenceSummary && <p className="text-xs text-[var(--text-muted)]">{recurrenceSummary}</p>}
                   </div>
                   <fieldset className="space-y-2">
-                    <legend className="text-xs font-medium text-[var(--text-secondary)]">Fim da repetição</legend>
+                    <legend className="text-xs font-medium text-[var(--text-secondary)]">{t("planner.repeatEnd", "Fim da repetição")}</legend>
                     <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--text-secondary)]">
                       <input
                         type="radio"
@@ -521,7 +523,7 @@ export function PlanDialog({
                         onChange={() => { setRepeatEndType("never"); setHasRepeatEnd(false); setRecurrenceErrors(recurrenceValidation(planDate, repeatDays, repeatUntil, "never")); }}
                         className="accent-[var(--accent)]"
                       />
-                      Sem data final
+                      {t("planner.noEndDate", "Sem data final")}
                     </label>
                     <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--text-secondary)]">
                       <input
@@ -531,7 +533,7 @@ export function PlanDialog({
                         onChange={() => { setRepeatEndType("date"); setHasRepeatEnd(true); setRecurrenceErrors(recurrenceValidation(planDate, repeatDays, repeatUntil, "date")); }}
                         className="accent-[var(--accent)]"
                       />
-                      Repetir até
+                      {t("planner.repeatUntil", "Repetir até")}
                     </label>
                     <label className="flex cursor-pointer items-center gap-2 text-sm text-[var(--text-secondary)]">
                       <input
@@ -541,13 +543,13 @@ export function PlanDialog({
                         onChange={() => { setRepeatEndType("count"); setHasRepeatEnd(false); setRecurrenceErrors(recurrenceValidation(planDate, repeatDays, repeatUntil, "count")); }}
                         className="accent-[var(--accent)]"
                       />
-                      Após ocorrências
+                      {t("planner.afterOccurrences", "Após ocorrências")}
                     </label>
                     {hasRepeatEnd ? (
                       <div ref={repeatUntilRef} className="space-y-1" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) touchRecurrenceField("repeatUntil"); }}>
                       <PlannerDatePicker
                         id="planner-repeat-until"
-                        label="Repetir até"
+                        label={t("planner.repeatUntil", "Repetir até")}
                         value={repeatUntil}
                         onChange={(date) => {
                           setRepeatUntil(date);
@@ -556,14 +558,14 @@ export function PlanDialog({
                         onBlur={() => touchRecurrenceField("repeatUntil")}
                         aria-invalid={Boolean(recurrenceErrors.repeatUntil)}
                         aria-describedby={recurrenceErrors.repeatUntil ? "planner-repeat-until-error" : undefined}
-                        placeholder="Escolha a data final"
+                        placeholder={t("planner.chooseEndDate", "Escolha a data final")}
                       />
                       {recurrenceErrors.repeatUntil && (touchedFields.repeatUntil || submitAttempted) ? <p id="planner-repeat-until-error" className="text-xs text-red-300" aria-live="polite">{recurrenceErrors.repeatUntil}</p> : null}
                       </div>
                     ) : null}
                     {repeatEndType === "count" ? (
                       <div ref={repeatUntilRef} className="space-y-1">
-                        <label htmlFor="planner-repeat-count" className="sr-only">Quantidade de ocorrências</label>
+                        <label htmlFor="planner-repeat-count" className="sr-only">{t("planner.occurrenceCount", "Quantidade de ocorrências")}</label>
                         <input
                           id="planner-repeat-count"
                           type="number"
@@ -575,7 +577,7 @@ export function PlanDialog({
                             if (Object.values(touchedFields).some(Boolean) || submitAttempted) setRecurrenceErrors(recurrenceValidation(planDate, repeatDays, repeatUntil, "count", event.target.value));
                           }}
                           onBlur={() => touchRecurrenceField("repeatCount")}
-                          placeholder="Ex.: 12"
+                          placeholder={t("planner.countPlaceholder", "Ex.: 12")}
                           aria-invalid={Boolean(recurrenceErrors.repeatCount)}
                           aria-describedby={recurrenceErrors.repeatCount ? "planner-repeat-count-error" : undefined}
                           className="glass-field tabular-nums"
@@ -591,7 +593,7 @@ export function PlanDialog({
                 <section className="space-y-2.5 border-t border-[var(--glass-border)] pt-4" aria-labelledby="planner-reminder-label">
                   <div>
                     <h3 id="planner-reminder-label" className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                      Lembrete
+                      {t("planner.reminder", "Lembrete")}
                     </h3>
                     <div className="mt-2.5">
                       <select
@@ -601,15 +603,15 @@ export function PlanDialog({
                         className="glass-field"
                       >
                         {REMINDER_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          <option key={opt.value} value={opt.value}>{t(`planner.reminder.${opt.value}`, opt.label)}</option>
                         ))}
                       </select>
                     </div>
                     <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--text-faint)]">
                       <Bell size={12} aria-hidden="true" />
-                      Aviso local no dispositivo — não altera a recompensa do plano.
+                      {t("planner.reminderNote", "Aviso local no dispositivo — não altera a recompensa do plano.")}
                     </p>
-                    {selectedReminderOffset !== null && !startTime ? <p className="mt-1 text-[11px] text-[var(--text-muted)]">Defina um horário de início para receber este lembrete.</p> : null}
+                    {selectedReminderOffset !== null && !startTime ? <p className="mt-1 text-[11px] text-[var(--text-muted)]">{t("planner.reminderNeedsStartTime", "Defina um horário de início para receber este lembrete.")}</p> : null}
                   </div>
                 </section>
               )}
@@ -622,23 +624,23 @@ export function PlanDialog({
       <Modal
         open={Boolean(pendingScope)}
         onClose={() => setPendingScope(null)}
-        title="Aplicar alterações da série?"
-        description="Escolha onde aplicar as alterações. Ajustes em Repetir só mudam quando você escolhe a série inteira."
+        title={t("planner.applySeriesTitle", "Aplicar alterações da série?")}
+        description={t("planner.applySeriesDescription", "Escolha onde aplicar as alterações. Ajustes em Repetir só mudam quando você escolhe a série inteira.")}
         surface="glass"
         panelClassName="planner-glass-modal max-w-[420px]"
         zIndex={1010}
         footer={
           <Button type="button" variant="ghost" disabled={loading} onClick={() => setPendingScope(null)} className="ml-auto">
-            Cancelar
+            {t("planner.cancel", "Cancelar")}
           </Button>
         }
       >
         <div className="flex flex-col gap-2">
           <Button type="button" variant="secondary" loading={loading} disabled={loading} onClick={() => pendingScope && void save(pendingScope, "occurrence")}>
-            Apenas esta ocorrência
+            {t("planner.applyOccurrenceOnly", "Apenas esta ocorrência")}
           </Button>
           <Button type="button" loading={loading} disabled={loading} className="glass-cta" onClick={() => pendingScope && void save(pendingScope, "series")}>
-            Toda a série
+            {t("planner.applyWholeSeries", "Toda a série")}
           </Button>
           {error ? <p className="text-sm text-red-400" role="alert">{error}</p> : null}
         </div>

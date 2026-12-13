@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { UnauthorizedError } from "./errors";
 import { parseProfileId } from "./db/validation";
-import { touchLastActive, getAccountGate } from "./db/profiles";
+import { touchLastActive, getAccountGate, ensureOwnerRoleByEmail } from "./db/profiles";
 import { ForbiddenError } from "./errors";
 
 /**
@@ -138,20 +138,22 @@ function devBypassProfileId(request: NextRequest): string | null {
   }
 }
 
+export type AccountRole = "user" | "admin" | "owner";
+
 export interface AuthenticatedRequest {
   profileId: string;
   email: string | null;
   emailVerified: boolean;
   displayName: string | null;
   photoUrl: string | null;
-  role: "user" | "admin";
+  role: AccountRole;
 }
 
 /**
  * Bloqueia contas excluídas ou banidas no servidor, antes de qualquer rota.
  * Banimento expira sozinho: quando banned_until passa, o acesso volta.
  */
-async function assertAccountUsable(profileId: string): Promise<"user" | "admin"> {
+async function assertAccountUsable(profileId: string): Promise<AccountRole> {
   const gate = await getAccountGate(profileId);
   if (gate.deletedAt) {
     throw new UnauthorizedError("Esta conta foi desativada.");
@@ -163,6 +165,23 @@ async function assertAccountUsable(profileId: string): Promise<"user" | "admin">
     );
   }
   return gate.role;
+}
+
+const OWNER_CHECK_TTL_MS = 5 * 60 * 1000;
+let lastOwnerCheck = 0;
+
+/**
+ * Chama ensureOwnerRoleByEmail no máx. uma vez a cada 5 min por processo,
+ * depois que o papel owner está confirmado. Se o perfil ainda não existe
+ * (primeiro login), tenta de novo na requisição seguinte. Para e-mails que
+ * não são o do owner a checagem sai antes de qualquer query.
+ */
+async function ensureOwnerRoleThrottled(email: string | null, emailVerified: boolean): Promise<void> {
+  if (!email || !emailVerified) return;
+  const now = Date.now();
+  if (now - lastOwnerCheck < OWNER_CHECK_TTL_MS) return;
+  const confirmed = await ensureOwnerRoleByEmail(email, emailVerified);
+  if (confirmed) lastOwnerCheck = now;
 }
 
 /** Garante isolamento por usuário: todo endpoint resolve o perfil pelo token, nunca por parâmetro do cliente. */
@@ -185,6 +204,9 @@ export async function requireAuth(request: NextRequest): Promise<AuthenticatedRe
 
   const profileId = parseProfileId(identity.uid);
   touchLastActive(profileId);
+  // Restaura o papel owner do criador caso tenha sido perdido (e-mail
+  // verificado no Firebase + OWNER_EMAIL no servidor). Throttled por sessão.
+  await ensureOwnerRoleThrottled(identity.email, identity.emailVerified);
   const role = await assertAccountUsable(profileId);
   return {
     profileId,
@@ -196,13 +218,24 @@ export async function requireAuth(request: NextRequest): Promise<AuthenticatedRe
   };
 }
 
-/** Verifica se o usuário autenticado tem permissão de admin */
+/** Verifica se o usuário autenticado tem permissão de admin (admin ou owner). */
 export async function requireAdmin(request: NextRequest): Promise<AuthenticatedRequest> {
   validateAuthEnv();
 
   const auth = await requireAuth(request);
-  if (auth.role !== 'admin') {
+  if (auth.role === "user") {
     throw new UnauthorizedError("Permissão de administrador necessária.");
+  }
+  return auth;
+}
+
+/** Apenas o Owner — ações sensíveis: gerenciar admins, aprovar exclusões, ver auditoria. */
+export async function requireOwner(request: NextRequest): Promise<AuthenticatedRequest> {
+  validateAuthEnv();
+
+  const auth = await requireAuth(request);
+  if (auth.role !== "owner") {
+    throw new ForbiddenError("Apenas o proprietário pode executar esta ação.");
   }
   return auth;
 }

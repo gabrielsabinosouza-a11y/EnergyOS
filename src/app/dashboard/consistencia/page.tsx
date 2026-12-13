@@ -12,8 +12,10 @@ import { useAuthRedirect } from "@/lib/auth-context";
 import { useActivityHistory } from "@/lib/use-activity-history";
 import { todayIso } from "@/lib/db/dates";
 import { AnimatePresence, motion } from "framer-motion";
+import { useLanguage } from "@/lib/language-context";
 
 export default function ConsistenciaPage() {
+  const { t } = useLanguage();
   const { user, loading } = useAuthRedirect({ ifGuest: "/" });
   const currentYear = Number(todayIso().slice(0, 4));
   const [year, setYear] = useState(currentYear);
@@ -30,16 +32,16 @@ export default function ConsistenciaPage() {
   }
 
   const isCurrentYear = year === currentYear;
-  const streakHint = isCurrentYear ? "dias consecutivos até hoje" : `sequência encerrada em 31/12/${year}`;
+  const streakHint = isCurrentYear ? t("consistency.streakHintCurrent", "dias consecutivos até hoje") : `${t("consistency.streakHintEnded", "sequência encerrada em")} 31/12/${year}`;
 
   return (
     <AppShell>
       <main className="min-h-screen w-full max-w-none px-4 py-7 sm:px-6 sm:py-8 lg:px-8 lg:py-10 xl:px-12">
         <header className="mb-8">
           <div>
-            <p className="mb-2 text-xs uppercase tracking-[.2em] text-[#71d4ff]">CONSISTÊNCIA</p>
+            <p className="mb-2 text-xs uppercase tracking-[.2em] text-[#71d4ff]">{t("consistency.eyebrow", "CONSISTÊNCIA")}</p>
             <h1 className="font-display text-3xl tracking-[-.04em] sm:text-4xl">
-              Sua constância<span className="text-[#ffb86b]">.</span>
+              {t("consistency.title", "Sua constância")}<span className="text-[#ffb86b]">.</span>
             </h1>
           </div>
         </header>
@@ -53,7 +55,7 @@ export default function ConsistenciaPage() {
         <div className="space-y-8">
           <section className="consistency-stats-grid grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-2 xl:grid-cols-4">
             <StatCard
-              label="Sequência atual"
+              label={t("consistency.currentStreak", "Sequência atual")}
               value={stats.current}
               hint={streakHint}
               icon={Flame}
@@ -61,15 +63,15 @@ export default function ConsistenciaPage() {
               color="#ffb86b"
             />
             <StatCard
-              label="Melhor sequência"
+              label={t("consistency.bestStreak", "Melhor sequência")}
               value={stats.best}
-              hint={`recorde de ${year}`}
+              hint={`${t("consistency.recordOf", "recorde de")} ${year}`}
               icon={TrendingUp}
               iconContent={<Image src="/icons_8bits/graph.png" alt="" width={32} height={32} unoptimized />}
               color="#71d4ff"
             />
             <StatCard
-              label="Dias ativos"
+              label={t("consistency.activeDays", "Dias ativos")}
               value={stats.activeDays}
               hint={`${stats.rate}% dos ${stats.elapsedDays} dias do ano até agora`}
               icon={CalendarCheck}
@@ -77,9 +79,9 @@ export default function ConsistenciaPage() {
               color="#6bffb8"
             />
             <StatCard
-              label="Hábitos completados"
+              label={t("consistency.habitsCompleted", "Hábitos completados")}
               value={stats.dailyTaskEntries}
-              hint="check-ins de hábitos no ano"
+              hint={t("consistency.habitCheckinsHint", "check-ins de hábitos no ano")}
               icon={Target}
               iconContent={<Image src="/icons_8bits/target.png" alt="" width={32} height={32} unoptimized />}
               color="#b69cff"
@@ -93,16 +95,16 @@ export default function ConsistenciaPage() {
                 <Image src="/icons_8bits/map.png" alt="" width={32} height={32} unoptimized />
               </div>
               <div>
-                <h2 className="font-display text-xl">Mapa do ano</h2>
+                <h2 className="font-display text-xl">{t("consistency.yearMap", "Mapa do ano")}</h2>
                 <p className="text-xs text-[var(--text-muted)]">
-                  Cada quadrado é um dia — quanto mais intenso, mais você fez (check-in + hábitos).
+                  {t("consistency.yearMapSubtitle", "Cada quadrado é um dia — quanto mais intenso, mais você fez (check-in + hábitos).")}
                 </p>
               </div>
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-black/10 p-1">
-                <button type="button" onClick={() => setYear((y) => y - 1)} className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text)]" aria-label="Ano anterior"><ChevronLeft size={17} /></button>
+                <button type="button" onClick={() => setYear((y) => y - 1)} className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text)]" aria-label={t("consistency.previousYear", "Ano anterior")}><ChevronLeft size={17} /></button>
                 <span className="min-w-[4.5rem] text-center font-display text-base">{year}</span>
-                <button type="button" onClick={() => setYear((y) => Math.min(currentYear, y + 1))} disabled={year >= currentYear} className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-35" aria-label="Próximo ano"><ChevronRight size={17} /></button>
+                <button type="button" onClick={() => setYear((y) => Math.min(currentYear, y + 1))} disabled={year >= currentYear} className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-35" aria-label={t("consistency.nextYear", "Próximo ano")}><ChevronRight size={17} /></button>
               </div>
             </div>
             <AnimatePresence mode="wait" initial={false}>

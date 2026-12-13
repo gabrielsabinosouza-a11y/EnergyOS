@@ -1,6 +1,7 @@
 "use client";
 
 import { Clock } from "lucide-react";
+import { useLanguage } from "@/lib/language-context";
 
 interface TimeInputChipProps {
   label: string;
@@ -13,6 +14,7 @@ export function TimeInputChip({
   value,
   onClick,
 }: TimeInputChipProps) {
+  const { t } = useLanguage();
   return (
     <button
       type="button"
@@ -38,7 +40,7 @@ export function TimeInputChip({
       </div>
 
       <div className="text-lg font-semibold text-[var(--text)]">
-        {value || "Selecionar"}
+        {value || t("planner.select", "Selecionar")}
       </div>
     </button>
   );

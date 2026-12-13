@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { memo, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
 import { useAuthRedirect } from "@/lib/auth-context";
 import {
@@ -26,6 +26,7 @@ import {
 import Image from "next/image";
 import { AppShell } from "@/components/app-shell";
 import { CoinIcon } from "@/components/coin-icon";
+import { useLanguage } from "@/lib/language-context";
 import { EnergyPickerModal } from "@/components/energy-picker-modal";
 import { EnergyRingCenter } from "@/components/energy-ring-center";
 import { AuraStageImage } from "@/components/aura-stage-image";
@@ -45,6 +46,14 @@ import {
   FOCUS_DURATION_SNAP_MINUTES,
   formatCountdownMmSs,
 } from "@/lib/focus-duration";
+import {
+  countFocusRoomsByFilter,
+  focusRoomRemainingMs,
+  formatFocusRoomDurationLabel,
+  isExpiredFocusRoom,
+  selectFocusRooms,
+  type FocusRoomListFilter,
+} from "@/lib/focus-room-timer";
 import {
   playCompletionSound,
   primeCompletionSound,
@@ -170,6 +179,180 @@ function RoomAvatar({
   );
 }
 
+// ─── Compact room card (responsive listing grid) ─────────────────────────────
+// Memoized so the listing's 1s clock tick only re-renders cards whose
+// `remainingMs` actually changed (live rooms); waiting/expired cards bail out.
+// All text is truncated with min-w-0 guards so long codes/labels can never
+// stretch a card beyond its grid cell.
+
+const RoomListCard = memo(function RoomListCard({
+  room,
+  isHost,
+  pendingCount,
+  remainingMs,
+  onView,
+  onDeleteRequest,
+}: {
+  room: FocusRoom;
+  isHost: boolean;
+  pendingCount: number;
+  remainingMs: number | null;
+  onView: (room: FocusRoom) => void;
+  onDeleteRequest: (room: FocusRoom) => void;
+}) {
+  const { t } = useLanguage();
+  const energyCfg = energyConfigFor(room.energyType);
+  const energyLabel = room.energyType ? energyCfg.label : t("rooms.energyFocus", "Foco");
+  const status = ROOM_STATUS_META[room.status] ?? ROOM_STATUS_FALLBACK;
+  const statusLabel = t(`rooms.status.${room.status}`, status.label);
+  const live = room.status === "active" || room.status === "paused";
+  const expired = isExpiredFocusRoom(room);
+  const durationLabel = formatFocusRoomDurationLabel(room.durationMinutes);
+  const totalMs = room.durationMinutes * 60 * 1000;
+  const progress =
+    live && remainingMs != null && totalMs > 0
+      ? Math.max(0, Math.min(100, ((totalMs - remainingMs) / totalMs) * 100))
+      : null;
+  const timeLabel =
+    room.status === "active" && remainingMs != null
+      ? `${formatTime(Math.ceil(remainingMs / 1000))} ${t("rooms.card.remaining", "restantes")}`
+      : room.status === "paused" && remainingMs != null
+        ? `${formatTime(Math.ceil(remainingMs / 1000))} ${t("rooms.card.paused", "pausada")}`
+        : durationLabel;
+  const cardShadow = expired
+    ? "0 14px 36px -16px rgba(0,0,0,0.55)"
+    : `0 16px 44px -16px rgba(0,0,0,0.55), 0 0 24px -10px ${energyCfg.glow}`;
+  const hoverShadow = expired
+    ? "0 22px 48px -18px rgba(0,0,0,0.65)"
+    : `0 24px 56px -18px rgba(0,0,0,0.65), 0 0 34px -8px ${energyCfg.accent}55`;
+
+  return (
+    <motion.div
+      variants={roomCard}
+      exit="exit"
+      whileHover={{ y: -4, boxShadow: hoverShadow }}
+      transition={{ duration: 0.2, ease: "easeOut" }}
+      className="glass-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl"
+      style={{ borderColor: `${energyCfg.accent}30`, boxShadow: cardShadow }}
+    >
+      {/* energy-tinted top hairline + soft corner glow */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${energyCfg.accent}80, transparent)` }} />
+      <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full blur-2xl" style={{ background: energyCfg.accent, opacity: expired ? 0.03 : 0.07 }} />
+
+      <div className="relative flex items-start justify-between gap-2 p-4 pb-0">
+        <span
+          className="inline-block max-w-[10rem] truncate rounded-md border px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.18em]"
+          title={room.code}
+          style={{ color: energyCfg.accent, borderColor: `${energyCfg.accent}28`, background: `${energyCfg.accent}12` }}
+        >
+          {room.code}
+        </span>
+        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium ${status.pill}`}>
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${status.dot} ${live ? "animate-pulse" : ""}`}
+            style={{ boxShadow: live ? `0 0 8px ${energyCfg.accent}` : undefined }}
+          />
+          {statusLabel}
+        </span>
+      </div>
+
+      <div className="relative flex min-w-0 items-center gap-2 px-4 pt-2.5">
+        <span className="shrink-0">
+          <AuraStageImage
+            auraId={room.energyType ?? "flame"}
+            stage="full"
+            cfg={energyCfg}
+            label={energyLabel}
+            size={22}
+            style={{ filter: `drop-shadow(0 0 8px ${energyCfg.glow})` }}
+          />
+        </span>
+        <p className="min-w-0 flex-1 truncate text-sm font-semibold leading-tight text-[var(--text)]" title={energyLabel}>
+          {energyLabel}
+        </p>
+        <span className="shrink-0 text-xs font-medium text-[var(--text-secondary)]">{durationLabel}</span>
+      </div>
+
+      <div className="relative flex min-w-0 items-center gap-1.5 px-4 pt-1.5 text-[11px] text-[var(--text-faint)]">
+        <Clock size={11} className="shrink-0" />
+        <span className="truncate tabular-nums" title={timeLabel}>{timeLabel}</span>
+      </div>
+
+      {/* Fixed-height slot: live rooms fill it, others keep the groove so
+          every card in a row has the same intrinsic height. */}
+      <div className="relative mx-4 mb-3 mt-3 h-1 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden={progress == null || undefined}>
+        {progress != null && (
+          <div
+            role="progressbar"
+            aria-valuenow={Math.round(progress)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Progresso da sala"
+            className="h-full rounded-full transition-[width] duration-1000 ease-linear"
+            style={{
+              width: `${progress}%`,
+              background: `linear-gradient(90deg, ${energyCfg.accent}80, ${energyCfg.accent})`,
+              boxShadow: `0 0 8px ${energyCfg.glow}`,
+            }}
+          />
+        )}
+      </div>
+
+      <div className="relative mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.04] px-2.5 py-1.5 text-[10px] text-[var(--text-faint)] backdrop-blur-md"
+            title="Participantes"
+            aria-label={`${room.participants.length} participantes`}
+          >
+            <Users size={12} className="shrink-0 text-[var(--text-muted)]" />
+            <span className="tabular-nums">{room.participants.length}</span>
+          </span>
+
+          {isHost && pendingCount > 0 && (
+            <motion.button
+              whileTap={{ scale: 0.97 }}
+              onClick={() => onView(room)}
+              title="Solicitações de entrada pendentes"
+              aria-label={`${pendingCount} solicitações de entrada pendentes`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5 text-[10px] font-medium text-amber-300 backdrop-blur-md transition-colors hover:bg-amber-400/15"
+            >
+              <UserPlus size={12} className="shrink-0" />
+              <span className="tabular-nums">{pendingCount}</span>
+            </motion.button>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Delete — host only, disabled while a session is live */}
+          {isHost && (
+            <motion.button
+              whileTap={{ scale: 0.9 }}
+              onClick={() => onDeleteRequest(room)}
+              disabled={live}
+              title={live ? t("rooms.card.deleteDisabled", "Sala em andamento") : t("rooms.card.deleteTitle", "Excluir sala")}
+              aria-label={t("rooms.card.deleteTitle", "Excluir sala")}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-transparent text-[var(--text-faint)] transition-colors hover:border-red-400/25 hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Trash2 size={14} />
+            </motion.button>
+          )}
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            onClick={() => onView(room)}
+            title={t("rooms.card.viewRoom", "Ver sala")}
+            aria-label={t("rooms.card.viewRoom", "Ver sala")}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.04] px-2.5 text-[11px] font-medium text-[var(--text-muted)] backdrop-blur-md transition-colors hover:border-[var(--accent)]/30 hover:bg-[var(--accent-bg)] hover:text-[var(--accent)]"
+          >
+            <Eye size={13} className="shrink-0" />
+            {t("rooms.card.view", "Ver")}
+          </motion.button>
+        </div>
+      </div>
+    </motion.div>
+  );
+});
+
 // ─── Shared focus ring (centerpiece) ─────────────────────────────────────────
 
 const RING_SIZE = 240;
@@ -257,6 +440,7 @@ function SharedRing({
 
 export default function FocusRoomsPage() {
   const { user, loading } = useAuthRedirect({ ifGuest: "/" });
+  const { t } = useLanguage();
   const [pageState, setPageState] = useState<PageState>("list");
   const [rooms, setRooms] = useState<FocusRoom[]>([]);
   const [currentRoom, setCurrentRoom] = useState<FocusRoom | null>(null);
@@ -277,6 +461,7 @@ export default function FocusRoomsPage() {
   const [pendingJoinRequest, setPendingJoinRequest] = useState<import("@/lib/db/focus-rooms").RoomJoinRequest | null>(null);
   const [ownerRequests, setOwnerRequests] = useState<import("@/lib/db/focus-rooms").RoomJoinRequest[]>([]);
   const [pendingCounts, setPendingCounts] = useState<Record<number, number>>({});
+  const [roomFilter, setRoomFilter] = useState<FocusRoomListFilter>("all");
 
   // Countdown clock
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -309,7 +494,7 @@ export default function FocusRoomsPage() {
       const data = await api.getFocusRooms();
       setRooms(data.rooms);
     } catch {
-      setError("Erro ao carregar salas");
+      setError(t("rooms.errors.loadRooms", "Erro ao carregar salas"));
     } finally {
       setLoadingRooms(false);
     }
@@ -360,7 +545,7 @@ export default function FocusRoomsPage() {
       })
       .catch((err: unknown) => {
         console.warn("[salas] falha ao carregar auras owned:", err);
-        setError("Não foi possível verificar suas energias. Recarregue a página para tentar novamente.");
+        setError(t("rooms.errors.loadEnergies", "Não foi possível verificar suas energias. Recarregue a página para tentar novamente."));
       });
   }, [loading, user]);
 
@@ -411,7 +596,7 @@ export default function FocusRoomsPage() {
         setShowCompletion(false);
         setLastCoins(0);
         setNowMs(Date.now());
-        setSuccessMessage("Todos confirmaram — nova sessão iniciada. Bora focar!");
+        setSuccessMessage(t("rooms.toasts.allConfirmed", "Todos confirmaram — nova sessão iniciada. Bora focar!"));
       }
     } catch {
       // Retry on the normal polling cycle and make the interruption visible.
@@ -445,7 +630,7 @@ export default function FocusRoomsPage() {
         const result = await api.heartbeatFocusRoomPresence(currentRoom.id);
         if (!cancelled && result.unlockedGroupAchievements.length > 0) {
           setSuccessMessage(
-            `Conquista de grupo desbloqueada: ${result.unlockedGroupAchievements.map((item) => item.title).join(", ")}!`,
+            t("rooms.toasts.groupAchievement", "Conquista de grupo desbloqueada: ") + result.unlockedGroupAchievements.map((item) => item.title).join(", ") + "!",
           );
         }
       } catch (error) {
@@ -474,11 +659,11 @@ export default function FocusRoomsPage() {
           const room = await api.getFocusRoomById(request.roomId);
           setCurrentRoom(room.room);
           setPageState("room");
-          setSuccessMessage("Sua entrada foi aceita!");
+          setSuccessMessage(t("rooms.toasts.joinAccepted", "Sua entrada foi aceita!"));
           setPendingJoinRequest(null);
         } else if (status.status === "rejected") {
           setPendingJoinRequest(null);
-          setSuccessMessage("O ADM recusou sua entrada nesta sala.");
+          setSuccessMessage(t("rooms.toasts.joinRejected", "O ADM recusou sua entrada nesta sala."));
         } else setPendingJoinRequest(status);
       } catch { /* transient polling failure */ }
     };
@@ -534,6 +719,18 @@ export default function FocusRoomsPage() {
       window.removeEventListener("focus", resync);
     };
   }, [pageState, currentRoom?.status, currentRoom?.id]);
+
+  // Listing clock: while the list shows a live (active) room, tick every
+  // second so its "remaining" label stays wall-clock accurate. Gated on a
+  // live room existing so an all-waiting/expired list never re-renders.
+  const hasLiveListRoom = rooms.some((room) => room.status === "active");
+  useEffect(() => {
+    if (pageState !== "list" || !hasLiveListRoom) return;
+    const refresh = () => { if (document.visibilityState === "visible") setNowMs(Date.now()); };
+    refresh();
+    const id = setInterval(refresh, 1000);
+    return () => clearInterval(id);
+  }, [pageState, hasLiveListRoom]);
 
   // ── Initialize this participant's focus session when the room goes active ──
   const sessionCreatingRef = useRef(false);
@@ -646,7 +843,7 @@ export default function FocusRoomsPage() {
       setLastCoins(end.coinsAwarded);
       if (end.unlockedGroupAchievements.length > 0) {
         setSuccessMessage(
-          `Conquista de grupo desbloqueada: ${end.unlockedGroupAchievements.map((item) => item.title).join(", ")}!`,
+          t("rooms.toasts.groupAchievement", "Conquista de grupo desbloqueada: ") + end.unlockedGroupAchievements.map((item) => item.title).join(", ") + "!",
         );
       }
       // Surface any achievement tier-up (e.g. Companheiro de Foco) immediately.
@@ -742,23 +939,23 @@ export default function FocusRoomsPage() {
       setRoomCode(room.room.code);
       setPageState("room");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao criar sala");
+      setError(err instanceof Error ? err.message : t("rooms.errors.createRoom", "Erro ao criar sala"));
     } finally {
       setLoadingAction(null);
     }
   }, [selectedDuration, selectedEnergyType]);
 
   const handleJoinRoom = useCallback(async () => {
-    if (!roomCode.trim()) { setError("Digite o código da sala"); return; }
+    if (!roomCode.trim()) { setError(t("rooms.errors.enterCode", "Digite o código da sala")); return; }
     setLoadingAction("joining");
     setError(null);
     try {
       selectEnergyRef.current = selectedEnergyType;
       const result = await api.joinFocusRoom(roomCode, selectedEnergyType);
       setPendingJoinRequest(result.request ?? null);
-      setSuccessMessage("Solicitação enviada ao anfitrião.");
+      setSuccessMessage(t("rooms.toasts.requestSent", "Solicitação enviada ao anfitrião."));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao entrar na sala");
+      setError(err instanceof Error ? err.message : t("rooms.errors.joinRoom", "Erro ao entrar na sala"));
     } finally {
       setLoadingAction(null);
     }
@@ -777,7 +974,7 @@ export default function FocusRoomsPage() {
       if (result.serverTime) setServerOffsetMs(new Date(result.serverTime).getTime() - Date.now());
       setNowMs(Date.now());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao iniciar sala");
+      setError(err instanceof Error ? err.message : t("rooms.errors.startRoom", "Erro ao iniciar sala"));
     } finally {
       setLoadingAction(null);
     }
@@ -796,7 +993,7 @@ export default function FocusRoomsPage() {
       if (result.serverTime) setServerOffsetMs(new Date(result.serverTime).getTime() - Date.now());
       setNowMs(Date.now());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao pausar/retomar sala");
+      setError(err instanceof Error ? err.message : t("rooms.errors.pauseResume", "Erro ao pausar/retomar sala"));
     } finally {
       setLoadingAction(null);
     }
@@ -812,7 +1009,7 @@ export default function FocusRoomsPage() {
         await api.giveUpFocusRoom(currentRoom.id);
         await finalizeSession(currentRoom, 0, false);
         setShowStopConfirm(false);
-        setSuccessMessage("Você consegue mais na próxima.");
+        setSuccessMessage(t("rooms.toasts.nextTime", "Você consegue mais na próxima."));
         setError(null);
       } else {
         await api.leaveFocusRoom(currentRoom.id);
@@ -820,7 +1017,7 @@ export default function FocusRoomsPage() {
       setPageState("list");
       fetchRooms();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao sair da sala");
+      setError(err instanceof Error ? err.message : t("rooms.errors.leaveRoom", "Erro ao sair da sala"));
     } finally {
       setLoadingAction(null);
     }
@@ -843,7 +1040,7 @@ export default function FocusRoomsPage() {
         participants: prev.participants.map((p) => p.profileId === myProfileId ? { ...p, sessionStatus: "left" } : p),
       } : prev);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao desistir");
+      setError(err instanceof Error ? err.message : t("rooms.errors.giveUp", "Erro ao desistir"));
     } finally {
       setLoadingAction(null);
     }
@@ -862,9 +1059,9 @@ export default function FocusRoomsPage() {
         roomSessionRef.current = finalized;
         saveRoomSession(currentRoom.id, finalized);
       }
-      setSuccessMessage("Sessão cancelada.");
+      setSuccessMessage(t("rooms.toasts.sessionCancelled", "Sessão cancelada."));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível cancelar a sessão.");
+      setError(err instanceof Error ? err.message : t("rooms.errors.cancelSession", "Não foi possível cancelar a sessão."));
     } finally {
       setLoadingAction(null);
     }
@@ -884,7 +1081,7 @@ export default function FocusRoomsPage() {
       setCurrentRoom(result.room);
     } catch (err) {
       pendingDurationRef.current = null;
-      setError(err instanceof Error ? err.message : "Não foi possível sincronizar a duração da sala.");
+      setError(err instanceof Error ? err.message : t("rooms.errors.syncDuration", "Não foi possível sincronizar a duração da sala."));
     }
     finally { setLoadingAction(null); }
   }, [currentRoom, loadingAction]);
@@ -929,11 +1126,11 @@ export default function FocusRoomsPage() {
         setCurrentRoom(null);
         setPageState("list");
       }
-      setSuccessMessage("Sala excluída com sucesso.");
+      setSuccessMessage(t("rooms.toasts.roomDeleted", "Sala excluída com sucesso."));
       setShowDeleteConfirm(false);
       setRoomToDelete(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao excluir sala");
+      setError(err instanceof Error ? err.message : t("rooms.errors.deleteRoom", "Erro ao excluir sala"));
     } finally {
       setLoadingAction(null);
     }
@@ -952,9 +1149,9 @@ export default function FocusRoomsPage() {
       // session as a give-up (no energy planted, no completion reward). The
       // shared room timer keeps running for everyone else.
       await finalizeSession(currentRoom, 0, false);
-      setSuccessMessage("Você consegue mais na próxima. A sala continua para os outros participantes.");
+      setSuccessMessage(t("rooms.toasts.stoppedHost", "Você consegue mais na próxima. A sala continua para os outros participantes."));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao encerrar a sessão");
+      setError(err instanceof Error ? err.message : t("rooms.errors.stopSession", "Erro ao encerrar a sessão"));
       setShowStopConfirm(false);
     } finally {
       setLoadingAction(null);
@@ -972,9 +1169,9 @@ export default function FocusRoomsPage() {
       // (fresh countdown, elapsed_seconds=0) once EVERYONE confirms — done
       // server-side in respondToRestart → maybeFinalizeRestart.
       setCurrentRoom(result.room);
-      setSuccessMessage("Pedido enviado! Aguardando a confirmação dos participantes...");
+      setSuccessMessage(t("rooms.toasts.restartRequested", "Pedido enviado! Aguardando a confirmação dos participantes..."));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao reiniciar a sala");
+      setError(err instanceof Error ? err.message : t("rooms.errors.restartRoom", "Erro ao reiniciar a sala"));
     } finally {
       setLoadingAction(null);
     }
@@ -990,15 +1187,15 @@ export default function FocusRoomsPage() {
     try {
       await api.respondToRestart(currentRoom.id, accepted);
       if (accepted) {
-        setSuccessMessage("Confirmado! A nova sessão começa quando todos confirmarem.");
+        setSuccessMessage(t("rooms.toasts.restartConfirmed", "Confirmado! A nova sessão começa quando todos confirmarem."));
       } else {
         setCurrentRoom(null);
         setPageState("list");
         fetchRooms();
-        setSuccessMessage("Você saiu da sala.");
+        setSuccessMessage(t("rooms.toasts.youLeft", "Você saiu da sala."));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao responder ao reinício");
+      setError(err instanceof Error ? err.message : t("rooms.errors.respondRestart", "Erro ao responder ao reinício"));
     } finally {
       setLoadingAction(null);
     }
@@ -1013,13 +1210,39 @@ export default function FocusRoomsPage() {
     try {
       const result = await api.cancelRestart(currentRoom.id);
       setCurrentRoom(result.room);
-      setSuccessMessage("Reinício cancelado. A sala continua concluída.");
+      setSuccessMessage(t("rooms.toasts.restartCancelled", "Reinício cancelado. A sala continua concluída."));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao cancelar o reinício");
+      setError(err instanceof Error ? err.message : t("rooms.errors.cancelRestart", "Erro ao cancelar o reinício"));
     } finally {
       setLoadingAction(null);
     }
   }, [currentRoom]);
+
+  const handleViewRoom = useCallback((room: FocusRoom) => {
+    setShowCompletion(false);
+    setLastCoins(0);
+    setCurrentRoom(room);
+    setPageState("room");
+  }, []);
+
+  const handleRequestDeleteRoom = useCallback((room: FocusRoom) => {
+    if (room.status === "active" || room.status === "paused") {
+      setError(t("rooms.errors.deleteActive", "Não é possível excluir uma sala em andamento"));
+      return;
+    }
+    setRoomToDelete(room);
+    setShowDeleteConfirm(true);
+  }, []);
+
+  // Listing derivation: counts per filter bucket + active-first ordering.
+  // Pure and non-mutating — `rooms` state (and server data) is untouched.
+  const roomFilterCounts = useMemo(() => countFocusRoomsByFilter(rooms), [rooms]);
+  const visibleRooms = useMemo(() => selectFocusRooms(rooms, roomFilter), [rooms, roomFilter]);
+  const roomFilterOptions: { value: FocusRoomListFilter; label: string; count: number }[] = [
+    { value: "all", label: t("rooms.filter.all", "Todas"), count: roomFilterCounts.all },
+    { value: "active", label: t("rooms.filter.active", "Ativas"), count: roomFilterCounts.active },
+    { value: "expired", label: t("rooms.filter.expired", "Expiradas"), count: roomFilterCounts.expired },
+  ];
 
   // ═══════════════════════ VIEWS ═══════════════════════
   const renderListView = () => (
@@ -1032,7 +1255,7 @@ export default function FocusRoomsPage() {
           transition={{ duration: 0.2, ease: "easeOut" }}
           className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-medium text-[var(--text)] backdrop-blur-md transition-[border-color,background-color,box-shadow] duration-200 hover:border-[var(--accent)]/30 hover:bg-white/[0.08] hover:shadow-[0_0_20px_rgba(113,212,255,0.3)]"
         >
-          <Plus size={16} className="text-[var(--accent)]" /> Criar sala
+          <Plus size={16} className="text-[var(--accent)]" /> {t("rooms.actions.createRoom", "Criar sala")}
         </motion.button>
         <motion.button
           onClick={() => setPageState("join")}
@@ -1040,160 +1263,117 @@ export default function FocusRoomsPage() {
           transition={{ duration: 0.2, ease: "easeOut" }}
           className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-medium text-[var(--text)] backdrop-blur-md transition-[border-color,background-color,box-shadow] duration-200 hover:border-[var(--accent)]/30 hover:bg-white/[0.08] hover:shadow-[0_0_20px_rgba(113,212,255,0.3)]"
         >
-          <UserPlus size={16} className="text-[var(--accent)]" /> Entrar em sala
+          <UserPlus size={16} className="text-[var(--accent)]" /> {t("rooms.actions.joinRoom", "Entrar em sala")}
         </motion.button>
       </motion.div>
 
-      <div className="grid gap-4">
-        {loadingRooms ? (
-          <motion.div variants={roomCard} className="flex items-center justify-center py-10">
-            <Loader2 size={22} className="animate-spin text-[var(--accent)]" />
-          </motion.div>
-        ) : rooms.length > 0 ? (
-          <AnimatePresence mode="popLayout" initial={false}>
-            {rooms.map((room) => {
-              const isMyRoomHost = room.hostProfileId === myProfileId;
-              const energyCfg = energyConfigFor(room.energyType);
-              const energyLabel = room.energyType ? energyCfg.label : "Foco";
-              const status = ROOM_STATUS_META[room.status] ?? ROOM_STATUS_FALLBACK;
-              const live = room.status === "active" || room.status === "paused";
-              const durationLabel = `${Math.floor(room.durationMinutes / 60)}h${room.durationMinutes % 60 > 0 ? ` ${room.durationMinutes % 60}min` : ""}`;
-              return (
-                <motion.div
-                  key={room.id}
-                  variants={roomCard}
-                  layout
-                  exit="exit"
-                  whileHover={{ y: -4, boxShadow: `0 24px 56px -18px rgba(0,0,0,0.65), 0 0 34px -8px ${energyCfg.accent}55` }}
-                  transition={{ duration: 0.2, ease: "easeOut" }}
-                  className="glass-card group relative overflow-hidden rounded-2xl shadow-xl shadow-black/40 hover:shadow-2xl hover:shadow-black/50"
-                  style={{
-                    borderColor: `${energyCfg.accent}30`,
-                    boxShadow: `0 16px 44px -16px rgba(0,0,0,0.55), 0 0 24px -10px ${energyCfg.glow}`,
-                  }}
+      {/* Filter tabs — counts follow the loaded rooms; filtering is view-only */}
+      {!loadingRooms && rooms.length > 0 && (
+        <motion.div variants={roomCard} className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar salas">
+          {roomFilterOptions.map((option) => {
+            const selected = roomFilter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setRoomFilter(option.value)}
+                className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-medium backdrop-blur-md transition-[border-color,background-color,box-shadow,color] duration-200 ${
+                  selected
+                    ? "border-[var(--accent)]/40 bg-[var(--accent-bg)] text-[var(--accent)] shadow-[0_0_16px_rgba(113,212,255,0.18)]"
+                    : "border-white/10 bg-white/[0.04] text-[var(--text-muted)] hover:border-white/20 hover:text-[var(--text)]"
+                }`}
+              >
+                {option.label}
+                <span
+                  className={`rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums ${
+                    selected ? "bg-[var(--accent)]/20 text-[var(--accent)]" : "bg-white/[0.06] text-[var(--text-faint)]"
+                  }`}
                 >
-                  {/* energy-tinted top hairline + soft corner glow */}
-                  <div className="pointer-events-none absolute inset-x-0 top-0 h-px" style={{ background: `linear-gradient(90deg, transparent, ${energyCfg.accent}80, transparent)` }} />
-                  <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full opacity-[0.07] blur-2xl" style={{ background: energyCfg.accent }} />
+                  {option.count}
+                </span>
+              </button>
+            );
+          })}
+        </motion.div>
+      )}
 
-                  <div className="relative flex items-start justify-between gap-3 p-4 sm:p-5">
-                    <div className="min-w-0">
-                      <span
-                        className="inline-flex items-center rounded-md border px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.18em]"
-                        style={{ color: energyCfg.accent, borderColor: `${energyCfg.accent}28`, background: `${energyCfg.accent}12` }}
-                      >
-                        {room.code}
-                      </span>
-                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                        <AuraStageImage
-                          auraId={room.energyType ?? "flame"}
-                          stage="full"
-                          cfg={energyCfg}
-                          label={energyLabel}
-                          size={24}
-                          style={{ filter: `drop-shadow(0 0 8px ${energyCfg.glow})` }}
-                        />
-                        <p className="text-base font-semibold leading-none text-[var(--text)]">{durationLabel}</p>
-                        <span className="text-sm text-[var(--text-faint)]">·</span>
-                        <span className="text-sm text-[var(--text-secondary)]">{energyLabel}</span>
-                      </div>
-                    </div>
-
-                    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium ${status.pill}`}>
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${status.dot} ${live ? "animate-pulse" : ""}`}
-                        style={{ boxShadow: live ? `0 0 8px ${energyCfg.accent}` : undefined }}
-                      />
-                      {status.label}
-                    </span>
-                  </div>
-
-                  <div className="relative flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] px-4 py-2.5 sm:px-5">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.04] px-2.5 py-1.5 text-[10px] text-[var(--text-faint)] backdrop-blur-md"
-                        title="Participantes"
-                      >
-                        <Users size={12} className="text-[var(--text-muted)]" />
-                        {room.participants.length}
-                      </span>
-
-                      {isMyRoomHost && (pendingCounts[room.id] ?? 0) > 0 && (
-                        <motion.button
-                          whileTap={{ scale: 0.97 }}
-                          onClick={() => {
-                            setShowCompletion(false);
-                            setLastCoins(0);
-                            setCurrentRoom(room);
-                            setPageState("room");
-                          }}
-                          title="Solicitações de entrada pendentes"
-                          className="flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5 text-[10px] font-medium text-amber-300 backdrop-blur-md transition-colors hover:bg-amber-400/15"
-                        >
-                          <UserPlus size={12} />
-                          Solicitações ({pendingCounts[room.id]})
-                        </motion.button>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {/* Delete — host only, disabled while a session is live */}
-                      {isMyRoomHost && (
-                        <motion.button
-                          whileTap={{ scale: 0.9 }}
-                          onClick={() => {
-                            if (room.status === "active" || room.status === "paused") { setError("Não é possível excluir uma sala em andamento"); return; }
-                            setRoomToDelete(room);
-                            setShowDeleteConfirm(true);
-                          }}
-                          disabled={room.status === "active" || room.status === "paused"}
-                          title={live ? "Sala em andamento" : "Excluir sala"}
-                          aria-label="Excluir sala"
-                          className="grid h-8 w-8 place-items-center rounded-lg border border-transparent text-[var(--text-faint)] transition-colors hover:border-red-400/25 hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <Trash2 size={14} />
-                        </motion.button>
-                      )}
-                      <motion.button
-                        whileTap={{ scale: 0.9 }}
-                        onClick={() => {
-                          setShowCompletion(false);
-                          setLastCoins(0);
-                          setCurrentRoom(room);
-                          setPageState("room");
-                        }}
-                        title="Ver sala"
-                        aria-label="Ver sala"
-                        className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.07] bg-white/[0.04] text-[var(--text-muted)] backdrop-blur-md transition-colors hover:border-[var(--accent)]/30 hover:bg-[var(--accent-bg)] hover:text-[var(--accent)]"
-                      >
-                        <Eye size={14} />
-                      </motion.button>
-                    </div>
-                  </div>
-                </motion.div>
-              );
-            })}
+      <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {loadingRooms ? (
+          <>
+            <span className="sr-only" role="status">Carregando salas…</span>
+            {[0, 1, 2].map((skeleton) => (
+              <div key={skeleton} aria-hidden className="glass-card flex h-full min-h-[148px] flex-col gap-3 rounded-2xl p-4">
+                <div className="h-5 w-16 rounded-md bg-white/[0.07]" />
+                <div className="h-4 w-2/3 rounded bg-white/[0.06]" />
+                <div className="h-3 w-1/3 rounded bg-white/[0.05]" />
+                <div className="mt-auto h-8 rounded-lg bg-white/[0.05]" />
+              </div>
+            ))}
+          </>
+        ) : visibleRooms.length > 0 ? (
+          <AnimatePresence initial={false}>
+            {visibleRooms.map((room) => (
+              <RoomListCard
+                key={room.id}
+                room={room}
+                isHost={room.hostProfileId === myProfileId}
+                pendingCount={pendingCounts[room.id] ?? 0}
+                remainingMs={
+                  room.status === "active" || room.status === "paused"
+                    ? focusRoomRemainingMs(room, nowMs)
+                    : null
+                }
+                onView={handleViewRoom}
+                onDeleteRequest={handleRequestDeleteRoom}
+              />
+            ))}
           </AnimatePresence>
         ) : (
-          <motion.div variants={roomCard} className="glass-card flex flex-col items-center justify-center gap-4 px-6 py-14 text-center">
+          <motion.div variants={roomCard} className="glass-card col-span-full flex flex-col items-center justify-center gap-4 px-6 py-10 text-center">
             <div className="relative">
               <div className="absolute inset-0 rounded-full bg-[var(--accent-glow)] blur-2xl" />
-              <div className="relative grid h-16 w-16 place-items-center rounded-2xl border border-white/10 bg-white/5 backdrop-blur-lg">
-                <DoorOpen size={26} className="text-[var(--accent)]" />
+              <div className="relative grid h-14 w-14 place-items-center rounded-2xl border border-white/10 bg-white/5 backdrop-blur-lg">
+                <DoorOpen size={24} className="text-[var(--accent)]" />
               </div>
             </div>
-            <div>
-              <p className="text-sm font-semibold text-[var(--text)]">Nenhuma sala ativa no momento</p>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">Crie uma sala ou junte-se a um código compartilhado por um amigo.</p>
-            </div>
-            <motion.button
-              onClick={() => setPageState("create")}
-              whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="primary-button"
-            >
-              <Plus size={16} /> Criar sala
-            </motion.button>
+            {rooms.length === 0 ? (
+              <>
+                <div>
+                  <p className="text-sm font-semibold text-[var(--text)]">{t("rooms.empty.noneActiveTitle", "Nenhuma sala ativa no momento")}</p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">{t("rooms.empty.noneActiveBody", "Crie uma sala ou junte-se a um código compartilhado por um amigo.")}</p>
+                </div>
+                <motion.button
+                  onClick={() => setPageState("create")}
+                  whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  className="primary-button"
+                >
+                  <Plus size={16} /> {t("rooms.actions.createRoom", "Criar sala")}
+                </motion.button>
+              </>
+            ) : (
+              <>
+                <div>
+                  <p className="text-sm font-semibold text-[var(--text)]">
+                    {roomFilter === "active" ? t("rooms.empty.noActiveTitle", "Nenhuma sala ativa") : t("rooms.empty.noExpiredTitle", "Nenhuma sala expirada")}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    {roomFilter === "active"
+                      ? t("rooms.empty.noActiveBody", "Nenhuma das suas salas está em andamento agora.")
+                      : t("rooms.empty.noExpiredBody", "Nenhuma sala foi concluída ou expirou ainda.")}
+                  </p>
+                </div>
+                <motion.button
+                  onClick={() => setRoomFilter("all")}
+                  whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-[var(--text)] backdrop-blur-md transition-colors hover:border-[var(--accent)]/30 hover:bg-white/[0.08]"
+                >
+                  {t("rooms.actions.viewAll", "Ver todas as salas")}
+                </motion.button>
+              </>
+            )}
           </motion.div>
         )}
       </div>
@@ -1204,14 +1384,14 @@ export default function FocusRoomsPage() {
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       <div className="flex items-center gap-2">
         <button onClick={() => setPageState("list")} className="flex items-center gap-1 text-[var(--text-faint)] hover:text-[var(--text)] transition-colors">
-          <ChevronLeft size={16} /> Voltar
+          <ChevronLeft size={16} /> {t("rooms.actions.back", "Voltar")}
         </button>
       </div>
       <div className="panel p-6">
-        <h2 className="font-display text-xl mb-6">Criar Sala de Foco</h2>
+        <h2 className="font-display text-xl mb-6">{t("rooms.create.title", "Criar Sala de Foco")}</h2>
         <div className="space-y-5">
           <div className="flex flex-col items-center">
-            <label className="block text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-2">Duração e energia</label>
+            <label className="block text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-2">{t("rooms.create.durationEnergy", "Duração e energia")}</label>
             <div className="relative mx-auto pt-2" style={{ width: CREATE_RING_SIZE, maxWidth: "100%", aspectRatio: "1 / 1" }}>
               <CircularDurationPicker
                 value={selectedDuration}
@@ -1235,12 +1415,12 @@ export default function FocusRoomsPage() {
               fontSize={34}
             />
             <span className="mt-2 text-[9px] uppercase tracking-[0.08em] text-[var(--text-faint)]">
-              toque no centro para trocar a energia
+              {t("rooms.create.tapEnergy", "toque no centro para trocar a energia")}
             </span>
           </div>
           <div className="pt-4">
             <motion.button onClick={handleCreateRoom} disabled={loadingAction === "creating"} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} className="primary-button w-full">
-              {loadingAction === "creating" ? <Loader2 size={16} className="animate-spin" /> : <><Play size={16} /> Criar Sala</>}
+              {loadingAction === "creating" ? <Loader2 size={16} className="animate-spin" /> : <><Play size={16} /> {t("rooms.create.submit", "Criar Sala")}</>}
             </motion.button>
           </div>
         </div>
@@ -1252,20 +1432,20 @@ export default function FocusRoomsPage() {
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       <div className="flex items-center gap-2">
         <button onClick={() => setPageState("list")} className="flex items-center gap-1 text-[var(--text-faint)] hover:text-[var(--text)] transition-colors">
-          <ChevronLeft size={16} /> Voltar
+          <ChevronLeft size={16} /> {t("rooms.actions.back", "Voltar")}
         </button>
       </div>
       <div className="panel p-6">
-        <h2 className="font-display text-xl mb-6">Entrar em Sala</h2>
+        <h2 className="font-display text-xl mb-6">{t("rooms.join.title", "Entrar em Sala")}</h2>
         <div className="space-y-5">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-2">Código da Sala (6 caracteres)</label>
+            <label className="block text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-2">{t("rooms.join.codeLabel", "Código da Sala (6 caracteres)")}</label>
             <div className="flex gap-2">
               <input value={roomCode} onChange={(e) => setRoomCode(e.target.value.toUpperCase().slice(0, 6))} placeholder="ABC123" className="auth-input flex-1 text-center text-lg tracking-widest" />
             </div>
           </div>
           <div className="flex flex-col items-center">
-            <label className="block text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-3">Sua energia (opcional)</label>
+            <label className="block text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-3">{t("rooms.join.energyOptional", "Sua energia (opcional)")}</label>
             <div
               className="relative rounded-full"
               style={{
@@ -1286,12 +1466,12 @@ export default function FocusRoomsPage() {
               {selectedEnergyCfg.label}
             </span>
             <span className="mt-1 text-[9px] uppercase tracking-[0.08em] text-[var(--text-faint)]">
-              toque para trocar
+              {t("rooms.join.tapToChange", "toque para trocar")}
             </span>
           </div>
           <div className="pt-4">
             <motion.button onClick={handleJoinRoom} disabled={loadingAction === "joining" || !roomCode.trim()} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} className="primary-button w-full">
-              {loadingAction === "joining" ? <Loader2 size={16} className="animate-spin" /> : <><Users size={16} /> Entrar na Sala</>}
+              {loadingAction === "joining" ? <Loader2 size={16} className="animate-spin" /> : <><Users size={16} /> {t("rooms.join.submit", "Entrar na Sala")}</>}
             </motion.button>
           </div>
         </div>
@@ -1328,7 +1508,7 @@ export default function FocusRoomsPage() {
         {/* Header: back + room code + copy/share */}
         <div className="sticky top-0 z-20 -mx-2 flex items-center gap-2 bg-[var(--bg-primary)]/95 px-2 py-3 backdrop-blur-md">
           <button onClick={() => { setCurrentRoom(null); setPageState("list"); }} className="flex items-center gap-1 text-[var(--text-faint)] hover:text-[var(--text)] transition-colors">
-            <ChevronLeft size={16} /> Voltar
+            <ChevronLeft size={16} /> {t("rooms.actions.back", "Voltar")}
           </button>
           <div className="ml-auto flex items-center gap-2">
             <span className="px-3 py-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] font-mono text-[var(--text)] tracking-widest">
@@ -1336,17 +1516,17 @@ export default function FocusRoomsPage() {
             </span>
             <button onClick={copyToClipboard} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors">
               {copied ? <Check size={12} /> : <Copy size={12} />}
-              {copied ? "Copiado!" : "Copiar"}
+              {copied ? t("rooms.room.copied", "Copiado!") : t("rooms.room.copy", "Copiar")}
             </button>
-            <button onClick={shareRoom} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors" title="Compartilhar">
-              <Share2 size={12} /> Compartilhar
+            <button onClick={shareRoom} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors" title={t("rooms.room.share", "Compartilhar")}>
+              <Share2 size={12} /> {t("rooms.room.share", "Compartilhar")}
             </button>
             {isHost && (
               <motion.button
                 whileTap={{ scale: 0.9 }}
                 onClick={() => {
                   if (room.status === "active" || room.status === "paused") {
-                    setError("Não é possível excluir uma sala em andamento");
+                    setError(t("rooms.errors.deleteActive", "Não é possível excluir uma sala em andamento"));
                     return;
                   }
                   setRoomToDelete(room);
@@ -1354,9 +1534,9 @@ export default function FocusRoomsPage() {
                 }}
                 disabled={loadingAction === "deleting" || room.status === "active" || room.status === "paused"}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/25 bg-red-500/10 text-[10px] text-red-400 hover:bg-red-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                title={room.status === "active" || room.status === "paused" ? "Sala em andamento" : "Excluir sala"}
+                title={room.status === "active" || room.status === "paused" ? t("rooms.card.deleteDisabled", "Sala em andamento") : t("rooms.card.deleteTitle", "Excluir sala")}
               >
-                {loadingAction === "deleting" ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Excluir
+                {loadingAction === "deleting" ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} {t("rooms.room.delete", "Excluir")}
               </motion.button>
             )}
           </div>
@@ -1366,63 +1546,63 @@ export default function FocusRoomsPage() {
           {/* Status */}
           <div className="mb-5 flex items-center justify-between">
             <h2 className="font-display text-xl">
-              {room.status === "waiting" ? "Sala de Foco" :
-               room.status === "active" ? "Foco em Grupo" :
-               room.status === "paused" ? "Sessão Pausada" :
-               room.status === "confirming" ? "Confirmando Reinício" :
-               room.status === "restarting" ? "Reiniciando" : "Sessão Concluída"}
+              {room.status === "waiting" ? t("rooms.room.statusWaiting", "Sala de Foco") :
+               room.status === "active" ? t("rooms.room.statusActive", "Foco em Grupo") :
+               room.status === "paused" ? t("rooms.room.statusPaused", "Sessão Pausada") :
+               room.status === "confirming" ? t("rooms.room.statusConfirming", "Confirmando Reinício") :
+               room.status === "restarting" ? t("rooms.room.statusRestarting", "Reiniciando") : t("rooms.room.statusCompleted", "Sessão Concluída")}
             </h2>
             <span className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
-              {room.status === "waiting" && <><Clock size={12} /> Aguardando início</>}
-              {room.status === "active" && <motion.span animate={{ opacity: [1, 0.5, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-green-400" /> Em andamento</motion.span>}
-              {room.status === "paused" && <motion.span animate={{ opacity: [1, 0.5, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" /> Pausada</motion.span>}
-              {room.status === "confirming" && <motion.span animate={{ opacity: [1, 0.5, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" /> Confirmando</motion.span>}
-              {room.status === "restarting" && <motion.span animate={{ opacity: [1, 0.5, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" /> Reiniciando</motion.span>}
-              {room.status === "completed" && <><CheckCircle size={12} className="text-green-400" /> Concluída</>}
+              {room.status === "waiting" && <><Clock size={12} /> {t("rooms.room.pillWaiting", "Aguardando início")}</>}
+              {room.status === "active" && <motion.span animate={{ opacity: [1, 0.5, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-green-400" /> {t("rooms.room.pillActive", "Em andamento")}</motion.span>}
+              {room.status === "paused" && <motion.span animate={{ opacity: [1, 0.5, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" /> {t("rooms.room.pillPaused", "Pausada")}</motion.span>}
+              {room.status === "confirming" && <motion.span animate={{ opacity: [1, 0.5, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" /> {t("rooms.status.confirming", "Confirmando")}</motion.span>}
+              {room.status === "restarting" && <motion.span animate={{ opacity: [1, 0.5, 1] }} transition={{ duration: 1.5, repeat: Infinity }} className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" /> {t("rooms.status.restarting", "Reiniciando")}</motion.span>}
+              {room.status === "completed" && <><CheckCircle size={12} className="text-green-400" /> {t("rooms.status.completed", "Concluída")}</>}
             </span>
           </div>
 
           {/* Participants row + invite slot */}
           <div className="mb-6">
-            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-3 block">Participantes</span>
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-3 block">{t("rooms.room.participants", "Participantes")}</span>
             <div className="flex items-center gap-3 flex-wrap">
               {room.participants.map((p) => {
                 return (
                   <div key={p.id} className="flex flex-col items-center gap-1">
                     <RoomAvatar profile={p.profile} energyType={p.selectedEnergyType} size={44} muted={p.sessionStatus === "left"} dimmed={p.sessionStatus === "left"} />
                     <span className="text-[9px] text-[var(--text-muted)] max-w-[52px] truncate">{p.profile?.displayName || "Anônimo"}</span>
-                    {(p.sessionStatus === "completed") && <span className="text-[9px] text-green-400">Concluiu</span>}
-                    {p.sessionStatus === "left" && <span className="text-[9px] text-red-400">Saiu</span>}
-                    {p.sessionStatus === "focusing" && <span className="text-[9px] text-cyan-200">{paused ? "Pausado" : "Focando"}</span>}
+                    {(p.sessionStatus === "completed") && <span className="text-[9px] text-green-400">{t("rooms.room.doneShort", "Concluiu")}</span>}
+                    {p.sessionStatus === "left" && <span className="text-[9px] text-red-400">{t("rooms.room.leftShort", "Saiu")}</span>}
+                    {p.sessionStatus === "focusing" && <span className="text-[9px] text-cyan-200">{paused ? t("rooms.room.pausedShort", "Pausado") : t("rooms.room.focusingShort", "Focando")}</span>}
                   </div>
                 );
               })}
               {/* "+" invite slot — only meaningful while the room is live */}
               {(room.status === "waiting" || room.status === "active" || room.status === "paused" || room.status === "confirming") && (
-                <button onClick={shareRoom} className="flex flex-col items-center gap-1" title="Convidar">
+                <button onClick={shareRoom} className="flex flex-col items-center gap-1" title={t("rooms.room.invite", "Convidar")}>
                   <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
                     className="w-11 h-11 rounded-full border-2 border-dashed border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors">
                     <UserPlus size={18} />
                   </motion.div>
-                  <span className="text-[9px] text-[var(--text-faint)]">Convidar</span>
+                  <span className="text-[9px] text-[var(--text-faint)]">{t("rooms.room.invite", "Convidar")}</span>
                 </button>
               )}
               {room.participants.length === 0 && (
-                <p className="text-[10px] text-[var(--text-muted)] mt-1">Compartilhe o código com seus amigos para começar.</p>
+                <p className="text-[10px] text-[var(--text-muted)] mt-1">{t("rooms.room.shareCodeHint", "Compartilhe o código com seus amigos para começar.")}</p>
               )}
             </div>
           </div>
 
           {isHost && ownerRequests.length > 0 && (
             <div className="mb-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-4">
-              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-3 block">Solicitações de entrada</span>
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-3 block">{t("rooms.room.joinRequests", "Solicitações de entrada")}</span>
               <div className="space-y-2">
                 {ownerRequests.map((joinRequest) => (
                   <div key={joinRequest.id} className="flex items-center gap-3">
                     <RoomAvatar profile={joinRequest.requester} size={34} />
                     <span className="text-sm text-[var(--text)] flex-1 truncate">{joinRequest.requester?.displayName || "Anônimo"}</span>
-                    <button onClick={() => api.respondToFocusRoomRequest(room.id, joinRequest.id, "accept").then(() => setOwnerRequests((items) => items.filter((item) => item.id !== joinRequest.id))).catch((err: unknown) => setError(err instanceof Error ? err.message : "Erro ao aceitar"))} className="rounded-lg bg-green-500/15 px-3 py-1.5 text-xs text-green-400">Aceitar</button>
-                    <button onClick={() => api.respondToFocusRoomRequest(room.id, joinRequest.id, "reject").then(() => setOwnerRequests((items) => items.filter((item) => item.id !== joinRequest.id))).catch((err: unknown) => setError(err instanceof Error ? err.message : "Erro ao recusar"))} className="rounded-lg bg-red-500/15 px-3 py-1.5 text-xs text-red-400">Recusar</button>
+                    <button onClick={() => api.respondToFocusRoomRequest(room.id, joinRequest.id, "accept").then(() => setOwnerRequests((items) => items.filter((item) => item.id !== joinRequest.id))).catch((err: unknown) => setError(err instanceof Error ? err.message : t("rooms.errors.accept", "Erro ao aceitar")))} className="rounded-lg bg-green-500/15 px-3 py-1.5 text-xs text-green-400">{t("rooms.actions.accept", "Aceitar")}</button>
+                    <button onClick={() => api.respondToFocusRoomRequest(room.id, joinRequest.id, "reject").then(() => setOwnerRequests((items) => items.filter((item) => item.id !== joinRequest.id))).catch((err: unknown) => setError(err instanceof Error ? err.message : t("rooms.errors.decline", "Erro ao recusar")))} className="rounded-lg bg-red-500/15 px-3 py-1.5 text-xs text-red-400">{t("rooms.actions.decline", "Recusar")}</button>
                   </div>
                 ))}
               </div>
@@ -1466,28 +1646,28 @@ export default function FocusRoomsPage() {
                 remainingSeconds={Math.ceil((sharedRemainingMs ?? 0) / 1000)}
                 active={running}
                 paused={paused}
-                pausedLabel="pausada"
-                runningLabel={roomGracePeriod ? "PERÍODO DE CANCELAMENTO" : "em andamento"}
+                pausedLabel={t("rooms.room.pausedLabel", "pausada")}
+                runningLabel={roomGracePeriod ? t("rooms.room.graceLabel", "PERÍODO DE CANCELAMENTO") : t("rooms.room.runningLabel", "em andamento")}
               />
               {paused && (
                 <span className="mt-1 flex items-center gap-1 text-[10px] text-amber-400">
-                  <Pause size={11} /> O anfitrião pausou a sessão
+                  <Pause size={11} /> {t("rooms.room.hostPaused", "O anfitrião pausou a sessão")}
                 </span>
               )}
               {room.status === "waiting" && !isHost && (
-                <span className="mt-1 text-[10px] text-[var(--text-muted)]">Duração definida pelo anfitrião</span>
+                <span className="mt-1 text-[10px] text-[var(--text-muted)]">{t("rooms.room.hostDuration", "Duração definida pelo anfitrião")}</span>
               )}
             </div>
 
             <div className="mt-4 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-              <span className="italic">toque no círculo para trocar sua energia</span>
+              <span className="italic">{t("rooms.room.tapCircle", "toque no círculo para trocar sua energia")}</span>
             </div>
           </div>
 
           {/* Live progress panel — active/paused session */}
           {(room.status === "active" || room.status === "paused" || room.status === "confirming") && room.participants.length > 0 && (
             <div className="mt-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-4">
-              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-3 block">Progresso da sala</span>
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-3 block">{t("rooms.room.progress", "Progresso da sala")}</span>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {room.participants.map((p) => {
                   const isMe = p.profileId === myProfileId;
@@ -1517,7 +1697,7 @@ export default function FocusRoomsPage() {
                       <div className="min-w-0">
                         <p className="text-[10px] font-medium text-[var(--text)] truncate">{p.profile?.displayName || "Anônimo"}{isMe ? " (você)" : ""}</p>
                         <p className="text-[8px]" style={{ color }}>
-                          {p.sessionStatus === "left" ? "Desistiu" : p.sessionStatus === "completed" ? "Concluído" : room.status === "confirming" ? (p.restartChoice === "confirmed" ? "Confirmado" : "Aguardando") : `${Math.round(prog)}%`}
+                          {p.sessionStatus === "left" ? t("rooms.room.gaveUp", "Desistiu") : p.sessionStatus === "completed" ? t("rooms.room.done", "Concluído") : room.status === "confirming" ? (p.restartChoice === "confirmed" ? t("rooms.room.confirmed", "Confirmado") : t("rooms.room.awaiting", "Aguardando")) : `${Math.round(prog)}%`}
                         </p>
                       </div>
                     </div>
@@ -1536,15 +1716,15 @@ export default function FocusRoomsPage() {
                 className="mt-6 rounded-2xl border p-4 flex flex-col items-center gap-3 text-center"
                 style={{ borderColor: `${ENERGY_CONFIGS[myEnergy as EnergyType].accent}33`, background: `${ENERGY_CONFIGS[myEnergy as EnergyType].accent}0f` }}
               >
-                <span className="text-xs uppercase tracking-widest text-[var(--text-faint)]">Sessão concluída!</span>
+                <span className="text-xs uppercase tracking-widest text-[var(--text-faint)]">{t("rooms.completion.title", "Sessão concluída!")}</span>
                 <div className="flex items-center gap-2">
                   <CoinIcon size={18} />
-                  <span className="font-mono font-bold text-[#ffb86b] text-lg">+{lastCoins} moedas</span>
+                  <span className="font-mono font-bold text-[#ffb86b] text-lg">{"+" + lastCoins + " " + t("rooms.completion.coins", "moedas")}</span>
                 </div>
-                <p className="text-[10px] text-[var(--text-muted)]">Sua energia foi plantada no seu Meu Jardim e conta para seus objetivos e quests diárias.</p>
+                <p className="text-[10px] text-[var(--text-muted)]">{t("rooms.completion.planted", "Sua energia foi plantada no seu Meu Jardim e conta para seus objetivos e quests diárias.")}</p>
                 <button onClick={() => setShowCompletion(false)} className="rounded-full px-6 py-2 text-sm font-bold text-[var(--bg-primary)] hover:opacity-90 transition-opacity"
                   style={{ background: ENERGY_CONFIGS[myEnergy as EnergyType].accent }}>
-                  Resgatar moedas
+                  {t("rooms.completion.claim", "Resgatar moedas")}
                 </button>
               </motion.div>
             )}
@@ -1557,17 +1737,17 @@ export default function FocusRoomsPage() {
             {room.status === "waiting" && isHost && (
               <div className="space-y-2">
                 <motion.button onClick={handleStartRoom} disabled={loadingAction !== null} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} className="primary-button w-full">
-                  {loadingAction === "starting" ? <Loader2 size={16} className="animate-spin" /> : <><Play size={16} /> Iniciar sessão para todos</>}
+                  {loadingAction === "starting" ? <Loader2 size={16} className="animate-spin" /> : <><Play size={16} /> {t("rooms.room.startForAll", "Iniciar sessão para todos")}</>}
                 </motion.button>
                 <button onClick={handleLeaveRoom} disabled={loadingAction === "leaving"} className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-4 py-2.5 text-sm text-[var(--text-muted)] hover:text-red-400 transition-colors">
-                  {loadingAction === "leaving" ? <Loader2 size={16} className="animate-spin mx-auto" /> : "Sair da Sala"}
+                  {loadingAction === "leaving" ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("rooms.room.leave", "Sair da Sala")}
                 </button>
               </div>
             )}
             {room.status === "waiting" && !isHost && myParticipant && (
               <div className="flex flex-col items-center gap-2 py-3">
                 <motion.div animate={{ opacity: [0.5, 1, 0.5] }} transition={{ duration: 1.6, repeat: Infinity }} className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-                  <Loader2 size={14} className="animate-spin" /> Aguardando o anfitrião iniciar...
+                  <Loader2 size={14} className="animate-spin" /> {t("rooms.room.waitingHost", "Aguardando o anfitrião iniciar...")}
                 </motion.div>
               </div>
             )}
@@ -1576,7 +1756,7 @@ export default function FocusRoomsPage() {
               <>
                 {myParticipant?.sessionStatus === "completed" && (
                   <div className="text-center text-[10px] text-green-400 flex items-center gap-1 justify-center">
-                    <CheckCircle size={12} /> Você concluiu esta sessão
+                    <CheckCircle size={12} /> {t("rooms.room.youCompleted", "Você concluiu esta sessão")}
                   </div>
                 )}
                 {(room.status === "active" || room.status === "paused") && myParticipant?.sessionStatus === "focusing" && (
@@ -1593,7 +1773,7 @@ export default function FocusRoomsPage() {
                       ? <Loader2 size={16} className="animate-spin" />
                       : roomGracePeriod
                         ? <>
-                            <span>Cancelar ({roomGraceSecondsRemaining}s)</span>
+                            <span>{t("rooms.room.cancelGrace", "Cancelar") + ` (${roomGraceSecondsRemaining}s)`}</span>
                             <svg aria-hidden="true" className="-rotate-90" width="18" height="18" viewBox="0 0 24 24">
                               <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity=".22" strokeWidth="2" />
                               <circle
@@ -1603,7 +1783,7 @@ export default function FocusRoomsPage() {
                               />
                             </svg>
                           </>
-                        : <><X size={15} /> Desistir da sessão</>}
+                        : <><X size={15} /> {t("rooms.room.giveUpSession", "Desistir da sessão")}</>}
                   </button>
                 )}
               </>
@@ -1622,19 +1802,19 @@ export default function FocusRoomsPage() {
                     whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
                     className="primary-button w-full"
                   >
-                    {loadingAction === "restarting" ? <Loader2 size={16} className="animate-spin" /> : <><Play size={16} /> Jogar novamente</>}
+                    {loadingAction === "restarting" ? <Loader2 size={16} className="animate-spin" /> : <><Play size={16} /> {t("rooms.room.playAgain", "Jogar novamente")}</>}
                   </motion.button>
                   <button onClick={handleLeaveRoom} disabled={loadingAction === "leaving"} className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-4 py-2.5 text-sm text-[var(--text-muted)] hover:text-red-400 transition-colors">
-                    {loadingAction === "leaving" ? <Loader2 size={16} className="animate-spin mx-auto" /> : "Sair da Sala"}
+                    {loadingAction === "leaving" ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("rooms.room.leave", "Sair da Sala")}
                   </button>
                 </div>
               ) : (
                 <div className="space-y-2">
                   <motion.div animate={{ opacity: [0.5, 1, 0.5] }} transition={{ duration: 1.6, repeat: Infinity }} className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-                    <Loader2 size={14} className="animate-spin" /> Aguardando o anfitrião iniciar outra sessão...
+                    <Loader2 size={14} className="animate-spin" /> {t("rooms.room.waitingHostRestart", "Aguardando o anfitrião iniciar outra sessão...")}
                   </motion.div>
                   <button onClick={handleLeaveRoom} disabled={loadingAction === "leaving"} className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-4 py-2.5 text-sm text-[var(--text-muted)] hover:text-red-400 transition-colors">
-                    {loadingAction === "leaving" ? <Loader2 size={16} className="animate-spin mx-auto" /> : "Sair da Sala"}
+                    {loadingAction === "leaving" ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("rooms.room.leave", "Sair da Sala")}
                   </button>
                 </div>
               )
@@ -1650,20 +1830,20 @@ export default function FocusRoomsPage() {
                 <div className="space-y-2">
                   <motion.div animate={{ opacity: [0.5, 1, 0.5] }} transition={{ duration: 1.6, repeat: Infinity }} className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
                     <Loader2 size={14} className="animate-spin" />
-                    {`Aguardando confirmações (${room.participants.filter((p) => p.sessionStatus !== "left" && p.restartChoice === "confirmed").length}/${room.participants.filter((p) => p.sessionStatus !== "left").length})...`}
+                    {t("rooms.room.awaitingConfirmations", "Aguardando confirmações") + ` (${room.participants.filter((p) => p.sessionStatus !== "left" && p.restartChoice === "confirmed").length}/${room.participants.filter((p) => p.sessionStatus !== "left").length})...`}
                   </motion.div>
                   <button onClick={handleCancelRestart} disabled={loadingAction === "restart-cancel"} className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-4 py-2.5 text-sm text-[var(--text-muted)] hover:text-red-400 transition-colors">
-                    {loadingAction === "restart-cancel" ? <Loader2 size={16} className="animate-spin mx-auto" /> : "Cancelar reinício"}
+                    {loadingAction === "restart-cancel" ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("rooms.room.cancelRestart", "Cancelar reinício")}
                   </button>
                 </div>
               ) : myParticipant?.restartChoice === "confirmed" ? (
                 <motion.div animate={{ opacity: [0.5, 1, 0.5] }} transition={{ duration: 1.6, repeat: Infinity }} className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-                  <Loader2 size={14} className="animate-spin" /> Confirmado! Aguardando os demais participantes...
+                  <Loader2 size={14} className="animate-spin" /> {t("rooms.room.confirmedWaitingOthers", "Confirmado! Aguardando os demais participantes...")}
                 </motion.div>
               ) : (
                 <div className="space-y-2">
                   <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-3 text-sm text-[var(--text)]">
-                    O anfitrião quer jogar novamente — nova sessão de {room.durationMinutes} min. Confirme para participar ou cancele para sair da sala.
+                    {t("rooms.restartPrompt.prefix", "O anfitrião quer jogar novamente — nova sessão de ") + room.durationMinutes + t("rooms.restartPrompt.suffix", " min. Confirme para participar ou cancele para sair da sala.")}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <motion.button
@@ -1672,14 +1852,14 @@ export default function FocusRoomsPage() {
                       whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
                       className="primary-button"
                     >
-                      {loadingAction === "restart-accept" ? <Loader2 size={16} className="animate-spin" /> : <><Check size={16} /> Confirmar</>}
+                      {loadingAction === "restart-accept" ? <Loader2 size={16} className="animate-spin" /> : <><Check size={16} /> {t("rooms.actions.confirm", "Confirmar")}</>}
                     </motion.button>
                     <button
                       onClick={() => handleRespondRestart(false)}
                       disabled={loadingAction !== null}
                       className="w-full rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400 font-medium flex items-center justify-center gap-2 transition-colors hover:bg-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {loadingAction === "restart-decline" ? <Loader2 size={16} className="animate-spin" /> : <><X size={16} /> Cancelar e sair</>}
+                      {loadingAction === "restart-decline" ? <Loader2 size={16} className="animate-spin" /> : <><X size={16} /> {t("rooms.room.cancelAndLeave", "Cancelar e sair")}</>}
                     </button>
                   </div>
                 </div>
@@ -1696,20 +1876,20 @@ export default function FocusRoomsPage() {
                 <div className="space-y-2">
                   <motion.div animate={{ opacity: [0.5, 1, 0.5] }} transition={{ duration: 1.6, repeat: Infinity }} className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
                     <Loader2 size={14} className="animate-spin" />
-                    {`Aguardando confirmações (${room.participants.filter((p) => p.sessionStatus !== "left" && p.restartChoice === "confirmed").length}/${room.participants.filter((p) => p.sessionStatus !== "left").length})...`}
+                    {t("rooms.room.awaitingConfirmations", "Aguardando confirmações") + ` (${room.participants.filter((p) => p.sessionStatus !== "left" && p.restartChoice === "confirmed").length}/${room.participants.filter((p) => p.sessionStatus !== "left").length})...`}
                   </motion.div>
                   <button onClick={handleCancelRestart} disabled={loadingAction === "restart-cancel"} className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-4 py-2.5 text-sm text-[var(--text-muted)] hover:text-red-400 transition-colors">
-                    {loadingAction === "restart-cancel" ? <Loader2 size={16} className="animate-spin mx-auto" /> : "Cancelar reinício"}
+                    {loadingAction === "restart-cancel" ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("rooms.room.cancelRestart", "Cancelar reinício")}
                   </button>
                 </div>
               ) : myParticipant?.restartChoice === "confirmed" ? (
                 <motion.div animate={{ opacity: [0.5, 1, 0.5] }} transition={{ duration: 1.6, repeat: Infinity }} className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-                  <Loader2 size={14} className="animate-spin" /> Confirmado! Aguardando os demais participantes...
+                  <Loader2 size={14} className="animate-spin" /> {t("rooms.room.confirmedWaitingOthers", "Confirmado! Aguardando os demais participantes...")}
                 </motion.div>
               ) : (
                 <div className="space-y-2">
                   <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-3 text-sm text-[var(--text)]">
-                    O anfitrião quer jogar novamente — nova sessão de {room.durationMinutes} min. Confirme para participar ou cancele para sair da sala.
+                    {t("rooms.restartPrompt.prefix", "O anfitrião quer jogar novamente — nova sessão de ") + room.durationMinutes + t("rooms.restartPrompt.suffix", " min. Confirme para participar ou cancele para sair da sala.")}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <motion.button
@@ -1718,14 +1898,14 @@ export default function FocusRoomsPage() {
                       whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
                       className="primary-button"
                     >
-                      {loadingAction === "restart-accept" ? <Loader2 size={16} className="animate-spin" /> : <><Check size={16} /> Confirmar</>}
+                      {loadingAction === "restart-accept" ? <Loader2 size={16} className="animate-spin" /> : <><Check size={16} /> {t("rooms.actions.confirm", "Confirmar")}</>}
                     </motion.button>
                     <button
                       onClick={() => handleRespondRestart(false)}
                       disabled={loadingAction !== null}
                       className="w-full rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400 font-medium flex items-center justify-center gap-2 transition-colors hover:bg-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {loadingAction === "restart-decline" ? <Loader2 size={16} className="animate-spin" /> : <><X size={16} /> Cancelar e sair</>}
+                      {loadingAction === "restart-decline" ? <Loader2 size={16} className="animate-spin" /> : <><X size={16} /> {t("rooms.room.cancelAndLeave", "Cancelar e sair")}</>}
                     </button>
                   </div>
                 </div>
@@ -1753,9 +1933,9 @@ export default function FocusRoomsPage() {
                     {(loadingAction === "pausing" || loadingAction === "resuming") ? (
                       <Loader2 size={16} className="animate-spin" />
                     ) : paused ? (
-                      <><Play size={15} /> Retomar sessão</>
+                      <><Play size={15} /> {t("rooms.room.resume", "Retomar sessão")}</>
                     ) : (
-                      <><Pause size={15} /> Pausar sessão</>
+                      <><Pause size={15} /> {t("rooms.room.pause", "Pausar sessão")}</>
                     )}
                   </motion.button>
                   <button
@@ -1767,19 +1947,19 @@ export default function FocusRoomsPage() {
                     {loadingAction === "stopping" || loadingAction === "cancelling"
                       ? <Loader2 size={15} className="animate-spin" />
                       : roomGracePeriod
-                        ? <><X size={14} /> Cancelar ({roomGraceSecondsRemaining}s)</>
-                        : <><Square size={14} /> Desistir</>}
+                        ? <><X size={14} /> {t("rooms.room.cancelGrace", "Cancelar") + ` (${roomGraceSecondsRemaining}s)`}</>
+                        : <><Square size={14} /> {t("rooms.room.giveUp", "Desistir")}</>}
                   </button>
                 </div>
                 <p className="text-center text-[10px] text-[var(--text-faint)]">
-                  Você é o anfitrião. Pausar/retomar afeta todos na sala; parar encerra apenas a sua própria sessão — a sala continua para os outros participantes.
+                  {t("rooms.room.hostNote", "Você é o anfitrião. Pausar/retomar afeta todos na sala; parar encerra apenas a sua própria sessão — a sala continua para os outros participantes.")}
                 </p>
               </div>
             )}
 
             {room.status === "waiting" && !isHost && (
               <button onClick={handleLeaveRoom} disabled={loadingAction === "leaving"} className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-4 py-2.5 text-sm text-[var(--text-muted)] hover:text-red-400 transition-colors">
-                {loadingAction === "leaving" ? <Loader2 size={16} className="animate-spin mx-auto" /> : "Sair da Sala"}
+                {loadingAction === "leaving" ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("rooms.room.leave", "Sair da Sala")}
               </button>
             )}
           </div>
@@ -1817,7 +1997,7 @@ export default function FocusRoomsPage() {
             className="mb-8 flex items-center gap-3"
           >
             <Sparkles size={18} className="text-[var(--accent)]" />
-            <span className="font-display text-xl font-semibold tracking-[-0.04em]">Salas de Foco</span>
+            <span className="font-display text-xl font-semibold tracking-[-0.04em]">{t("rooms.title", "Salas de Foco")}</span>
           </motion.header>
         )}
 
@@ -1832,7 +2012,7 @@ export default function FocusRoomsPage() {
         {roomConnectionLost && pageState === "room" && (
           <motion.div role="status" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
             className="mt-4 rounded-lg border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
-            A sala perdeu a conexão. Reconectando e sincronizando o estado…
+            {t("rooms.errors.connectionLost", "A sala perdeu a conexão. Reconectando e sincronizando o estado…")}
           </motion.div>
         )}
         {successMessage && (
@@ -1845,21 +2025,21 @@ export default function FocusRoomsPage() {
         {showDeleteConfirm && roomToDelete && (
           <Modal onClose={() => { setShowDeleteConfirm(false); setRoomToDelete(null); }}>
             <div className="glass-card w-full max-w-sm p-6">
-              <h3 className="font-display text-lg mb-2">Excluir sala?</h3>
+              <h3 className="font-display text-lg mb-2">{t("rooms.deleteModal.title", "Excluir sala?")}</h3>
               <p className="text-sm text-[var(--text-muted)] mb-1">
-                Tem certeza que deseja excluir a sala <span className="font-mono font-medium text-[var(--text)]">{roomToDelete.code}</span>?
+                {t("rooms.deleteModal.confirmPrefix", "Tem certeza que deseja excluir a sala")} <span className="font-mono font-medium text-[var(--text)]">{roomToDelete.code}</span>?
               </p>
               <p className="text-xs text-[var(--text-faint)] mb-6">
-                Todos os participantes serão removidos. Esta ação é permanente.
+                {t("rooms.deleteModal.warning", "Todos os participantes serão removidos. Esta ação é permanente.")}
               </p>
               <div className="flex gap-3">
                 <button onClick={() => { setShowDeleteConfirm(false); setRoomToDelete(null); }}
                   className="flex-1 rounded-xl border border-[var(--border-subtle)] px-4 py-2.5 text-sm text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] transition-colors">
-                  Cancelar
+                  {t("rooms.actions.cancel", "Cancelar")}
                 </button>
                 <button onClick={handleDeleteRoom} disabled={loadingAction === "deleting"}
                   className="flex-1 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-400 font-medium hover:bg-red-500/20 transition-colors disabled:opacity-50">
-                  {loadingAction === "deleting" ? <Loader2 size={16} className="animate-spin mx-auto" /> : "Excluir"}
+                  {loadingAction === "deleting" ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("rooms.room.delete", "Excluir")}
                 </button>
               </div>
             </div>
@@ -1870,20 +2050,20 @@ export default function FocusRoomsPage() {
           <Modal onClose={() => setShowStopConfirm(false)}>
             <div className="glass-card w-full max-w-sm p-6">
               <h3 className="font-display text-lg mb-2 text-center">
-                Tem certeza que quer desistir? Sua energia vai se apagar. 💔
+                {t("rooms.stopModal.title", "Tem certeza que quer desistir? Sua energia vai se apagar. 💔")}
               </h3>
               <p className="text-sm text-[var(--text-muted)] mb-6">
-                A sala continua para os outros participantes, mas esta sessão ficará registrada como desistência sem recompensas.
+                {t("rooms.stopModal.body", "A sala continua para os outros participantes, mas esta sessão ficará registrada como desistência sem recompensas.")}
               </p>
               <div className="flex gap-3">
                 <button onClick={() => setShowStopConfirm(false)}
                   className="flex-1 rounded-xl px-4 py-2.5 text-sm font-bold text-[var(--bg-primary)] transition-colors"
                   style={{ background: "var(--accent)" }}>
-                  Continuar focando
+                  {t("rooms.stopModal.keepFocusing", "Continuar focando")}
                 </button>
                 <button onClick={currentRoom.hostProfileId === myProfileId ? handleStopRoom : confirmGiveUp} disabled={loadingAction === "stopping" || loadingAction === "givingup"}
                   className="flex-1 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-400 font-medium hover:bg-red-500/20 transition-colors disabled:opacity-50">
-                  {loadingAction === "stopping" || loadingAction === "givingup" ? <Loader2 size={16} className="animate-spin mx-auto" /> : "Desistir"}
+                  {loadingAction === "stopping" || loadingAction === "givingup" ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("rooms.room.giveUp", "Desistir")}
                 </button>
               </div>
             </div>
@@ -1898,19 +2078,19 @@ export default function FocusRoomsPage() {
           currentRoom.participants.find((p) => p.profileId === myProfileId && p.sessionStatus !== "left")?.restartChoice === "pending" && (
           <Modal onClose={() => { /* must be answered via Confirmar/Cancelar */ }}>
             <div className="glass-card w-full max-w-sm p-6">
-              <h3 className="font-display text-lg mb-2">Jogar novamente?</h3>
+              <h3 className="font-display text-lg mb-2">{t("rooms.playAgainModal.title", "Jogar novamente?")}</h3>
               <p className="text-sm text-[var(--text-muted)] mb-6">
-                O anfitrião quer iniciar outra sessão de {currentRoom.durationMinutes} min nesta sala. Confirme para participar ou cancele para sair.
+                {t("rooms.playAgainModal.bodyPrefix", "O anfitrião quer iniciar outra sessão de ") + currentRoom.durationMinutes + t("rooms.playAgainModal.bodySuffix", " min nesta sala. Confirme para participar ou cancele para sair.")}
               </p>
               <div className="flex gap-3">
                 <button onClick={() => handleRespondRestart(false)} disabled={loadingAction !== null}
                   className="flex-1 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-400 font-medium hover:bg-red-500/20 transition-colors disabled:opacity-50">
-                  {loadingAction === "restart-decline" ? <Loader2 size={16} className="animate-spin mx-auto" /> : "Cancelar"}
+                  {loadingAction === "restart-decline" ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("rooms.actions.cancel", "Cancelar")}
                 </button>
                 <button onClick={() => handleRespondRestart(true)} disabled={loadingAction !== null}
                   className="flex-1 rounded-xl px-4 py-2.5 text-sm font-bold text-[var(--bg-primary)] transition-opacity hover:opacity-90 disabled:opacity-50"
                   style={{ background: "var(--accent)" }}>
-                  {loadingAction === "restart-accept" ? <Loader2 size={16} className="animate-spin mx-auto" /> : "Confirmar"}
+                  {loadingAction === "restart-accept" ? <Loader2 size={16} className="animate-spin mx-auto" /> : t("rooms.actions.confirm", "Confirmar")}
                 </button>
               </div>
             </div>
@@ -1922,7 +2102,7 @@ export default function FocusRoomsPage() {
             open={showShare}
             onClose={() => setShowShare(false)}
             roomCode={currentRoom.code}
-            roomName="Sala de Foco"
+            roomName={t("rooms.room.defaultName", "Sala de Foco")}
           />
         )}
 

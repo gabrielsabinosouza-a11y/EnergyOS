@@ -30,6 +30,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { useLanguage } from "@/lib/language-context";
 
 interface RecurringDailyTasksProps {
   coins: number;
@@ -50,6 +51,7 @@ function SortableHabitRow({
   onDelete: (id: number) => void;
   onEdit: (task: UserDailyTask) => void;
 }) {
+  const { t } = useLanguage();
   const [progressOpen, setProgressOpen] = useState(false);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
@@ -83,7 +85,7 @@ function SortableHabitRow({
         {...attributes}
         {...listeners}
         className="shrink-0 cursor-grab text-[var(--text-faint)] hover:text-[var(--text-muted)] active:cursor-grabbing"
-        aria-label="Reordenar hábito"
+        aria-label={t("dashboard.reorderHabit", "Reordenar hábito")}
       >
         <GripVertical size={14} />
       </button>
@@ -119,7 +121,7 @@ function SortableHabitRow({
           >
             <Plus size={12} />
             <span>{task.completedCount}/{task.dailyTarget}</span>
-            {task.isCompleted && <Check size={11} aria-label="Meta concluída" />}
+            {task.isCompleted && <Check size={11} aria-label={t("dashboard.goalDoneAria", "Meta concluída")} />}
           </button>
           <AnimatePresence>
           {progressOpen && task.dailyTarget > 1 && <motion.div
@@ -145,7 +147,7 @@ function SortableHabitRow({
             </div>
             <div className="mb-2 flex items-baseline justify-between gap-2">
               <span className="font-mono text-sm font-semibold">{task.completedCount} de {task.dailyTarget} check-ins</span>
-              <span className="text-[10px] text-[var(--text-muted)]">{remainingCount === 0 ? "Concluído" : remainingCount + " restante" + (remainingCount === 1 ? "" : "s")}</span>
+              <span className="text-[10px] text-[var(--text-muted)]">{remainingCount === 0 ? t("dashboard.habitRemainingDone", "Concluído") : remainingCount + " " + (remainingCount === 1 ? t("dashboard.remainingSingular", "restante") : t("dashboard.remainingPlural", "restantes"))}</span>
             </div>
             <div className="mb-3 h-2 overflow-hidden rounded-full bg-white/[0.08] shadow-inner">
               <motion.div
@@ -181,14 +183,14 @@ function SortableHabitRow({
         <button
           onClick={() => onEdit(task)}
           className="icon-button small !h-6 !w-6 text-[var(--text-faint)] hover:text-[var(--text)]"
-          aria-label="Editar hábito"
+          aria-label={t("dashboard.editHabit", "Editar hábito")}
         >
           <Pencil size={10} />
         </button>
         <button
           onClick={() => onDelete(task.id)}
           className="icon-button small !h-6 !w-6 text-red-400/60 hover:text-red-400"
-          aria-label="Excluir hábito"
+          aria-label={t("dashboard.deleteHabit", "Excluir hábito")}
         >
           <Trash2 size={10} />
         </button>
@@ -198,6 +200,7 @@ function SortableHabitRow({
 }
 
 export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: RecurringDailyTasksProps) {
+  const { t } = useLanguage();
   const { refresh: refreshQuests } = useDailyQuests();
   const { notifyReward } = useRewardNotifications();
   const [tasks, setTasks] = useState<UserDailyTask[]>([]);
@@ -233,7 +236,7 @@ export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: Recurrin
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Não foi possível carregar os hábitos.");
+          setError(err instanceof Error ? err.message : t("dashboard.errorLoadHabitsDash", "Não foi possível carregar os hábitos."));
           setLoading(false);
         }
       });
@@ -273,7 +276,7 @@ export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: Recurrin
         notifyReward({
           type: "habit",
           amount: data.xpAwarded,
-          title: "Hábito Concluído",
+          title: t("dashboard.habitCompletedTitle", "Hábito Concluído"),
           subtitle: task.title,
         });
       }
@@ -307,10 +310,10 @@ export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: Recurrin
       const data = await api.createDailyTask(payload);
       setTasks((t) => [...t, data.task]);
       setHabitCount((count) => count + 1);
-      setSaveNotice("Hábito criado.");
+      setSaveNotice(t("dashboard.habitCreatedDash", "Hábito criado."));
       setModalState(null);
     } catch (error) {
-      throw error instanceof Error ? error : new Error("Não foi possível criar o hábito.");
+      throw error instanceof Error ? error : new Error(t("dashboard.errorCreateHabit", "Não foi possível criar o hábito."));
     }
   }
 
@@ -322,7 +325,7 @@ export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: Recurrin
       setSaveNotice("Alterações salvas.");
       setModalState(null);
     } catch (error) {
-      throw error instanceof Error ? error : new Error("Não foi possível salvar as alterações.");
+      throw error instanceof Error ? error : new Error(t("dashboard.errorSaveChanges", "Não foi possível salvar as alterações."));
     }
   }
 
@@ -347,14 +350,14 @@ export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: Recurrin
       <div className="mb-5 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Check size={18} className="text-[var(--accent)]" aria-hidden="true" />
-          <span className="eyebrow muted">HÁBITOS</span>
+          <span className="eyebrow muted">{t("dashboard.habitsEyebrow", "HÁBITOS")}</span>
         </div>
         <IconButton
           onClick={() => { setSaveNotice(""); setModalState({ mode: "create" }); }}
           size="md"
           variant="secondary"
-          aria-label="Adicionar hábito"
-          title="Adicionar hábito"
+          aria-label={t("dashboard.addHabit", "Adicionar hábito")}
+          title={t("dashboard.addHabit", "Adicionar hábito")}
         >
           <Plus size={18} />
         </IconButton>
@@ -388,7 +391,7 @@ export function RecurringDailyTasks({ coins, onCoinsChange, onXpGain }: Recurrin
             type="button"
             onClick={() => setActionError(null)}
             className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold text-red-200 transition hover:bg-red-400/20"
-            aria-label="Dispensar erro"
+            aria-label={t("dashboard.dismissError", "Dispensar erro")}
           >
             OK
           </button>

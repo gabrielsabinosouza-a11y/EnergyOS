@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
-import { getProfile, upsertAndGetProfile, updateDisplayName, updatePhotoUrl, updateFeaturedAchievements, updateSeenRankTier } from "@/lib/db/profiles";
+import { getProfile, upsertAndGetProfile, updateDisplayName, updatePhotoUrl, updateFeaturedAchievements, updateSeenRankTier, updateBio } from "@/lib/db/profiles";
 import { assertObject, parseTitle, ValidationError } from "@/lib/db/validation";
 import type { UpdateFeaturedAchievementsInput } from "@/lib/profile-highlights";
 
@@ -24,6 +24,9 @@ export async function PATCH(request: NextRequest) {
     }
     if (body.displayName !== undefined) {
       return jsonOk({ user: await updateDisplayName(profileId, parseTitle(body.displayName, "Nome")) });
+    }
+    if (body.bio !== undefined) {
+      return jsonOk({ user: await updateBio(profileId, String(body.bio)) });
     }
     if (body.featuredAchievements !== undefined) {
       if (!Array.isArray(body.featuredAchievements) || body.featuredAchievements.some((id) => typeof id !== "string")) {

@@ -15,7 +15,7 @@ export interface Category {
 }
 export type MetricKind = "sleep" | "study" | "training" | "energy" | "tasks";
 
-export type UserRole = "user" | "admin";
+export type UserRole = "user" | "admin" | "owner";
 
 export interface User {
   id: string;
@@ -42,6 +42,8 @@ export interface User {
   seenRankTier?: number;
   /** Assinatura Premium ativa (badge + entitlements). */
   isPremium?: boolean;
+  /** User bio (max 100 characters). */
+  bio?: string;
 }
 
 export type FriendshipStatus = "pending" | "accepted";
@@ -884,7 +886,7 @@ export interface UserDailyTask {
   sortOrder: number;
 }
 
-export type DecorationRarity = "common" | "rare" | "epic" | "legendary";
+export type DecorationRarity = "common" | "rare" | "epic" | "legendary" | "limited";
 
 export interface AvatarDecoration {
   id: string;

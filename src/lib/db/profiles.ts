@@ -24,9 +24,10 @@ interface ProfileRow {
   times_top_1_global: number | null;
   max_rank_tier: number | null;
   seen_rank_tier: number | null;
+  bio: string | null;
 }
 
-const PROFILE_COLUMNS = `id, display_name, email, username, photo_url, created_at, last_active_at, current_streak, longest_streak, role, equipped_decoration_id, equipped_shield_design_id, has_custom_banner, banner_image_url, featured_achievements, times_top_1_global, max_rank_tier, seen_rank_tier`;
+const PROFILE_COLUMNS = `id, display_name, email, username, photo_url, created_at, last_active_at, current_streak, longest_streak, role, equipped_decoration_id, equipped_shield_design_id, has_custom_banner, banner_image_url, featured_achievements, times_top_1_global, max_rank_tier, seen_rank_tier, bio`;
 
 function mapToUser(row: ProfileRow): User {
   return {
@@ -39,7 +40,7 @@ function mapToUser(row: ProfileRow): User {
     lastActiveAt: row.last_active_at ? new Date(row.last_active_at).toISOString() : undefined,
     currentStreak: row.current_streak ?? 0,
     longestStreak: row.longest_streak ?? 0,
-    role: (row.role as "user" | "admin" | undefined) ?? "user",
+    role: (row.role as "user" | "admin" | "owner" | undefined) ?? "user",
     equippedDecorationId: row.equipped_decoration_id ?? undefined,
     equippedShieldDesignId: row.equipped_shield_design_id ?? undefined,
     hasCustomBanner: row.has_custom_banner ?? false,
@@ -48,6 +49,7 @@ function mapToUser(row: ProfileRow): User {
     timesTop1Global: Number(row.times_top_1_global ?? 0),
     maxRankTier: row.max_rank_tier ?? 1,
     seenRankTier: row.seen_rank_tier ?? 1,
+    bio: row.bio ?? undefined,
   };
 }
 
@@ -253,7 +255,35 @@ export function touchLastActive(profileId: string): void {
   void pool.query(`update profiles set last_active_at = now() where id = $1`, [profileId]).catch(() => undefined);
 }
 
-export async function getUserRole(profileId: string): Promise<"user" | "admin"> {
+/**
+ * Self-heal do papel owner: se OWNER_EMAIL estiver configurado e o e-mail
+ * (verificado no Firebase) da sessão corresponder, garante role = 'owner'.
+ * Protege a conta do criador contra perda acidental do papel — o e-mail vem
+ * da identidade autenticada no servidor, nunca de parâmetro do cliente.
+ * O trigger admin_protect_owner_profile impede rebaixamento posterior.
+ * Retorna true quando o perfil já está (ou ficou) com papel owner.
+ */
+export async function ensureOwnerRoleByEmail(email: string | null, emailVerified: boolean): Promise<boolean> {
+  const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
+  if (!ownerEmail || !email || !emailVerified) return false;
+  if (email.trim().toLowerCase() !== ownerEmail) return false;
+  try {
+    const promoted = await pool.query(
+      `update profiles set role = 'owner' where lower(email) = $1 and role <> 'owner' returning id`,
+      [ownerEmail],
+    );
+    if ((promoted.rowCount ?? 0) > 0) return true;
+    const already = await pool.query(
+      `select 1 from profiles where lower(email) = $1 and role = 'owner'`,
+      [ownerEmail],
+    );
+    return (already.rowCount ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function getUserRole(profileId: string): Promise<"user" | "admin" | "owner"> {
   parseProfileId(profileId);
   const result = await pool.query<{ role: string | null }>(
     `select role from profiles where id = $1`,
@@ -262,11 +292,11 @@ export async function getUserRole(profileId: string): Promise<"user" | "admin"> 
   // A missing row defaults to "user" instead of failing auth, so the profile
   // can be provisioned on the first request (e.g. /api/dashboard, /api/profile)
   // instead of being permanently unreachable.
-  return (result.rows[0]?.role as "user" | "admin") ?? "user";
+  return (result.rows[0]?.role as "user" | "admin" | "owner") ?? "user";
 }
 
 export interface AccountGate {
-  role: "user" | "admin";
+  role: "user" | "admin" | "owner";
   deletedAt: Date | string | null;
   bannedUntil: Date | string | null;
   banReason: string | null;
@@ -289,9 +319,24 @@ export async function getAccountGate(profileId: string): Promise<AccountGate> {
   );
   const row = result.rows[0];
   return {
-    role: (row?.role as "user" | "admin") ?? "user",
+    role: (row?.role as "user" | "admin" | "owner") ?? "user",
     deletedAt: row?.deleted_at ?? null,
     bannedUntil: row?.banned_until ?? null,
     banReason: row?.ban_reason ?? null,
   };
+}
+
+export async function updateBio(profileId: string, bio: string): Promise<User> {
+  parseProfileId(profileId);
+  const trimmed = bio.trim();
+  if (trimmed.length > 100) throw new ValidationError("Bio não pode exceder 100 caracteres.");
+  // Sanitize: remove any HTML/script tags by escaping
+  const sanitized = trimmed.replace(/[<>"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
+  const result = await pool.query<ProfileRow>(
+    `update profiles set bio = $2 where id = $1
+     returning ${PROFILE_COLUMNS}`,
+    [profileId, sanitized || null],
+  );
+  if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
+  return mapToUser(result.rows[0]);
 }

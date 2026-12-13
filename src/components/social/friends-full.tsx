@@ -36,6 +36,7 @@ import { ChatThread, ChatComposer, ConversationContextMenu, convActions } from "
 import { AvatarWithFrame } from "@/components/avatar";
 import { dmToChatMessage } from "@/types";
 import { useAuthRedirect } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/language-context";
 import { streakIconSource } from "@/lib/energy-assets";
 import { api } from "@/lib/api-client";
 import { PremiumBadge } from "@/components/premium-badge";
@@ -120,6 +121,7 @@ function FriendCard({
   onToggleFavorite: () => void;
   onContextMenu: (event: ReactMouseEvent) => void;
 }) {
+  const { t } = useLanguage();
   const active = isRecentlyActive(friend);
   return (
     <motion.article
@@ -144,7 +146,7 @@ function FriendCard({
           <p className="mt-0.5 truncate text-xs text-slate-400">{friend.username ? `@${friend.username}` : "Sua conexão no EnergyOS"}</p>
           <p className={`mt-2 flex items-center gap-1.5 text-[10px] font-medium ${active ? "text-emerald-300" : "text-slate-500"}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${active ? "bg-emerald-400" : "bg-slate-500"}`} />
-            {active ? `Ativo há ${relativeTime(friend.lastActiveAt)}` : friend.lastActiveAt ? `Visto há ${relativeTime(friend.lastActiveAt)}` : "Ainda sem atividade"}
+            {active ? t("social.activeFor", "Ativo há") + " " + relativeTime(friend.lastActiveAt) : friend.lastActiveAt ? t("social.lastSeen", "Visto há") + " " + relativeTime(friend.lastActiveAt) : t("social.noActivity", "Ainda sem atividade")}
           </p>
         </div>
         <button type="button" onClick={onToggleFavorite} aria-label={favorite ? `Remover ${friend.displayName} dos favoritos` : `Favoritar ${friend.displayName}`} aria-pressed={favorite} className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border transition ${favorite ? "border-pink-300/20 bg-pink-300/10 text-pink-300" : "border-transparent text-slate-500 hover:border-white/10 hover:bg-white/5 hover:text-pink-300"}`}>
@@ -155,14 +157,14 @@ function FriendCard({
       <div className="relative mt-4 flex items-center gap-2 border-t border-white/[.06] pt-3.5">
         <span className="inline-flex items-center gap-1.5 rounded-lg bg-orange-300/[.08] px-2.5 py-1.5 text-xs font-semibold text-orange-200">
           <Image src={streakIconSource(friend.currentStreak)} alt="" width={13} height={13} unoptimized />
-          {friend.currentStreak} <span className="font-normal text-orange-100/60">dias</span>
+          {friend.currentStreak} <span className="font-normal text-orange-100/60">{t("social.days", "dias")}</span>
         </span>
-        {friend.unreadCount > 0 && <span className="ml-auto rounded-full bg-cyan-300 px-2 py-1 text-[10px] font-bold text-[#061321]">{friend.unreadCount > 99 ? "99+" : friend.unreadCount} novas</span>}
+        {friend.unreadCount > 0 && <span className="ml-auto rounded-full bg-cyan-300 px-2 py-1 text-[10px] font-bold text-[#061321]">{friend.unreadCount > 99 ? "99+" : friend.unreadCount} {t("social.newMessages", "novas")}</span>}
       </div>
 
       <div className="relative mt-3 grid grid-cols-[1fr_auto_auto] gap-2">
         <button type="button" onClick={onChat} className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-cyan-300 px-3 text-xs font-bold text-[#061321] transition hover:bg-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200">
-          <MessageCircle size={14} /> Conversar
+          <MessageCircle size={14} /> {t("social.chat", "Conversar")}
         </button>
         <a href={`/perfil/${friend.id}`} aria-label={`Ver perfil de ${friend.displayName}`} className="grid h-9 w-9 place-items-center rounded-xl border border-white/[.08] text-slate-300 transition hover:border-cyan-200/25 hover:bg-cyan-200/[.07] hover:text-cyan-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200">
           <ArrowUpRight size={15} />
@@ -195,6 +197,7 @@ const fadeUp: Variants = {
 export default function AmigosPage({ initialChatId }: { initialChatId?: string }) {
   const { user, loading: authLoading } = useAuthRedirect({ ifGuest: "/" });
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
 
   const { friends, setFriends, setContactsError, setCurrentUserId, openConversation } = useSocialChat();
   const [requests, setRequests] = useState<FriendRequest[]>([]);
@@ -272,8 +275,8 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
         }
       }
     } catch {
-      setError("Nao foi possivel carregar os dados sociais.");
-      setContactsError("Não foi possível carregar seus contatos.");
+      setError(t("social.errors.socialData", "Nao foi possivel carregar os dados sociais."));
+      setContactsError(t("social.errors.contacts", "Não foi possível carregar seus contatos."));
     } finally {
       setLoadingData(false);
     }
@@ -413,7 +416,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
   return (
     <AppShell>
       <main className="relative min-h-screen w-full max-w-none px-4 py-7 sm:px-6 sm:py-8 lg:px-8 lg:py-10 xl:px-12">
-        <Header eyebrow="Social" title="Amigos" />
+        <Header eyebrow={t("social.friendsPage.eyebrow", "Social")} title={t("social.friends.title", "Amigos")} />
 
         <motion.section initial="hidden" animate="visible" variants={stagger} className="relative isolate mb-7 mt-3 overflow-hidden rounded-[28px] border border-cyan-200/[.11] bg-[linear-gradient(125deg,rgba(10,25,48,.96),rgba(7,18,37,.88)_52%,rgba(14,35,59,.86))] px-5 py-7 shadow-[0_25px_90px_-48px_rgba(34,211,238,.36)] sm:px-8 sm:py-9 lg:px-10">
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
@@ -422,17 +425,17 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
             <div className="absolute inset-0 opacity-[.13] [background-image:radial-gradient(rgba(190,230,255,.6)_1px,transparent_1px)] [background-size:23px_23px]" />
           </div>
           <motion.div variants={fadeUp} className="relative z-10 max-w-3xl">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-200/15 bg-cyan-200/[.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.18em] text-cyan-100/80"><Sparkles size={13} /> Sua rede em movimento</div>
-            <h1 className="font-display text-3xl font-semibold leading-[1.08] tracking-[-.045em] text-white sm:text-4xl lg:text-[3.35rem]">Conecte-se. <span className="bg-gradient-to-r from-cyan-200 via-sky-300 to-blue-400 bg-clip-text text-transparent">Evolua.</span> Cresça.</h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-slate-300/75 sm:text-base">Sua rede de crescimento dentro do EnergyOS. Celebre consistência, acompanhe seu círculo e mantenha a energia em movimento.</p>
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-cyan-200/15 bg-cyan-200/[.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.18em] text-cyan-100/80"><Sparkles size={13} /> {t("social.networkBadge", "Sua rede em movimento")}</div>
+            <h1 className="font-display text-3xl font-semibold leading-[1.08] tracking-[-.045em] text-white sm:text-4xl lg:text-[3.35rem]">{t("social.hero.part1", "Conecte-se.")} <span className="bg-gradient-to-r from-cyan-200 via-sky-300 to-blue-400 bg-clip-text text-transparent">{t("social.hero.part2", "Evolua.")}</span> {t("social.hero.part3", "Cresça.")}</h1>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-slate-300/75 sm:text-base">{t("social.friends.heroBody", "Sua rede de crescimento dentro do EnergyOS. Celebre consistência, acompanhe seu círculo e mantenha a energia em movimento.")}</p>
           </motion.div>
 
           <motion.div variants={stagger} className="relative z-10 mt-7 grid grid-cols-2 gap-2.5 sm:mt-8 sm:grid-cols-4 sm:gap-3">
             {[
-              { label: "Amigos", value: friends.length, icon: UsersRound, tint: "text-cyan-200", accent: "bg-cyan-200" },
-              { label: "Ativos · 15 min", value: activeFriends.length, icon: Radio, tint: "text-emerald-300", accent: "bg-emerald-300" },
-              { label: "Não lidas", value: unreadTotal, icon: MessageCircle, tint: "text-sky-300", accent: "bg-sky-300" },
-              { label: "Dias de sequência", value: networkStreakDays, icon: Flame, tint: "text-orange-300", accent: "bg-orange-300" },
+              { label: t("social.stats.friends", "Amigos"), value: friends.length, icon: UsersRound, tint: "text-cyan-200", accent: "bg-cyan-200" },
+              { label: t("social.stats.active", "Ativos · 15 min"), value: activeFriends.length, icon: Radio, tint: "text-emerald-300", accent: "bg-emerald-300" },
+              { label: t("social.stats.unread", "Não lidas"), value: unreadTotal, icon: MessageCircle, tint: "text-sky-300", accent: "bg-sky-300" },
+              { label: t("social.stats.streak", "Dias de sequência"), value: networkStreakDays, icon: Flame, tint: "text-orange-300", accent: "bg-orange-300" },
             ].map(({ label, value, icon: Icon, tint, accent }) => (
               <motion.div key={label} variants={fadeUp} whileHover={reduced ? undefined : { y: -3 }} className="relative overflow-hidden rounded-2xl border border-white/[.075] bg-[#061326]/55 p-3.5 backdrop-blur-xl sm:p-4">
                 <span className={`absolute inset-x-4 top-0 h-px ${accent} opacity-40`} />
@@ -463,7 +466,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
             <input
               ref={searchInputRef}
               type="text"
-              placeholder="Buscar usuarios..."
+              placeholder={t("social.searchPlaceholder", "Buscar usuarios...")}
               value={searchQuery}
               onChange={(e) => handleSearch(e.target.value)}
               onFocus={() => {
@@ -487,7 +490,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
                 className="absolute inset-x-0 z-30 mt-2 space-y-1.5 rounded-2xl border border-white/10 bg-[#071426]/95 p-2 shadow-2xl shadow-black/50 backdrop-blur-2xl"
               >
                 <p className="px-1 text-[10px] uppercase tracking-widest text-[var(--text-faint)]">
-                  {searchQuery.trim() ? "Pessoas para conhecer" : "Sugestões para sua rede"}
+                  {searchQuery.trim() ? t("social.search.people", "Pessoas para conhecer") : t("social.search.suggestions", "Sugestões para sua rede")}
                 </p>
                 {searchResults.map((r) => (
                   <motion.div
@@ -512,23 +515,23 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
                         className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-xs"
                       >
                         <UserPlus size={13} />
-                        Adicionar
+                        {t("social.add", "Adicionar")}
                       </button>
                     )}
                     {r.relation === "pending_outgoing" && (
                       <span className="flex items-center gap-1.5 rounded-lg bg-[var(--orange-bg)] px-3 py-1.5 text-xs text-[var(--orange)]">
-                        Pendente
+                        {t("social.pending", "Pendente")}
                       </span>
                     )}
                     {r.relation === "pending_incoming" && (
                       <span className="flex items-center gap-1.5 rounded-lg bg-[var(--orange-bg)] px-3 py-1.5 text-xs text-[var(--orange)]">
-                        Pendente
+                        {t("social.pending", "Pendente")}
                       </span>
                     )}
                     {r.relation === "friends" && (
                       <span className="flex items-center gap-1.5 rounded-lg bg-[var(--green-bg)] px-3 py-1.5 text-xs text-[var(--green)]">
                         <Check size={12} />
-                        Amigos
+                        {t("social.friendsBadge", "Amigos")}
                       </span>
                     )}
                   </motion.div>
@@ -549,7 +552,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
             className="mb-8"
           >
             <h2 className="mb-3 font-display text-base text-[var(--text-secondary)]">
-              Pedidos de amizade
+              {t("social.requestsTitle", "Pedidos de amizade")}
             </h2>
 
             <div className="space-y-2">
@@ -566,7 +569,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
                       {req.user.displayName}
                     </p>
                     <p className="text-[10px] text-[var(--text-faint)]">
-                      {relativeTime(req.createdAt)} atras
+                      {relativeTime(req.createdAt) + " " + t("social.ago", "atras")}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -575,14 +578,14 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
                       className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-xs"
                     >
                       <Check size={13} />
-                      Aceitar
+                      {t("social.accept", "Aceitar")}
                     </button>
                     <button
                       onClick={() => handleDecline(req.id)}
                       className="flex items-center gap-1.5 rounded-lg bg-[var(--red-bg)] px-3 py-1.5 text-xs text-[var(--red)] transition hover:brightness-110"
                     >
                       <X size={13} />
-                      Recusar
+                      {t("social.decline", "Recusar")}
                     </button>
                   </div>
                 </motion.div>
@@ -601,7 +604,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
                       {req.user.displayName}
                     </p>
                     <p className="text-[10px] text-[var(--text-faint)]">
-                      Enviado {relativeTime(req.createdAt)} atras
+                      {t("social.sent", "Enviado") + " " + relativeTime(req.createdAt) + " " + t("social.ago", "atras")}
                     </p>
                   </div>
                   <button
@@ -609,7 +612,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
                     className="flex items-center gap-1.5 rounded-lg bg-[var(--orange-bg)] px-3 py-1.5 text-xs text-[var(--orange)] transition hover:brightness-110"
                   >
                     <UserMinus size={13} />
-                    Cancelar
+                    {t("social.cancel", "Cancelar")}
                   </button>
                 </motion.div>
               ))}
@@ -619,12 +622,12 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
 
         <motion.section variants={fadeUp} initial="hidden" animate="visible" className="mb-8">
           <div className="mb-4 flex items-end justify-between gap-4">
-            <div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.2em] text-cyan-200/65">Suas conexões em destaque</p><h2 className="font-display text-xl font-semibold tracking-[-.03em] text-slate-100 sm:text-2xl">Seu círculo principal</h2></div>
-            <span className="hidden items-center gap-1.5 pb-1 text-[11px] text-slate-500 sm:flex"><Activity size={13} className="text-cyan-200/70" /> Sinais da sua rede</span>
+            <div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.2em] text-cyan-200/65">{t("social.connectionsHighlight", "Suas conexões em destaque")}</p><h2 className="font-display text-xl font-semibold tracking-[-.03em] text-slate-100 sm:text-2xl">{t("social.innerCircle", "Seu círculo principal")}</h2></div>
+            <span className="hidden items-center gap-1.5 pb-1 text-[11px] text-slate-500 sm:flex"><Activity size={13} className="text-cyan-200/70" /> {t("social.networkSignals", "Sinais da sua rede")}</span>
           </div>
           {friends.length === 0 ? (
             <div className="flex min-h-36 items-center justify-between gap-4 rounded-2xl border border-dashed border-cyan-200/15 bg-[#09182d]/50 p-5 sm:p-7">
-              <div><p className="font-semibold text-slate-100">Seu próximo capítulo começa com uma conexão.</p><p className="mt-1 text-sm text-slate-400">Busque alguém pelo nome ou username e convide para crescer junto.</p></div>
+              <div><p className="font-semibold text-slate-100">{t("social.emptyTitle", "Seu próximo capítulo começa com uma conexão.")}</p><p className="mt-1 text-sm text-slate-400">{t("social.emptyBody", "Busque alguém pelo nome ou username e convide para crescer junto.")}</p></div>
               <UsersRound size={25} className="shrink-0 text-cyan-200/60" />
             </div>
           ) : (
@@ -633,7 +636,7 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
                 <motion.button key={friend.id} variants={fadeUp} layout whileHover={reduced ? undefined : { y: -4 }} onClick={(event) => openConversation(friend, event.currentTarget)} className="group relative flex min-w-0 items-center gap-3 overflow-hidden rounded-2xl border border-cyan-200/[.12] bg-[linear-gradient(115deg,rgba(14,35,59,.88),rgba(7,18,37,.92))] p-3.5 text-left shadow-[0_12px_40px_-34px_rgba(34,211,238,.55)] transition hover:border-cyan-200/30 hover:shadow-[0_16px_45px_-30px_rgba(34,211,238,.42)]">
                   <span aria-hidden="true" className="absolute -right-5 -top-8 h-24 w-24 rounded-full bg-cyan-300/[.08] blur-2xl" />
                   <span className="relative rounded-full bg-gradient-to-br from-cyan-200/80 via-sky-300/20 to-blue-500/50 p-[2px]"><span className="block rounded-full bg-[#071225] p-[2px]"><UserAvatar user={friend} size={46} /></span><span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#0a1930] ${isRecentlyActive(friend, 15, clock) ? "bg-emerald-400" : "bg-slate-500"}`} /></span>
-                  <span className="relative min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-100">{friend.displayName}</span><span className="mt-1 flex items-center gap-1 text-[10px] text-slate-400"><Flame size={11} className="text-orange-300" /> {friend.currentStreak} dias de sequência</span></span>
+                  <span className="relative min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-100">{friend.displayName}</span><span className="mt-1 flex items-center gap-1 text-[10px] text-slate-400"><Flame size={11} className="text-orange-300" /> {friend.currentStreak} {t("social.streakDays", "dias de sequência")}</span></span>
                   <ArrowRight size={15} className="relative shrink-0 text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-cyan-200" />
                 </motion.button>
               ))}
@@ -644,14 +647,14 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
           <motion.section layout variants={fadeUp} initial="hidden" animate="visible" className="min-w-0">
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.2em] text-slate-500">Sua rede</p><h2 className="font-display text-xl font-semibold tracking-[-.03em] text-slate-100">Amigos <span className="ml-1 text-sm font-medium text-slate-500">{visibleFriends.length}</span></h2></div>
-              <label className="flex items-center gap-2 self-start rounded-xl border border-white/[.08] bg-[#09182d]/65 px-3 py-2 text-xs text-slate-400 sm:self-auto"><ArrowDownWideNarrow size={14} className="text-cyan-200/75" /><span className="sr-only">Ordenar amigos</span><select value={friendSort} onChange={(event) => setFriendSort(event.target.value as typeof friendSort)} className="bg-transparent text-xs text-slate-300 outline-none"><option value="active">Ativos recentemente</option><option value="streak">Maior sequência</option><option value="name">Nome</option></select></label>
+              <div><p className="mb-1 text-[10px] font-semibold uppercase tracking-[.2em] text-slate-500">{t("social.yourNetwork", "Sua rede")}</p><h2 className="font-display text-xl font-semibold tracking-[-.03em] text-slate-100">{t("social.stats.friends", "Amigos")} <span className="ml-1 text-sm font-medium text-slate-500">{visibleFriends.length}</span></h2></div>
+              <label className="flex items-center gap-2 self-start rounded-xl border border-white/[.08] bg-[#09182d]/65 px-3 py-2 text-xs text-slate-400 sm:self-auto"><ArrowDownWideNarrow size={14} className="text-cyan-200/75" /><span className="sr-only">Ordenar amigos</span><select value={friendSort} onChange={(event) => setFriendSort(event.target.value as typeof friendSort)} className="bg-transparent text-xs text-slate-300 outline-none"><option value="active">{t("social.sort.active", "Ativos recentemente")}</option><option value="streak">{t("social.sort.streak", "Maior sequência")}</option><option value="name">{t("social.sort.name", "Nome")}</option></select></label>
             </div>
             <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Filtrar amigos">
-              {([{ id: "all", label: "Todos" }, { id: "active", label: "Ativos" }, { id: "favorites", label: "Favoritos" }] as const).map(({ id, label }) => <button key={id} type="button" aria-pressed={friendFilter === id} onClick={() => setFriendFilter(id)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition ${friendFilter === id ? "bg-cyan-200/[.11] text-cyan-100 ring-1 ring-cyan-200/15" : "text-slate-500 hover:bg-white/[.04] hover:text-slate-300"}`}>{label}{id === "active" && <span className="ml-1.5 text-[10px] opacity-65">{activeFriends.length}</span>}</button>)}
+              {([{ id: "all", label: t("social.filter.all", "Todos") }, { id: "active", label: t("social.filter.active", "Ativos") }, { id: "favorites", label: t("social.filter.favorites", "Favoritos") }] as const).map(({ id, label }) => <button key={id} type="button" aria-pressed={friendFilter === id} onClick={() => setFriendFilter(id)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition ${friendFilter === id ? "bg-cyan-200/[.11] text-cyan-100 ring-1 ring-cyan-200/15" : "text-slate-500 hover:bg-white/[.04] hover:text-slate-300"}`}>{label}{id === "active" && <span className="ml-1.5 text-[10px] opacity-65">{activeFriends.length}</span>}</button>)}
             </div>
             {visibleFriends.length === 0 ? (
-              <div className="grid min-h-48 place-items-center rounded-2xl border border-dashed border-white/10 bg-[#09182d]/40 px-6 py-10 text-center"><div><div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-2xl border border-cyan-200/10 bg-cyan-200/[.06] text-cyan-200"><UsersRound size={19} /></div><p className="text-sm font-medium text-slate-200">{friends.length ? "Nenhuma conexão neste filtro" : "Sua rede está começando"}</p><p className="mt-1 max-w-xs text-xs leading-5 text-slate-500">{friends.length ? "Experimente outro filtro ou busque alguém pelo nome." : "Use a busca acima para encontrar pessoas e construir seu círculo."}</p></div></div>
+              <div className="grid min-h-48 place-items-center rounded-2xl border border-dashed border-white/10 bg-[#09182d]/40 px-6 py-10 text-center"><div><div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-2xl border border-cyan-200/10 bg-cyan-200/[.06] text-cyan-200"><UsersRound size={19} /></div><p className="text-sm font-medium text-slate-200">{friends.length ? t("social.filterEmpty.title", "Nenhuma conexão neste filtro") : t("social.networkStarting", "Sua rede está começando")}</p><p className="mt-1 max-w-xs text-xs leading-5 text-slate-500">{friends.length ? t("social.filterEmpty.body", "Experimente outro filtro ou busque alguém pelo nome.") : t("social.networkStartingBody", "Use a busca acima para encontrar pessoas e construir seu círculo.")}</p></div></div>
             ) : (
               <motion.div layout variants={stagger} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 <AnimatePresence mode="popLayout">{visibleFriends.map((friend) => <FriendCard key={friend.id} friend={friend} favorite={favoriteIds.has(friend.id)} reduced={!!reduced} onChat={(event) => openConversation(friend, event.currentTarget)} onToggleFavorite={() => setFavoriteIds((prev) => { const next = new Set(prev); if (next.has(friend.id)) next.delete(friend.id); else next.add(friend.id); return next; })} onContextMenu={(event) => { event.preventDefault(); setListMenu({ x: event.clientX, y: event.clientY, friend }); }} />)}</AnimatePresence>
@@ -661,17 +664,17 @@ export default function AmigosPage({ initialChatId }: { initialChatId?: string }
 
           <motion.aside initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: .15, duration: .35 }} className="space-y-4 xl:sticky xl:top-6">
             <section className="overflow-hidden rounded-2xl border border-white/[.08] bg-[#09182d]/70 p-4 backdrop-blur-xl sm:p-5">
-              <div className="mb-4 flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-slate-500">Sinal da comunidade</p><h2 className="mt-1 text-sm font-semibold text-slate-100">Pulso da sua rede</h2></div><span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-300/[.08] text-emerald-300"><Radio size={15} /></span></div>
-              <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-300/10 bg-emerald-300/[.045] px-3 py-2.5"><span className="relative flex h-2 w-2">{!reduced && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-50" />}<span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" /></span><p className="text-xs text-slate-300"><strong className="font-semibold text-emerald-200">{activeFriends.length}</strong> {activeFriends.length === 1 ? "amigo ativo" : "amigos ativos"} nos últimos 15 min</p></div>
+              <div className="mb-4 flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-slate-500">{t("social.communitySignal", "Sinal da comunidade")}</p><h2 className="mt-1 text-sm font-semibold text-slate-100">{t("social.networkPulse", "Pulso da sua rede")}</h2></div><span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-300/[.08] text-emerald-300"><Radio size={15} /></span></div>
+              <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-300/10 bg-emerald-300/[.045] px-3 py-2.5"><span className="relative flex h-2 w-2">{!reduced && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-50" />}<span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" /></span><p className="text-xs text-slate-300"><strong className="font-semibold text-emerald-200">{activeFriends.length}</strong> {activeFriends.length === 1 ? t("social.activeFriendSg", "amigo ativo") : t("social.activeFriendPl", "amigos ativos")} {t("social.last15min", "nos últimos 15 min")}</p></div>
               <div className="space-y-1">
-                {friends.filter((friend) => isRecentlyActive(friend, 15, clock)).slice(0, 4).map((friend) => <div key={friend.id} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-white/[.035]"><UserAvatar user={friend} size={30} /><div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-slate-200">{friend.displayName}</p><p className="mt-0.5 text-[10px] text-emerald-300/75">Ativo há {relativeTime(friend.lastActiveAt)}</p></div><button type="button" onClick={(event) => openConversation(friend, event.currentTarget)} aria-label={`Conversar com ${friend.displayName}`} className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-cyan-200/10 hover:text-cyan-100"><MessageCircle size={13} /></button></div>)}
-                {activeFriends.length === 0 && <p className="px-2 py-3 text-xs leading-5 text-slate-500">Quando seus amigos estiverem por aqui, você verá a presença deles neste espaço.</p>}
+                {friends.filter((friend) => isRecentlyActive(friend, 15, clock)).slice(0, 4).map((friend) => <div key={friend.id} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-white/[.035]"><UserAvatar user={friend} size={30} /><div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-slate-200">{friend.displayName}</p><p className="mt-0.5 text-[10px] text-emerald-300/75">{t("social.activeFor", "Ativo há")} {relativeTime(friend.lastActiveAt)}</p></div><button type="button" onClick={(event) => openConversation(friend, event.currentTarget)} aria-label={`Conversar com ${friend.displayName}`} className="grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-cyan-200/10 hover:text-cyan-100"><MessageCircle size={13} /></button></div>)}
+                {activeFriends.length === 0 && <p className="px-2 py-3 text-xs leading-5 text-slate-500">{t("social.pulseEmpty", "Quando seus amigos estiverem por aqui, você verá a presença deles neste espaço.")}</p>}
               </div>
             </section>
 
             <section className="rounded-2xl border border-cyan-200/[.1] bg-[linear-gradient(145deg,rgba(13,34,58,.8),rgba(7,18,37,.8))] p-4 sm:p-5">
-              <div className="flex items-center gap-2 text-cyan-100"><Zap size={15} /><h2 className="text-sm font-semibold">Uma conversa pode acender o dia</h2></div>
-              {friends.filter((friend) => friend.unreadCount > 0).length ? <div className="mt-3 space-y-2">{friends.filter((friend) => friend.unreadCount > 0).slice(0, 3).map((friend) => <button key={friend.id} type="button" onClick={(event) => openConversation(friend, event.currentTarget)} className="flex w-full items-center gap-2.5 rounded-xl border border-white/[.06] bg-black/10 p-2.5 text-left transition hover:border-cyan-200/20 hover:bg-cyan-200/[.04]"><UserAvatar user={friend} size={30} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-slate-200">{friend.displayName}</span><span className="mt-0.5 block text-[10px] text-slate-500">Tem {friend.unreadCount} mensagem(ns) para você</span></span><ArrowRight size={13} className="shrink-0 text-cyan-200/60" /></button>)}</div> : <p className="mt-2 text-xs leading-5 text-slate-400">Sua caixa está em dia. Chame alguém para celebrar uma sequência ou planejar o próximo foco.</p>}
+              <div className="flex items-center gap-2 text-cyan-100"><Zap size={15} /><h2 className="text-sm font-semibold">{t("social.conversationTitle", "Uma conversa pode acender o dia")}</h2></div>
+              {friends.filter((friend) => friend.unreadCount > 0).length ? <div className="mt-3 space-y-2">{friends.filter((friend) => friend.unreadCount > 0).slice(0, 3).map((friend) => <button key={friend.id} type="button" onClick={(event) => openConversation(friend, event.currentTarget)} className="flex w-full items-center gap-2.5 rounded-xl border border-white/[.06] bg-black/10 p-2.5 text-left transition hover:border-cyan-200/20 hover:bg-cyan-200/[.04]"><UserAvatar user={friend} size={30} /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-slate-200">{friend.displayName}</span><span className="mt-0.5 block text-[10px] text-slate-500">{t("social.unreadPrefix", "Tem")} {friend.unreadCount} {t("social.unreadSuffix", "mensagem(ns) para você")}</span></span><ArrowRight size={13} className="shrink-0 text-cyan-200/60" /></button>)}</div> : <p className="mt-2 text-xs leading-5 text-slate-400">{t("social.inboxClear", "Sua caixa está em dia. Chame alguém para celebrar uma sequência ou planejar o próximo foco.")}</p>}
             </section>
           </motion.aside>
         </div>
@@ -728,6 +731,7 @@ export function ChatPanel({
   onClose: () => void;
   onRead: () => void;
 }) {
+  const { t } = useLanguage();
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);
   const [readMessageIds, setReadMessageIds] = useState<Set<number>>(() => new Set());
@@ -1015,13 +1019,13 @@ export function ChatPanel({
               </p>
             )}
             <p className="text-xs text-[var(--text-faint)]">
-              {friend.lastActiveAt ? `Ativo: ${relativeTime(friend.lastActiveAt)}` : 'Offline'}
+              {friend.lastActiveAt ? t("social.chatActive", "Ativo:") + " " + relativeTime(friend.lastActiveAt) : t("social.offline", "Offline")}
             </p>
           </div>
           <button
             onClick={onClose}
             className="rounded-xl p-2 text-[var(--text-muted)] transition hover:bg-[var(--accent-bg)] hover:text-[var(--accent)]"
-            aria-label="Fechar conversa"
+            aria-label={t("social.closeChat", "Fechar conversa")}
           >
             <XIcon size={18} />
           </button>

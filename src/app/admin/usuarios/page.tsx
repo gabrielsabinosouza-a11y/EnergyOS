@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Search, Loader2, Plus, ChevronLeft, ChevronRight,
+  Search, Loader2, Plus, ChevronLeft, ChevronRight, MoreHorizontal,
 } from "lucide-react";
 import { adminApi, type AdminUserSummary } from "@/lib/api-client";
+import { useAdminRole } from "../role-context";
 
 type StatusFilter = "all" | "active" | "banned" | "deleted" | "premium" | "admin";
 
@@ -32,6 +33,7 @@ function UserBadges({ u, now }: { u: AdminUserSummary; now: number }) {
   const isBanned = isCurrentlyBanned(u, now);
   return (
     <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+      {u.role === "owner" && <span className="admin-badge" style={{ background: "rgba(255,215,107,.15)", color: "#ffd76b", border: "1px solid rgba(255,215,107,.4)" }}>Owner</span>}
       {u.role === "admin" && <span className="admin-badge admin">Admin</span>}
       {u.isPremium && <span className="admin-badge premium">Premium</span>}
       {isBanned && <span className="admin-badge banned">Banido</span>}
@@ -46,8 +48,56 @@ interface ActionModalState {
   user: AdminUserSummary | null;
 }
 
+interface RowAction {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  title?: string;
+}
+
+/** Ações em uma linha no desktop; menu "..." em telas pequenas. */
+function RowActions({ items }: { items: RowAction[] }) {
+  if (items.length === 0) return <span className="stat-label">—</span>;
+  const closeMenu = (e: React.MouseEvent) => {
+    (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
+  };
+  return (
+    <div className="admin-actions">
+      {items.map((it, i) => (
+        <button
+          key={`inline-${i}`}
+          className={`admin-btn admin-inline${it.danger ? " danger" : ""}`}
+          title={it.title}
+          onClick={it.onClick}
+        >
+          {it.label}
+        </button>
+      ))}
+      <details className="admin-actions-more">
+        <summary aria-label="Mais ações">
+          <MoreHorizontal size={16} />
+        </summary>
+        <div className="admin-actions-dropdown">
+          {items.map((it, i) => (
+            <button
+              key={`menu-${i}`}
+              className={`admin-btn${it.danger ? " danger" : ""}`}
+              title={it.title}
+              onClick={(e) => { closeMenu(e); it.onClick(); }}
+            >
+              {it.label}
+            </button>
+          ))}
+        </div>
+      </details>
+    </div>
+  );
+}
+
 export default function AdminUsersPage() {
   const router = useRouter();
+  const role = useAdminRole();
+  const isOwner = role === "owner";
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -62,6 +112,8 @@ export default function AdminUsersPage() {
   const [modal, setModal] = useState<ActionModalState>({ kind: null, user: null });
   const [banDays, setBanDays] = useState("7");
   const [banReason, setBanReason] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
+  const [notice, setNotice] = useState("");
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -94,6 +146,7 @@ export default function AdminUsersPage() {
     setActionError("");
     if (user && kind === "rename") setNewName(user.displayName);
     if (kind === "ban") { setBanDays("7"); setBanReason(""); }
+    if (kind === "delete") setDeleteReason("");
     if (kind === "create") { setNewName(""); setNewEmail(""); setNewPassword(""); }
     setModal({ kind, user });
   }
@@ -154,6 +207,7 @@ export default function AdminUsersPage() {
       </div>
 
       {error && <div className="admin-card" style={{ marginBottom: 12 }}><span className="admin-error">{error}</span></div>}
+      {notice && <div className="admin-card" style={{ marginBottom: 12, borderColor: "var(--green)" }}><span style={{ color: "#4ade80" }}>{notice}</span></div>}
 
       <div className="admin-card" style={{ padding: 0, overflowX: "auto" }}>
         <table className="admin-table">
@@ -198,30 +252,42 @@ export default function AdminUsersPage() {
                   <td>{fmtDate(user.createdAt)}</td>
                   <td>{fmtDate(user.lastActiveAt)}</td>
                   <td>
-                    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                      {user.deletedAt ? (
-                        <button
-                          className="admin-btn"
-                          title="Restaurar conta excluída"
-                          onClick={() => { void runAction(() => adminApi.restoreUser(user.id), false); }}
-                        >
-                          {acting ? <Loader2 size={14} className="animate-spin" /> : null} Restaurar
-                        </button>
-                      ) : (
-                        <>
-                          <button className="admin-btn" onClick={() => openModal("rename", user)}>Renomear</button>
-                          <button className="admin-btn" onClick={() => openModal("ban", user)}>
-                            {isCurrentlyBanned(user, now) ? "Desbanir" : "Banir"}
-                          </button>
-                          {user.role === "admin" ? (
-                            <button className="admin-btn" onClick={() => openModal("demote", user)}>Remover admin</button>
-                          ) : (
-                            <button className="admin-btn" onClick={() => openModal("promote", user)}>Tornar admin</button>
-                          )}
-                          <button className="admin-btn danger" onClick={() => openModal("delete", user)}>Excluir</button>
-                        </>
-                      )}
-                    </div>
+                    {(() => {
+                      const items: RowAction[] = [];
+                      if (user.deletedAt) {
+                        if (isOwner || user.role === "user") {
+                          items.push({
+                            label: "Restaurar",
+                            title: "Restaurar conta excluída",
+                            onClick: () => { void runAction(() => adminApi.restoreUser(user.id), false); },
+                          });
+                        }
+                      } else if (user.role !== "owner") {
+                        // Admins só agem sobre usuários comuns; o Owner age sobre todos.
+                        const canModerate = isOwner || user.role === "user";
+                        if (canModerate) {
+                          items.push({ label: "Renomear", onClick: () => openModal("rename", user) });
+                          items.push({
+                            label: isCurrentlyBanned(user, now) ? "Desbanir" : "Banir",
+                            onClick: () => openModal("ban", user),
+                          });
+                          items.push({
+                            label: "Excluir",
+                            danger: true,
+                            title: isOwner ? "Excluir conta (soft delete)" : "Solicitar exclusão ao proprietário",
+                            onClick: () => openModal("delete", user),
+                          });
+                        }
+                        if (isOwner) {
+                          items.push(
+                            user.role === "admin"
+                              ? { label: "Remover admin", danger: true, onClick: () => openModal("demote", user) }
+                              : { label: "Tornar admin", onClick: () => openModal("promote", user) },
+                          );
+                        }
+                      }
+                      return <RowActions items={items} />;
+                    })()}
                   </td>
                 </tr>
               ))
@@ -294,16 +360,48 @@ export default function AdminUsersPage() {
 
             {modal.kind === "delete" && (
               <>
-                <h3>Excluir {u.displayName}?</h3>
-                <p>
-                  Exclusão suave: o perfil é desativado e o usuário perde o acesso, mas o
-                  histórico (XP, foco, grupos) é preservado e pode ser restaurado.
-                  {u.isPremium && " Atenção: este usuário tem assinatura Premium ativa."}
-                </p>
+                <h3>{isOwner ? "Excluir" : "Solicitar exclusão de"} {u.displayName}?</h3>
+                {isOwner ? (
+                  <p>
+                    Exclusão suave: o perfil é desativado e o usuário perde o acesso, mas o
+                    histórico (XP, foco, grupos) é preservado e pode ser restaurado por 30 dias.
+                    {u.isPremium && " Atenção: este usuário tem assinatura Premium ativa."}
+                  </p>
+                ) : (
+                  <p>
+                    Sua solicitação será enviada ao proprietário, que recebe uma notificação
+                    com Aprovar/Recusar. Nada é excluído até a aprovação. Pedidos expiram em 72h.
+                    {u.isPremium && " Atenção: este usuário tem assinatura Premium ativa."}
+                  </p>
+                )}
+                {!isOwner && (
+                  <div className="field">
+                    <label htmlFor="delete-reason">Motivo da exclusão</label>
+                    <input
+                      id="delete-reason"
+                      className="admin-input"
+                      value={deleteReason}
+                      onChange={(e) => setDeleteReason(e.target.value)}
+                      placeholder="Ex.: conta duplicada, pedido do próprio usuário…"
+                    />
+                  </div>
+                )}
                 <div className="admin-modal-actions">
                   <button className="admin-btn" disabled={acting} onClick={() => setModal({ kind: null, user: null })}>Cancelar</button>
-                  <button className="admin-btn danger" disabled={acting} onClick={() => void runAction(() => adminApi.deleteUser(u.id))}>
-                    {acting ? <Loader2 size={14} className="animate-spin" /> : null} Excluir
+                  <button
+                    className="admin-btn danger"
+                    disabled={acting || (!isOwner && !deleteReason.trim())}
+                    onClick={() =>
+                      void runAction(async () => {
+                        const res = await adminApi.deleteUser(u.id, deleteReason);
+                        if (res.mode === "requested") {
+                          setNotice(`Solicitação de exclusão de ${u.displayName} enviada ao proprietário.`);
+                        }
+                      })
+                    }
+                  >
+                    {acting ? <Loader2 size={14} className="animate-spin" /> : null}
+                    {isOwner ? "Excluir" : "Solicitar exclusão"}
                   </button>
                 </div>
               </>

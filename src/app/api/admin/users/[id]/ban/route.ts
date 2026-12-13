@@ -18,7 +18,7 @@ export async function POST(
     if (!Number.isFinite(days) || !reason) {
       throw new ValidationError("Informe a quantidade de dias e o motivo do banimento.");
     }
-    await adminBanUser(admin.profileId, id, days, reason);
+    await adminBanUser({ id: admin.profileId, role: admin.role === "owner" ? "owner" : "admin" }, id, days, reason);
     return jsonOk({ ok: true, user: await getAdminUserDetail(id) });
   });
 }
@@ -30,7 +30,7 @@ export async function DELETE(
   return handleRoute(async () => {
     const admin = await requireAdmin(request);
     const { id } = await params;
-    await adminUnbanUser(admin.profileId, id);
+    await adminUnbanUser({ id: admin.profileId, role: admin.role === "owner" ? "owner" : "admin" }, id);
     return jsonOk({ ok: true, user: await getAdminUserDetail(id) });
   });
 }

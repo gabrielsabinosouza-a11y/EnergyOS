@@ -32,7 +32,7 @@ export async function getDailyFocusLeaderboardRows(
               p.display_name,
               p.photo_url as avatar_url,
               case
-                when p.role = 'admin' then 'CREATOR'
+                when p.role in ('admin', 'owner') then 'CREATOR'
                 when coalesce(p.times_top_1_global, 0) > 0 then 'TOP 1'
                 else null
               end as badge,
@@ -98,7 +98,7 @@ export async function getDailyFocusLeaderboardRows(
          from private_ranked
         where user_id = $2 and not visible
      )
-     select bucket, user_id, display_name, avatar_url, badge, level,
+     select bucket, user_id, display_name, avatar_url, badge,
             total_minutes, reached_at, visible, rank
        from response_rows
       order by case when bucket = 'top' then 0 else 1 end, rank`,

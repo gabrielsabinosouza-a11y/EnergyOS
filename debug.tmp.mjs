@@ -1,0 +1,15 @@
+import { chromium } from "playwright";
+const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+page.on("console", (m) => console.log("CONSOLE", m.type(), m.text().slice(0, 200)));
+page.on("pageerror", (e) => console.log("PAGEERROR", String(e).slice(0, 300)));
+page.on("response", (r) => { if (r.status() >= 400) console.log("HTTP", r.status(), r.url().slice(0, 120)); });
+await page.goto("http://localhost:3100/dashboard", { waitUntil: "domcontentloaded", timeout: 120000 });
+await page.waitForTimeout(12000);
+console.log("URL", page.url());
+console.log("TITLE", await page.title());
+const html = await page.content();
+console.log("LEN", html.length, "panels", await page.locator(".panel").count());
+console.log(html.slice(0, 2000).replace(/\s+/g, " ").slice(0, 1500));
+await page.screenshot({ path: "/tmp/opencode/dbg.png" });
+await browser.close();

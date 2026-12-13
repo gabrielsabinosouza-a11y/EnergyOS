@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Crown, Flame, MessageCircle, Plus, Radio, Sparkl
 import { AppShell } from "@/components/app-shell";
 import { AvatarWithFrame } from "@/components/avatar";
 import { Header } from "@/components/navigation";
+import { useLanguage } from "@/lib/language-context";
 import { api } from "@/lib/api-client";
 import type { DailyFocusLeaderboardResponse } from "@/lib/daily-focus-leaderboard";
 import { LevelBadge } from "@/components/level-badge";
@@ -28,6 +29,7 @@ function formatFocusTime(minutes: number): string {
 
 export default function SocialHome() {
   const reduced = useReducedMotion() ?? false;
+  const { t } = useLanguage();
   const { friends, setFriends, setContactsError, setCurrentUserId, openContacts, openConversation } = useSocialChat();
   const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [profile, setProfile] = useState<User | null>(null);
@@ -57,7 +59,7 @@ export default function SocialHome() {
       setLeaderboardError("");
       setLeaderboard(await api.getDailyFocusLeaderboard());
     } catch {
-      setLeaderboardError("Não foi possível atualizar o ranking agora.");
+      setLeaderboardError(t("social.errors.leaderboard", "Não foi possível atualizar o ranking agora."));
     }
   }, []);
 
@@ -73,8 +75,8 @@ export default function SocialHome() {
       })
       .catch(() => {
         if (active) {
-          setError("Não foi possível carregar sua rede social.");
-          setContactsError("Não foi possível carregar seus contatos.");
+          setError(t("social.errors.network", "Não foi possível carregar sua rede social."));
+          setContactsError(t("social.errors.contacts", "Não foi possível carregar seus contatos."));
         }
       })
       .finally(() => {
@@ -116,14 +118,14 @@ export default function SocialHome() {
     <AppShell>
       <main className="min-h-screen px-3 py-7 sm:px-6 lg:px-10 lg:py-10">
         <div className="relative">
-          <Header eyebrow="SOCIAL" title="Social" />
+          <Header eyebrow={t("social.eyebrow", "SOCIAL")} title={t("social.title", "Social")} />
           <button
             type="button"
             onClick={(event) => openContacts(event.currentTarget)}
             className="absolute right-0 top-0 inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text)] shadow-[inset_0_1px_0_rgba(255,255,255,.06)] transition hover:border-[var(--accent)] hover:bg-[var(--accent-bg)] hover:text-[var(--accent)] active:scale-[.97] sm:px-4 sm:text-sm"
           >
             <MessageCircle size={16} />
-            <span>Mensagens</span>
+            <span>{t("social.messages", "Mensagens")}</span>
             {unreadCount > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--bg-primary)]">{unreadCount > 99 ? "99+" : unreadCount}</span>}
           </button>
         </div>
@@ -131,16 +133,16 @@ export default function SocialHome() {
           <div className="mb-6 flex items-start gap-3">
             <div className="rounded-2xl border border-cyan-100/10 bg-cyan-200/[.07] p-3 text-cyan-200"><Sparkles size={20} /></div>
             <div>
-              <p className="eyebrow muted mb-1">SUA REDE EM MOVIMENTO</p>
-              <h2 className="font-display text-xl font-semibold text-[var(--text)] sm:text-2xl">Conecte-se. Evolua. Cresça.</h2>
-              <p className="mt-1 max-w-2xl text-sm text-[var(--text-muted)]">Celebre consistência, acompanhe seu círculo e mantenha a energia em movimento.</p>
+              <p className="eyebrow muted mb-1">{t("social.heroEyebrow", "SUA REDE EM MOVIMENTO")}</p>
+              <h2 className="font-display text-xl font-semibold text-[var(--text)] sm:text-2xl">{t("social.heroTitle", "Conecte-se. Evolua. Cresça.")}</h2>
+              <p className="mt-1 max-w-2xl text-sm text-[var(--text-muted)]">{t("social.heroBody", "Celebre consistência, acompanhe seu círculo e mantenha a energia em movimento.")}</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <SummaryStat label="Amigos" value={loading ? "—" : friends.length} icon={<UsersRound size={14} />} />
-            <SummaryStat label="Ativos · 15 min" value={loading ? "—" : activeFriends} icon={<Radio size={14} />} />
-            <SummaryStat label="Não lidas" value={loading ? "—" : unreadCount} icon={<MessageCircle size={14} />} />
-            <SummaryStat label="Dias de sequência" value={loading ? "—" : profile?.currentStreak ?? 0} icon={<Flame size={14} />} />
+            <SummaryStat label={t("social.stats.friends", "Amigos")} value={loading ? "—" : friends.length} icon={<UsersRound size={14} />} />
+            <SummaryStat label={t("social.stats.active", "Ativos · 15 min")} value={loading ? "—" : activeFriends} icon={<Radio size={14} />} />
+            <SummaryStat label={t("social.stats.unread", "Não lidas")} value={loading ? "—" : unreadCount} icon={<MessageCircle size={14} />} />
+            <SummaryStat label={t("social.stats.streak", "Dias de sequência")} value={loading ? "—" : profile?.currentStreak ?? 0} icon={<Flame size={14} />} />
           </div>
         </section>
 
@@ -149,8 +151,8 @@ export default function SocialHome() {
         <div className="grid items-start gap-7 xl:grid-cols-[minmax(0,1.65fr)_minmax(330px,.85fr)]">
           <div className="min-w-0 space-y-8">
             <SliderSection
-              title="Amigos"
-              eyebrow="SUAS CONEXÕES EM DESTAQUE"
+              title={t("social.friends.title", "Amigos")}
+              eyebrow={t("social.friends.eyebrow", "SUAS CONEXÕES EM DESTAQUE")}
               href="/social?panel=friends"
               sliderRef={friendSliderRef}
               onSliderKeyDown={handleSliderKeyDown}
@@ -158,15 +160,15 @@ export default function SocialHome() {
               onScrollRight={() => scrollSlider(friendSliderRef, 1)}
               reduced={reduced}
               empty={!loading && friends.length === 0}
-              emptyMessage="Seu círculo começa com uma conexão. Encontre pessoas para compartilhar seus momentos de foco."
-              emptyAction="Encontrar pessoas"
+              emptyMessage={t("social.friends.emptyMessage", "Seu círculo começa com uma conexão. Encontre pessoas para compartilhar seus momentos de foco.")}
+              emptyAction={t("social.friends.emptyAction", "Encontrar pessoas")}
             >
               <Link
                 href="/social?panel=friends"
                 className="snap-start flex w-[92px] shrink-0 flex-col items-center gap-2 rounded-2xl p-2 text-center transition hover:bg-white/[.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
               >
                 <span className="grid h-[72px] w-[72px] place-items-center rounded-full border border-dashed border-cyan-100/25 bg-cyan-200/[.05] text-cyan-100"><Plus size={25} /></span>
-                <span className="text-xs font-medium text-cyan-100">Adicionar amigo</span>
+                <span className="text-xs font-medium text-cyan-100">{t("social.addFriend", "Adicionar amigo")}</span>
               </Link>
               {friendList.slice(0, 20).map((friend) => {
                 const isActive = activeNow(friend, now);
@@ -187,7 +189,7 @@ export default function SocialHome() {
                     </Link>
                     <span className="mt-1 flex items-center gap-1 text-[10px] text-amber-200/85"><Flame size={11} /> {friend.currentStreak} dias</span>
                     <button type="button" onClick={(event) => openConversation(friend, event.currentTarget)} className="mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] text-cyan-100/80 hover:bg-cyan-100/10 focus-visible:outline-2 focus-visible:outline-cyan-200">
-                      <MessageCircle size={11} /> Conversar
+                      <MessageCircle size={11} /> {t("social.chat", "Conversar")}
                     </button>
                   </div>
                 );
@@ -195,8 +197,8 @@ export default function SocialHome() {
             </SliderSection>
 
             <SliderSection
-              title="Grupos"
-              eyebrow="FOCO EM BOA COMPANHIA"
+              title={t("social.groups.title", "Grupos")}
+              eyebrow={t("social.groups.eyebrow", "FOCO EM BOA COMPANHIA")}
               href="/social?panel=groups"
               sliderRef={groupSliderRef}
               onSliderKeyDown={handleSliderKeyDown}
@@ -204,16 +206,16 @@ export default function SocialHome() {
               onScrollRight={() => scrollSlider(groupSliderRef, 1)}
               reduced={reduced}
               empty={!loading && groups.length === 0}
-              emptyMessage="Ainda não tem grupo por aqui. Crie seu espaço ou explore comunidades para focar junto."
-              emptyAction="Criar ou entrar em grupo"
+              emptyMessage={t("social.groups.emptyMessage", "Ainda não tem grupo por aqui. Crie seu espaço ou explore comunidades para focar junto.")}
+              emptyAction={t("social.groups.emptyAction", "Criar ou entrar em grupo")}
             >
               <Link
                 href="/social?panel=groups"
                 className="panel snap-start flex aspect-square w-[168px] shrink-0 flex-col items-center justify-center gap-3 border-dashed bg-[#0b1b25]/70 text-center transition hover:border-cyan-200/30 focus-visible:outline-2 focus-visible:outline-cyan-200 sm:w-[190px]"
               >
                 <span className="grid h-14 w-14 place-items-center rounded-2xl border border-cyan-100/15 bg-cyan-100/[.06] text-cyan-100"><Plus size={25} /></span>
-                <span className="text-sm font-semibold text-[var(--text)]">Criar grupo</span>
-                <span className="text-[11px] text-[var(--text-muted)]">ou entrar em um grupo</span>
+                <span className="text-sm font-semibold text-[var(--text)]">{t("social.createGroup", "Criar grupo")}</span>
+                <span className="text-[11px] text-[var(--text-muted)]">{t("social.orJoinGroup", "ou entrar em um grupo")}</span>
               </Link>
               {groups.slice(0, 16).map((group) => (
                 <Link
@@ -228,8 +230,8 @@ export default function SocialHome() {
                   <span className="relative z-10">
                     <span className="block line-clamp-2 font-semibold text-white">{group.name}</span>
                     <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-200/80">
-                      <span className="inline-flex items-center gap-1"><UsersRound size={11} /> {group.memberCount} membros</span>
-                      <span className="inline-flex items-center gap-1 text-emerald-200"><Zap size={11} /> {group.focusNowCount ?? 0} focando</span>
+                      <span className="inline-flex items-center gap-1"><UsersRound size={11} /> {group.memberCount} {t("social.members", "membros")}</span>
+                      <span className="inline-flex items-center gap-1 text-emerald-200"><Zap size={11} /> {group.focusNowCount ?? 0} {t("social.focusing", "focando")}</span>
                     </span>
                   </span>
                 </Link>
@@ -241,21 +243,21 @@ export default function SocialHome() {
             <div className="border-b border-white/[.07] p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="eyebrow muted mb-1">RANKING GLOBAL · FOCO DE HOJE</p>
-                  <h2 className="font-display text-lg font-semibold">Foco do dia</h2>
+                  <p className="eyebrow muted mb-1">{t("social.lbEyebrow", "RANKING GLOBAL · FOCO DE HOJE")}</p>
+                  <h2 className="font-display text-lg font-semibold">{t("social.lbTitle", "Foco do dia")}</h2>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200/10 bg-emerald-200/[.05] px-2 py-1 text-[10px] text-emerald-100/80"><span className={`h-1.5 w-1.5 rounded-full bg-emerald-300 ${reduced ? "" : "animate-pulse"}`} /> AO VIVO</span>
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200/10 bg-emerald-200/[.05] px-2 py-1 text-[10px] text-emerald-100/80"><span className={`h-1.5 w-1.5 rounded-full bg-emerald-300 ${reduced ? "" : "animate-pulse"}`} /> {t("social.live", "AO VIVO")}</span>
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)]">
-                <span className="capitalize">{dateLabel || "Carregando data..."}</span>
-                <span>Reseta à meia-noite <strong className="ml-1 font-mono text-cyan-100">{countdownText}</strong></span>
+                <span className="capitalize">{dateLabel || t("social.loadingDate", "Carregando data...")}</span>
+                <span>{t("social.resetsMidnight", "Reseta à meia-noite")} <strong className="ml-1 font-mono text-cyan-100">{countdownText}</strong></span>
               </div>
             </div>
 
             {leaderboardError && (
               <div role="alert" className="flex items-center justify-between gap-3 px-5 pt-4 text-xs text-amber-200">
                 <span>{leaderboardError}</span>
-                <button type="button" onClick={() => { void loadLeaderboard(); }} className="shrink-0 rounded-lg border border-amber-200/20 bg-amber-200/[.07] px-2.5 py-1 font-medium text-amber-100 transition hover:bg-amber-200/[.12] focus-visible:outline-2 focus-visible:outline-cyan-200">Tentar novamente</button>
+                <button type="button" onClick={() => { void loadLeaderboard(); }} className="shrink-0 rounded-lg border border-amber-200/20 bg-amber-200/[.07] px-2.5 py-1 font-medium text-amber-100 transition hover:bg-amber-200/[.12] focus-visible:outline-2 focus-visible:outline-cyan-200">{t("social.retry", "Tentar novamente")}</button>
               </div>
             )}
             {!leaderboard && !leaderboardError ? (
@@ -271,7 +273,7 @@ export default function SocialHome() {
               </div>
             ) : leaderboard && leaderboard.top.length === 0 && !leaderboard.yourPosition ? (
               <div className="grid min-h-64 place-items-center px-6 text-center">
-                <div><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-200/[.07] text-emerald-100"><Zap size={22} /></div><p className="font-medium">Ninguém focou ainda hoje. Seja o primeiro!</p><p className="mt-1 text-xs text-[var(--text-muted)]">Sua próxima sessão pode inaugurar o ranking.</p></div>
+                <div><div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-emerald-200/[.07] text-emerald-100"><Zap size={22} /></div><p className="font-medium">{t("social.lbEmptyTitle", "Ninguém focou ainda hoje. Seja o primeiro!")}</p><p className="mt-1 text-xs text-[var(--text-muted)]">{t("social.lbEmptyBody", "Sua próxima sessão pode inaugurar o ranking.")}</p></div>
               </div>
             ) : (
               <>
@@ -301,12 +303,12 @@ export default function SocialHome() {
                     ))}
                   </AnimatePresence>
                   {leaderboard?.top.length === 0 && leaderboard.yourPosition && !leaderboard.yourPosition.visible && (
-                    <p className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">Seu perfil está oculto para outras pessoas.</p>
+                    <p className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">{t("social.hiddenProfile", "Seu perfil está oculto para outras pessoas.")}</p>
                   )}
                 </div>
                 {pinnedPosition && (
                   <div className="border-t border-white/[.07] bg-cyan-200/[.045] p-3">
-                    <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[.16em] text-cyan-100/65">Sua posição{pinnedPosition.visible ? "" : " · privada"}</p>
+                    <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[.16em] text-cyan-100/65">{t("social.yourPosition", "Sua posição")}{pinnedPosition.visible ? "" : " · " + t("social.private", "privada")}</p>
                     <div className="flex items-center gap-2.5 rounded-xl border border-cyan-100/15 bg-[#0a1c26] px-2.5 py-2">
                       <RankMark rank={pinnedPosition.rank} />
                       <Link href={`/perfil/${encodeURIComponent(pinnedPosition.userId)}`} className="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-cyan-200" aria-label="Abrir seu perfil">
@@ -320,8 +322,8 @@ export default function SocialHome() {
               </>
             )}
             <div className="flex items-center justify-between gap-2 border-t border-white/[.06] px-5 py-3 text-[10px] text-[var(--text-muted)]">
-              <span>Atualiza a cada 30 s · top 10</span>
-              <span className="inline-flex items-center gap-1"><Zap size={11} /> foco concluído</span>
+              <span>{t("social.updatesEvery30", "Atualiza a cada 30 s · top 10")}</span>
+              <span className="inline-flex items-center gap-1"><Zap size={11} /> {t("social.focusDone", "foco concluído")}</span>
             </div>
           </section>
         </div>
@@ -366,12 +368,13 @@ function SliderSection({
   emptyAction: string;
   children: React.ReactNode;
 }) {
+  const { t } = useLanguage();
   return (
     <section aria-labelledby={`${title}-heading`}>
       <div className="mb-3 flex items-end justify-between gap-3">
         <div><p className="eyebrow muted mb-1">{eyebrow}</p><h2 id={`${title}-heading`} className="font-display text-lg font-semibold">{title}</h2></div>
         <div className="flex items-center gap-2">
-          <Link href={href} className="rounded-lg px-2 py-1 text-xs font-medium text-cyan-100/80 hover:bg-cyan-100/[.07] focus-visible:outline-2 focus-visible:outline-cyan-200">Ver todos <ArrowRight size={12} className="ml-1 inline" /></Link>
+          <Link href={href} className="rounded-lg px-2 py-1 text-xs font-medium text-cyan-100/80 hover:bg-cyan-100/[.07] focus-visible:outline-2 focus-visible:outline-cyan-200">{t("social.seeAll", "Ver todos")} <ArrowRight size={12} className="ml-1 inline" /></Link>
           <button type="button" onClick={onScrollLeft} aria-label={`Rolar ${title} para a esquerda`} className="hidden h-8 w-8 place-items-center rounded-full border border-white/[.09] bg-white/[.03] text-[var(--text-muted)] transition hover:text-cyan-100 focus-visible:outline-2 focus-visible:outline-cyan-200 sm:grid"><ArrowLeft size={15} /></button>
           <button type="button" onClick={onScrollRight} aria-label={`Rolar ${title} para a direita`} className="hidden h-8 w-8 place-items-center rounded-full border border-white/[.09] bg-white/[.03] text-[var(--text-muted)] transition hover:text-cyan-100 focus-visible:outline-2 focus-visible:outline-cyan-200 sm:grid"><ArrowRight size={15} /></button>
         </div>

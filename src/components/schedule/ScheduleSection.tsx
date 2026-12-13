@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { TimeInputChip } from "./TimeInputChip";
 import { TimePickerModal } from "./TimePickerModal";
+import { useLanguage } from "@/lib/language-context";
 
 interface ScheduleSectionProps {
   startTime: string;
@@ -20,27 +21,28 @@ export function ScheduleSection({
 }: ScheduleSectionProps) {
   const [startOpen, setStartOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
+  const { t } = useLanguage();
 
   return (
     <>
       <div className="space-y-3">
         <span className="mb-2 block text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-          Agenda
+          {t("planner.schedule", "Agenda")}
         </span>
 
         <p className="text-xs text-[var(--text-muted)]">
-          Defina quando a atividade começa e termina.
+          {t("planner.scheduleNote", "Defina quando a atividade começa e termina.")}
         </p>
 
         <div className="grid grid-cols-2 gap-3">
           <TimeInputChip
-            label="Início"
+            label={t("planner.startTime", "Início")}
             value={startTime}
             onClick={() => setStartOpen(true)}
           />
 
           <TimeInputChip
-            label="Fim"
+            label={t("planner.endTime", "Fim")}
             value={endTime}
             onClick={() => setEndOpen(true)}
           />
@@ -49,7 +51,7 @@ export function ScheduleSection({
 
       <TimePickerModal
         open={startOpen}
-        title="Horário de início"
+        title={t("planner.startTimeTitle", "Horário de início")}
         value={startTime}
         onChange={onStartChange}
         onClose={() => setStartOpen(false)}
@@ -57,7 +59,7 @@ export function ScheduleSection({
 
       <TimePickerModal
         open={endOpen}
-        title="Horário de término"
+        title={t("planner.endTimeTitle", "Horário de término")}
         value={endTime}
         onChange={onEndChange}
         onClose={() => setEndOpen(false)}

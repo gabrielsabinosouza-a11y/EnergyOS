@@ -14,6 +14,8 @@ import {
   CircularStreakCalendar,
   DIAL_SIZE,
 } from "@/components/dashboard/circular-streak-calendar";
+import { MAX_SHIELDS } from "@/lib/streak-shields";
+import type { PremiumEntitlements } from "@/lib/premium";
 import {
   ShieldPurchasePanel,
   ShieldSideCircle,
@@ -89,6 +91,8 @@ export function StreakCalendarModal({
   const [days, setDays] = useState<Record<string, StreakCalendarDayState>>({});
   const [monthCounts, setMonthCounts] = useState<number[] | null>(null);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
+  const [entitlements, setEntitlements] = useState<PremiumEntitlements | null>(null);
+  const maxShieldSlots = entitlements?.maxShieldSlots ?? MAX_SHIELDS;
   const glowColor = "#ffb86b";
 
   // Medição para escalar o dial proporcionalmente em janelas menores.
@@ -109,6 +113,12 @@ export function StreakCalendarModal({
     if (!open) return;
     // Fecha a loja de escudos se o modal fechar por fora.
     let cancelled = false;
+    api
+      .getPremiumStatus()
+      .then((s) => {
+        if (!cancelled) setEntitlements(s.entitlements);
+      })
+      .catch(() => {});
     api
       .getStreakCalendar(cursorYear, cursorMonth)
       .then((res) => {
@@ -201,6 +211,7 @@ export function StreakCalendarModal({
                     <StreakSideCircle current={streak} best={bestStreak} />
                     <ShieldSideCircle
                       shieldCount={shieldCount}
+                      maxSlots={maxShieldSlots}
                       onOpen={() => setPurchaseOpen(true)}
                     />
                   </div>
@@ -221,6 +232,7 @@ export function StreakCalendarModal({
                   />
                   <ShieldSideCircle
                     shieldCount={shieldCount}
+                    maxSlots={maxShieldSlots}
                     onOpen={() => setPurchaseOpen(true)}
                   />
                 </div>
@@ -260,6 +272,7 @@ export function StreakCalendarModal({
             open={purchaseOpen}
             onClose={() => setPurchaseOpen(false)}
             shieldCount={shieldCount}
+            maxSlots={maxShieldSlots}
             coinBalance={coinBalance}
             onPurchased={(balance, nextShieldCount) => {
               onShieldPurchased?.(balance, nextShieldCount);

@@ -12,6 +12,7 @@ import { PremiumBadge } from "@/components/premium-badge";
 import { XpProgressBar } from "@/components/xp-progress-bar";
 import { rankByTier, rankForLevel } from "@/lib/ranks";
 import { phraseForDate, msUntilLocalMidnight } from "@/lib/sidebar-phrases";
+import { useLanguage } from "@/lib/language-context";
 import type { User } from "@/types";
 
 const PROFILE_ROUTE = "/perfil";
@@ -26,6 +27,7 @@ const PROFILE_ROUTE = "/perfil";
  */
 export function SidebarProfile() {
   const reduced = useReducedMotion() ?? false;
+  const { t } = useLanguage();
   const [profile, setProfile] = useState<User | null>(null);
   const avatarOverride = useRef<string | null>(null);
   const [firebaseFallback] = useState<{ name: string | null; photo: string | null }>(() => ({
@@ -83,7 +85,7 @@ export function SidebarProfile() {
     return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, []);
 
-  const name = (profile?.displayName ?? firebaseFallback.name ?? "Você").trim() || "Você";
+  const name = (profile?.displayName ?? firebaseFallback.name ?? t("profile.you", "Você")).trim() || t("profile.you", "Você");
   const firstLetter = name.charAt(0).toUpperCase() || "?";
   const photoUrl = profile?.photoUrl ?? firebaseFallback.photo ?? undefined;
   const equippedDecorationId = profile?.equippedDecorationId;
@@ -126,13 +128,13 @@ export function SidebarProfile() {
             </span>
             <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
               <LevelBadge level={levelInfo.level} size="xs" glow={false} />
-              <span className="truncate">Nível {levelInfo.level} · {title}</span>
+              <span className="truncate">{t("profile.level", "Nível")} {levelInfo.level} · {title}</span>
             </span>
             <span className="mt-1.5 flex items-center gap-2">
               <XpProgressBar totalXP={xp} variant="sidebar" className="min-w-0 flex-1" />
               <span className="shrink-0 font-mono text-[10px] text-[var(--orange)]">{xp.toLocaleString("pt-BR")} XP</span>
             </span>
-            <span className="sr-only">Progresso para o próximo nível: {progress}%.</span>
+            <span className="sr-only">{t("profile.progressToNextLevel", "Progresso para o próximo nível:")} {progress}%.</span>
           </span>
         </Link>
       </motion.div>

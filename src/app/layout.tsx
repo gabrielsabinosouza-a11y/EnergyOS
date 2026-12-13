@@ -3,9 +3,9 @@ import { DM_Mono, IBM_Plex_Mono, Instrument_Serif, Inter, JetBrains_Mono, Space_
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
 import { ThemeProvider } from "@/lib/theme-provider";
+import { LanguageProvider } from "@/lib/language-context";
 import { SeasonProvider } from "@/components/seasonal/season-provider";
 import { RewardNotificationProvider } from "@/lib/reward-notification-context";
-import { LanguageProvider } from "@/lib/language-context";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-landing-body", display: "swap" });
 const instrumentSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", variable: "--font-landing-display", display: "swap" });
@@ -24,13 +24,9 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
   },
   icons: {
-    icon: [
-      { url: "/Icons_energy_OS/favicon-16.png", sizes: "16x16", type: "image/png" },
-      { url: "/Icons_energy_OS/favicon-32.png", sizes: "32x32", type: "image/png" },
-      { url: "/Icons_energy_OS/logo.png", sizes: "500x500", type: "image/png" },
-    ],
-    shortcut: "/Icons_energy_OS/favicon-32.png",
-    apple: "/Icons_energy_OS/apple-touch-icon.png",
+    icon: "/premium_icons/logo.png",
+    shortcut: "/premium_icons/logo.png",
+    apple: "/premium_icons/logo.png",
   },
 };
 
@@ -56,15 +52,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className={inter.className} suppressHydrationWarning>
         <ThemeProvider>
-          <AuthProvider>
-            <LanguageProvider>
+          <LanguageProvider>
+            <AuthProvider>
               <SeasonProvider>
                 <RewardNotificationProvider>
                   {children}
                 </RewardNotificationProvider>
               </SeasonProvider>
-            </LanguageProvider>
-          </AuthProvider>
+            </AuthProvider>
+          </LanguageProvider>
         </ThemeProvider>
       </body>
     </html>

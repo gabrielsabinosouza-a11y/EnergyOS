@@ -28,7 +28,7 @@ export async function buildDashboardSnapshot(
   profileId: string,
   displayName?: string,
   email?: string,
-  role?: "user" | "admin",
+  role?: "user" | "admin" | "owner",
 ): Promise<DashboardSnapshotResponse> {
   const today = todayIso();
   const weekStart = addDaysIso(today, -6);

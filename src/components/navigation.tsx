@@ -10,7 +10,7 @@ import { SeasonalLogoAccessory } from "@/components/seasonal/seasonal-decoration
 import { useStoreSeen } from "@/lib/store-seen";
 import { SidebarProfile } from "@/components/sidebar-profile";
 import { PremiumSidebarCard } from "@/components/premium-sidebar-card";
-
+import { useLanguage } from "@/lib/language-context";
 function iconPath(icon: NavigationItem["icon"]) {
   if (icon === "social") return "/icons/social.png";
   return `/sidebar_menu/${icon === "league" ? "leaderboard" : icon}.png`;
@@ -73,6 +73,7 @@ export function Sidebar({ pathname }: { pathname: string }) {
   const reduced = useReducedMotion();
   const unreadCounts = useUnreadCounts();
   const storeSeen = useStoreSeen();
+  const { t } = useLanguage();
 
   return (
     <aside className="prime-sidebar hidden w-[252px] shrink-0 flex-col border-r border-[var(--border-subtle)] px-6 py-8 lg:fixed lg:inset-y-0 lg:flex lg:h-full">
@@ -93,9 +94,10 @@ export function Sidebar({ pathname }: { pathname: string }) {
       </Link>
 
       <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto">
-        {navigationItems.map(({ route, label, icon, badge }) => {
+        {navigationItems.map(({ route, label, icon, badge, id }) => {
           const isActive = pathname === route;
           const unreadCount = badgeCountFor(badge, unreadCounts);
+          const navLabel = t(`navigation.${id}`, label);
           // The seasonal dot is a one-time "new items" notice: once the user
           // has opened /loja it stays dismissed forever (null = still loading
           // → hidden, so it never flashes for users who already dismissed it).
@@ -131,7 +133,7 @@ export function Sidebar({ pathname }: { pathname: string }) {
                   height={30}
                   className="shrink-0 object-contain transition-transform duration-200 group-hover:scale-110"
                 />
-                <span>{label}</span>
+                <span>{navLabel}</span>
                 {showBadge && badge === "season" ? (
                   <span className="ml-auto h-2 w-2 rounded-full bg-[var(--orange)]" aria-label="Novidades sazonais na loja" />
                 ) : showBadge ? (
@@ -159,6 +161,7 @@ export function MobileNav({ pathname }: { pathname: string }) {
   const unreadCounts = useUnreadCounts();
   const storeSeen = useStoreSeen();
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
   const scrollRef = useRef<HTMLDivElement>(null);
   const initialScroll = useRef(true);
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
@@ -281,14 +284,15 @@ export function MobileNav({ pathname }: { pathname: string }) {
             onScroll={updateEdges}
             ref={scrollRef}
           >
-            {navigationItems.map(({ id, route, label, shortLabel, icon, badge }) => {
+            {navigationItems.map(({ id, route, shortLabel, icon, badge }) => {
               const active = activeItem?.id === id;
               const unreadCount = badgeCountFor(badge, unreadCounts);
               const showBadge = unreadCount > 0 && (badge !== "season" || storeSeen === false);
+              const tabLabel = t(`navigationShort.${id}`, shortLabel);
               return (
                 <Link
                   aria-current={active ? "page" : undefined}
-                  aria-label={unreadCount > 0 ? `${label}, ${unreadCount} mensagens não lidas` : label}
+                  aria-label={unreadCount > 0 ? `${tabLabel}, ${unreadCount} mensagens não lidas` : tabLabel}
                   className={`tab-item ${active ? "active" : ""}`}
                   data-mobile-nav-item={id}
                   href={route}
@@ -309,7 +313,7 @@ export function MobileNav({ pathname }: { pathname: string }) {
                       <span className="tab-dot" aria-label={`${unreadCount} mensagens não lidas`} />
                     )}
                   </span>
-                  <span className="tab-label">{shortLabel}</span>
+                  <span className="tab-label">{tabLabel}</span>
                 </Link>
               );
             })}

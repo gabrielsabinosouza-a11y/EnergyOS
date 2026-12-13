@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
+import { useLanguage } from "@/lib/language-context";
 import {
   SLEEP_BUCKETS,
   NO_CHECKIN_COLOR,
@@ -31,10 +32,11 @@ interface TooltipState {
 
 /** Segmented toggle 7 dias | 30 dias (mono, ativo destacado). */
 export function SonoRangeToggle({ range, onRangeChange }: { range: SonoRange; onRangeChange: (r: SonoRange) => void }) {
+  const { t } = useLanguage();
   return (
     <div
       role="tablist"
-      aria-label="Período do gráfico"
+      aria-label={t("sono.chartPeriod", "Período do gráfico")}
       className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-0.5 font-mono text-[11px]"
     >
       {([7, 30] as const).map((r) => (
@@ -49,7 +51,7 @@ export function SonoRangeToggle({ range, onRangeChange }: { range: SonoRange; on
               : "text-[var(--text-muted)] hover:text-[var(--text)]"
           }`}
         >
-          {r} dias
+          {r} {t("sono.days", "dias")}
         </button>
       ))}
     </div>
@@ -64,6 +66,7 @@ export function SonoTrendChart({
   range: SonoRange;
 }) {
   const reduced = useReducedMotion() ?? false;
+  const { t } = useLanguage();
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
@@ -234,7 +237,7 @@ export function SonoTrendChart({
                 filter={isActive ? `url(#sonoGlow-${gradPrefix})` : undefined}
                 tabIndex={0}
                 role="button"
-                aria-label={dayAriaLabel(d)}
+                aria-label={dayAriaLabel(d, t)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showTip(i); }
                   if (e.key === "Escape") setTooltip(null);
@@ -329,22 +332,22 @@ export function SonoTrendChart({
             <p className="mb-2 font-mono text-[11px] lowercase text-[var(--text)]">{formatFullDayPtBr(active.date)}</p>
             <div className="space-y-1.5 text-[11px]">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[var(--text-muted)]">Sono</span>
+                <span className="text-[var(--text-muted)]">{t("sono.sleep", "Sono")}</span>
                 {hasSleepCheckin(active) ? (
                   <span className="font-mono font-medium" style={{ color: bucketDef(active.sleepBucket)!.color }}>
                     {active.sleepLabel}
                   </span>
                 ) : (
-                  <span className="font-mono text-[var(--text-muted)]">Sem check-in</span>
+                  <span className="font-mono text-[var(--text-muted)]">{t("sono.noCheckin", "Sem check-in")}</span>
                 )}
               </div>
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[var(--text-muted)]">Foco</span>
+                <span className="text-[var(--text-muted)]">{t("sono.focus", "Foco")}</span>
                 <span className="font-mono font-medium text-[var(--text)]">{active.focusMinutes} min</span>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[var(--text-muted)]">Hábitos</span>
-                <span className="font-mono font-medium text-[var(--text)]">{active.habitsDone} de {active.habitsTotal}</span>
+                <span className="text-[var(--text-muted)]">{t("sono.habits", "Hábitos")}</span>
+                <span className="font-mono font-medium text-[var(--text)]">{active.habitsDone} {t("sono.of", "de")} {active.habitsTotal}</span>
               </div>
             </div>
           </motion.div>
@@ -354,10 +357,10 @@ export function SonoTrendChart({
       {/* legenda */}
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-[var(--text-muted)]">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full" style={{ background: FOCUS_GREEN }} /> Minutos de foco
+          <span className="h-2 w-2 rounded-full" style={{ background: FOCUS_GREEN }} /> {t("sono.focusMinutes", "Minutos de foco")}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full border border-dashed" style={{ borderColor: NO_CHECKIN_COLOR }} /> Sem check-in de sono
+          <span className="h-2 w-2 rounded-full border border-dashed" style={{ borderColor: NO_CHECKIN_COLOR }} /> {t("sono.noSleepCheckin", "Sem check-in de sono")}
         </span>
         <span className="mx-1 hidden h-3 w-px bg-[var(--border)] sm:inline-block" aria-hidden />
         {SLEEP_BUCKETS.map((b) => (
@@ -371,7 +374,7 @@ export function SonoTrendChart({
   );
 }
 
-function dayAriaLabel(d: SonoDay): string {
-  const sleep = hasSleepCheckin(d) ? (d.sleepLabel ?? "com check-in") : "sem check-in de sono";
-  return `${formatFullDayPtBr(d.date)}. Sono: ${sleep}. Foco: ${d.focusMinutes} min. Hábitos: ${d.habitsDone} de ${d.habitsTotal}.`;
+function dayAriaLabel(d: SonoDay, t: (key: string, fallback: string) => string): string {
+  const sleep = hasSleepCheckin(d) ? (d.sleepLabel ?? t("sono.withCheckin", "com check-in")) : t("sono.noSleepCheckin", "Sem check-in de sono");
+  return `${formatFullDayPtBr(d.date)}. ${t("sono.sleep", "Sono")}: ${sleep}. ${t("sono.focus", "Foco")}: ${d.focusMinutes} min. ${t("sono.habits", "Hábitos")}: ${d.habitsDone} ${t("sono.of", "de")} ${d.habitsTotal}.`;
 }

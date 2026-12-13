@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Bell, Check, MoreHorizontal, Pencil, Repeat, Trash2 } from "lucide-react";
 import type { WeeklyPlanItem } from "@/types";
 import { eventColor, shortTimeLabel } from "@/lib/planning/categories";
+import { useLanguage } from "@/lib/language-context";
 
 export function planItemKey(plan: WeeklyPlanItem): string {
   return plan.seriesId !== null
@@ -24,6 +25,7 @@ interface PlanRowProps {
 
 export function PlanRow({ plan, compact = false, fullTitle = false, animateCompletion = false, onToggleCompleted, onEdit, onDelete }: PlanRowProps) {
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -55,7 +57,7 @@ export function PlanRow({ plan, compact = false, fullTitle = false, animateCompl
       type="button"
       onClick={() => onToggleCompleted(plan, !completed)}
       whileTap={!reduced ? { scale: 0.88 } : undefined}
-      aria-label={`${completed ? "Reabrir" : "Concluir"} ${plan.title || "plano"}`}
+      aria-label={`${completed ? t("planner.reopen", "Reabrir") : t("planner.complete", "Concluir")} ${plan.title || t("planner.planFallback", "plano")}`}
       aria-pressed={completed}
       className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
         completed
@@ -74,18 +76,18 @@ export function PlanRow({ plan, compact = false, fullTitle = false, animateCompl
       className={`min-w-0 flex-1 text-left text-xs font-medium focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${fullTitle ? "whitespace-normal break-words" : "truncate"} ${
         completed ? "text-[var(--text-faint)] line-through" : "text-[var(--text)]"
       }`}
-      title={plan.title || "(sem título)"}
+      title={plan.title || t("planner.untitled", "(sem título)")}
     >
-      {plan.title || "(sem título)"}
+      {plan.title || t("planner.untitled", "(sem título)")}
     </button>
   );
 
   const repeatIcon = plan.isRecurring ? (
-    <Repeat size={11} className="shrink-0 text-[var(--text-faint)]" aria-label="Plano recorrente" />
+    <Repeat size={11} className="shrink-0 text-[var(--text-faint)]" aria-label={t("planner.recurringPlan", "Plano recorrente")} />
   ) : null;
 
   const bellIcon = plan.reminderOffsetMin !== null ? (
-    <Bell size={12} className="shrink-0 text-[var(--accent)]" aria-label="Plano com lembrete" />
+    <Bell size={12} className="shrink-0 text-[var(--accent)]" aria-label={t("planner.planWithReminder", "Plano com lembrete")} />
   ) : null;
 
   const actions = (
@@ -94,7 +96,7 @@ export function PlanRow({ plan, compact = false, fullTitle = false, animateCompl
         ref={triggerRef}
         type="button"
         onClick={() => setMenuOpen((open) => !open)}
-        aria-label={`Ações para ${plan.title || "plano"}`}
+        aria-label={`${t("planner.actionsFor", "Ações para")} ${plan.title || t("planner.planFallback", "plano")}`}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         className={`grid place-items-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
@@ -106,7 +108,7 @@ export function PlanRow({ plan, compact = false, fullTitle = false, animateCompl
       {menuOpen ? (
         <div
           role="menu"
-          aria-label={`Ações para ${plan.title || "plano"}`}
+          aria-label={`${t("planner.actionsFor", "Ações para")} ${plan.title || t("planner.planFallback", "plano")}`}
           className="absolute right-0 top-full z-30 mt-1 w-36 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-primary)] p-1 shadow-xl"
         >
           <button
@@ -118,7 +120,7 @@ export function PlanRow({ plan, compact = false, fullTitle = false, animateCompl
             }}
             className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[var(--text)] hover:bg-[var(--bg-surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
-            <Pencil size={13} aria-hidden="true" /> Editar
+            <Pencil size={13} aria-hidden="true" /> {t("planner.edit", "Editar")}
           </button>
           <button
             type="button"
@@ -129,7 +131,7 @@ export function PlanRow({ plan, compact = false, fullTitle = false, animateCompl
             }}
             className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[var(--red)] hover:bg-[var(--red)]/10 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
-            <Trash2 size={13} aria-hidden="true" /> Excluir
+            <Trash2 size={13} aria-hidden="true" /> {t("planner.delete", "Excluir")}
           </button>
         </div>
       ) : null}

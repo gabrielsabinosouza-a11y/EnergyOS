@@ -1,0 +1,124 @@
+================================================================================
+                    GOOGLE CALENDAR SYNC - SETUP SUMMARY
+================================================================================
+
+STATUS: 95% COMPLETE - Just 3 quick steps to activate!
+
+================================================================================
+WHAT YOU HAVE
+================================================================================
+
+✅ Client ID: 807689159755-7p0hvtlar6ol1ncd1kotqe28tgt719mp.apps.googleusercontent.com
+✅ Redirect URI: http://localhost:3000/api/calendar/google/callback
+✅ Backend: Fully implemented
+✅ Frontend: Fully implemented
+✅ Database schema: Ready (migration file exists)
+
+================================================================================
+WHAT YOU NEED (3 ITEMS)
+================================================================================
+
+1. GOOGLE_CLIENT_SECRET
+   - Get from: Google Cloud Console > APIs & Services > Credentials
+   - Click your OAuth client > Copy "Client Secret"
+   - Add to .env.local
+
+2. GOOGLE_TOKEN_ENC_KEY
+   - Generate: openssl rand -hex 32
+   - Copy the 64-character output
+   - Add to .env.local
+
+3. DATABASE MIGRATION
+   - Run: psql $DATABASE_URL < migrations/2026-12-07-google-calendar-sync.sql
+   - Or use Neon SQL Editor to paste and run the migration file
+
+================================================================================
+QUICK SETUP (10 MINUTES)
+================================================================================
+
+Step 1: Get Client Secret (2 min)
+  → Go to https://console.cloud.google.com/
+  → APIs & Services > Credentials
+  → Click your OAuth client
+  → Copy Client Secret
+
+Step 2: Generate Encryption Key (1 min)
+  → Run: openssl rand -hex 32
+  → Copy the output
+
+Step 3: Update .env.local (2 min)
+  GOOGLE_CLIENT_SECRET=<paste-secret>
+  GOOGLE_TOKEN_ENC_KEY=<paste-key>
+
+Step 4: Apply Migration (2 min)
+  → psql $DATABASE_URL < migrations/2026-12-07-google-calendar-sync.sql
+
+Step 5: Restart Dev Server (1 min)
+  → npm run dev
+
+Step 6: Test (2 min)
+  → Go to Settings > Integrações
+  → Click "Conectar Google"
+  → Complete OAuth flow
+  → Click "Sincronizar agora"
+
+================================================================================
+DOCUMENTATION
+================================================================================
+
+Start here:
+  1. ENV_LOCAL_GUIDE.md ..................... How to update .env.local
+  2. GOOGLE_CALENDAR_QUICK_START.md ........ Exact commands to run
+  3. GOOGLE_CALENDAR_CHECKLIST.md ......... Step-by-step checklist
+
+For more details:
+  4. GOOGLE_CALENDAR_SETUP.md ............. Comprehensive guide
+  5. GOOGLE_CALENDAR_STATUS.md ........... Current status report
+  6. GOOGLE_CALENDAR_COMPLETE_SETUP.md ... Full summary
+
+================================================================================
+WHAT HAPPENS AFTER SETUP
+================================================================================
+
+✅ Users can connect their Google Calendar
+✅ energyOS plans sync to "energyOS" calendar in Google
+✅ Google Calendar events appear in energyOS Planner (read-only)
+✅ Automatic sync on plan changes
+✅ Manual sync available in Settings
+✅ Pause/resume sync anytime
+✅ Disconnect removes all data
+
+================================================================================
+IMPORTANT NOTES
+================================================================================
+
+• Database migration MUST be applied before using the feature
+• Restart dev server after updating .env.local
+• Tokens are encrypted (AES-256-GCM) - never stored in plain text
+• Google Calendar sync is a Premium feature
+• For production: Update redirect URI and generate new encryption key
+
+================================================================================
+CURRENT .env.local STATUS
+================================================================================
+
+HAVE:
+  GOOGLE_CLIENT_ID=807689159755-7p0hvtlar6ol1ncd1kotqe28tgt719mp.apps.googleusercontent.com
+  GOOGLE_REDIRECT_URI=http://localhost:3000/api/calendar/google/callback
+
+NEED:
+  GOOGLE_CLIENT_SECRET=<empty>
+  GOOGLE_TOKEN_ENC_KEY=<empty>
+
+================================================================================
+NEXT STEP
+================================================================================
+
+→ Read: ENV_LOCAL_GUIDE.md
+→ Get: Client Secret from Google Cloud Console
+→ Generate: Encryption key with openssl rand -hex 32
+→ Update: .env.local
+→ Apply: Database migration
+→ Test: Settings > Integrações > Google Calendar
+
+================================================================================

@@ -19,6 +19,7 @@ import {
 import Link from "next/link";
 import { CATEGORY_COLORS, AchievementIcon, achievementThresholds } from "@/lib/achievement-ui";
 import { AchievementsGrid, HighlightedAchievements, ProfileHeader, ProfileStats } from "@/components/profile/shared-profile";
+import { useLanguage } from "@/lib/language-context";
 
 /* ------------------------------------------------------------------ */
 /*  Achievement Modal (read-only)                                     */
@@ -32,6 +33,7 @@ function AchievementModal({
   onClose: () => void;
 }) {
   const colors = CATEGORY_COLORS[achievement.category] ?? { primary: "#71d4ff", bg: "rgba(113,212,255,0.12)", glow: "rgba(113,212,255,0.4)" };
+  const { t } = useLanguage();
   const isEarned = achievement.unlockedTier > 0;
   const thresholds = achievementThresholds(achievement);
   // Active tier is the first not-yet-completed one (where live progress shows);
@@ -79,7 +81,7 @@ function AchievementModal({
         </div>
 
         <div className="mb-4">
-          <div className="mb-2 text-xs uppercase tracking-widest text-[var(--text-faint)]">Progresso</div>
+          <div className="mb-2 text-xs uppercase tracking-widest text-[var(--text-faint)]">{t("profile.achievement.progress", "Progresso")}</div>
           {thresholds.map((threshold, i) => {
             const unlocked = i < achievement.unlockedTier;
             const isLive = i === achievement.unlockedTier;
@@ -114,7 +116,7 @@ function AchievementModal({
 
         {isEarned && achievement.unlockedAt && (
           <p className="text-center text-xs text-[var(--text-faint)]">
-            Desbloqueado em{" "}
+            {t("profile.achievement.unlockedAt", "Desbloqueado em")}{" "}
             {new Date(achievement.unlockedAt).toLocaleDateString("pt-BR", {
               day: "2-digit",
               month: "short",
@@ -135,6 +137,7 @@ export default function FriendProfilePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { user, loading: authLoading } = useAuthRedirect({ ifGuest: "/" });
+  const { t } = useLanguage();
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -158,9 +161,9 @@ export default function FriendProfilePage() {
         if (cancelled) return;
         // Distinguish 404 (user truly not found) from 500 (server error)
         if (err?.status === 404) {
-          setError("Perfil não encontrado.");
+          setError(t("profile.errors.notFound", "Perfil não encontrado."));
         } else {
-          setError("Não foi possível carregar o perfil. Tente novamente mais tarde.");
+          setError(t("profile.errors.loadFailed", "Não foi possível carregar o perfil. Tente novamente mais tarde."));
         }
       })
       .finally(() => {
@@ -204,12 +207,12 @@ export default function FriendProfilePage() {
       <AppShell>
         <main className="min-h-screen px-5 py-10 sm:px-8 lg:px-12">
           <div className="mx-auto max-w-2xl">
-            <Header eyebrow="PERFIL" title="Erro" />
+            <Header eyebrow={t("profile.publicEyebrow", "PERFIL")} title={t("profile.errors.title", "Erro")} />
             <div className="glass-card p-8 text-center">
-              <p className="mb-4 text-sm text-[var(--text-muted)]">{error ?? "Perfil não encontrado."}</p>
+              <p className="mb-4 text-sm text-[var(--text-muted)]">{error ?? t("profile.errors.notFound", "Perfil não encontrado.")}</p>
               <Link href="/amigos" className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs">
                 <ArrowLeft size={14} />
-                Voltar
+                {t("profile.back", "Voltar")}
               </Link>
             </div>
           </div>
@@ -248,7 +251,7 @@ export default function FriendProfilePage() {
                   className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs"
                 >
                   <MessageCircle size={14} />
-                  Enviar mensagem
+                  {t("profile.sendMessage", "Enviar mensagem")}
                 </Link>
               ) : (
                 <button
@@ -257,7 +260,7 @@ export default function FriendProfilePage() {
                   className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs disabled:opacity-50"
                 >
                   <UserPlus size={14} />
-                  {requestSent ? "Pedido enviado" : "Adicionar amigo"}
+                  {requestSent ? t("profile.requestSent", "Pedido enviado") : t("profile.addFriend", "Adicionar amigo")}
                 </button>
               )}
             </div>

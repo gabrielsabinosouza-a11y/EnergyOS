@@ -8,12 +8,7 @@ import { todayIso } from "@/lib/db/dates";
 import { HabitCard, type HabitTab } from "./habit-card";
 import { HabitModal, type HabitPayload } from "./habit-modal";
 import { useRewardNotifications } from "@/lib/reward-notification-context";
-
-const TABS: { id: HabitTab; label: string }[] = [
-  { id: "hoje", label: "Hoje" },
-  { id: "geral", label: "Geral" },
-  { id: "semanal", label: "Semanal" },
-];
+import { useLanguage } from "@/lib/language-context";
 
 interface HabitTrackerState {
   tasks: UserDailyTask[];
@@ -48,6 +43,13 @@ export function HabitTracker({ year }: { year: number }) {
   const [modalHabit, setModalHabit] = useState<UserDailyTask | null>(null);
   const [saveNotice, setSaveNotice] = useState("");
   const { notifyReward } = useRewardNotifications();
+  const { t } = useLanguage();
+
+  const TABS: { id: HabitTab; label: string }[] = [
+    { id: "hoje", label: t("consistency.tabToday", "Hoje") },
+    { id: "geral", label: t("consistency.tabGeneral", "Geral") },
+    { id: "semanal", label: t("consistency.tabWeekly", "Semanal") },
+  ];
 
   const load = useCallback(async () => {
     try {
@@ -68,7 +70,7 @@ export function HabitTracker({ year }: { year: number }) {
       setState((prev) => ({
         ...prev,
         loading: false,
-        error: err instanceof Error ? err.message : "Não foi possível carregar as tarefas diárias.",
+        error: err instanceof Error ? err.message : t("consistency.errorLoadHabits", "Não foi possível carregar as tarefas diárias."),
       }));
     }
   }, [today, year]);
@@ -91,11 +93,11 @@ export function HabitTracker({ year }: { year: number }) {
         logsByTask: modalHabit ? prev.logsByTask : { ...prev.logsByTask, [savedTask.id]: {} },
         error: "",
       }));
-      setSaveNotice(modalHabit ? "Alterações salvas." : "Hábito criado.");
+      setSaveNotice(modalHabit ? t("consistency.changesSaved", "Alterações salvas.") : t("consistency.habitCreated", "Hábito criado."));
       setShowHabitModal(false);
       setModalHabit(null);
     } catch (error) {
-      throw error instanceof Error ? error : new Error("Não foi possível salvar o hábito.");
+      throw error instanceof Error ? error : new Error(t("consistency.errorSaveHabit", "Não foi possível salvar o hábito."));
     }
   }
 
@@ -127,7 +129,7 @@ export function HabitTracker({ year }: { year: number }) {
         notifyReward({
           type: "habit",
           amount: 10,
-          title: "Hábito Concluído",
+          title: t("consistency.habitCompletedTitle", "Hábito Concluído"),
           subtitle: task.title,
         });
       }
@@ -139,7 +141,7 @@ export function HabitTracker({ year }: { year: number }) {
           ...prev.logsByTask,
           [task.id]: { ...(prev.logsByTask[task.id] ?? {}), [today]: task.isCompleted },
         },
-        error: err instanceof Error ? err.message : "Não foi possível registrar o check-in.",
+        error: err instanceof Error ? err.message : t("consistency.errorCheckin", "Não foi possível registrar o check-in."),
       }));
     } finally {
       setBusyTaskId(null);
@@ -154,8 +156,8 @@ export function HabitTracker({ year }: { year: number }) {
             <CalendarCheck size={18} />
           </div>
           <div>
-            <h2 className="font-display text-xl">{HABIT_SECTION_TITLE}</h2>
-            <p className="text-xs text-[var(--text-muted)]">Seus hábitos: sequência e check-in de cada um</p>
+            <h2 className="font-display text-xl">{t("consistency.myHabits", "Meus hábitos")}</h2>
+            <p className="text-xs text-[var(--text-muted)]">{t("consistency.myHabitsSubtitle", "Seus hábitos: sequência e check-in de cada um")}</p>
           </div>
         </div>
         <div className="flex overflow-hidden rounded-xl border border-[var(--border-subtle)]">
@@ -197,13 +199,13 @@ export function HabitTracker({ year }: { year: number }) {
         </div>
       ) : state.tasks.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-10 text-center">
-          <p className="text-sm text-[var(--text-muted)]">Crie seu primeiro hábito</p>
+          <p className="text-sm text-[var(--text-muted)]">{t("consistency.emptyHabits", "Crie seu primeiro hábito")}</p>
           <button
             type="button"
             onClick={() => { setModalHabit(null); setShowHabitModal(true); }}
             className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[#07111f] transition hover:opacity-90"
           >
-            <Plus size={15} /> Criar primeiro hábito
+            <Plus size={15} /> {t("consistency.createFirstHabit", "Criar primeiro hábito")}
           </button>
         </div>
       ) : (
@@ -237,5 +239,3 @@ export function HabitTracker({ year }: { year: number }) {
     </section>
   );
 }
-
-const HABIT_SECTION_TITLE = "Meus hábitos";

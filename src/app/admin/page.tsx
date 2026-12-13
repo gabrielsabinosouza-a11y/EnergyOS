@@ -8,7 +8,8 @@ import {
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
-import { adminApi, type AdminStats, type AdminUserSummary } from "@/lib/api-client";
+import { adminApi, type AdminStats, type AdminDeleteRequest } from "@/lib/api-client";
+import { useAdminRole } from "./role-context";
 
 const RANGES = [
   { days: 7, label: "7 dias" },
@@ -27,8 +28,9 @@ function relativeActive(iso: string | null): string {
   const days = Math.floor(diff / 86400000);
   if (days <= 0) return "Hoje";
   if (days === 1) return "Ontem";
-  if (days < 30) return `${days} dias atrás`;
-  return `${Math.floor(days / 30)} meses atrás`;
+  if (days < 30) return `${days} ${days === 1 ? "dia" : "dias"} atrás`;
+  const months = Math.floor(days / 30);
+  return `${months} ${months === 1 ? "mês" : "meses"} atrás`;
 }
 
 interface StatCardProps {
@@ -96,31 +98,91 @@ function RetentionGauge({ value }: { value: number | null }) {
   );
 }
 
+type TopUser = AdminStats["topUsers"][number];
+
+/** Painel de solicitações de exclusão — visível apenas para o Owner. */
+function DeleteRequestsPanel() {
+  const [requests, setRequests] = useState<AdminDeleteRequest[] | null>(null);
+  const [error, setError] = useState("");
+  const [actingId, setActingId] = useState<number | null>(null);
+
+  const load = () => {
+    adminApi.getDeleteRequests()
+      .then((r) => { setRequests(r.requests); setError(""); })
+      .catch((e: Error) => setError(e.message));
+  };
+
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  async function decide(id: number, decision: "approve" | "reject") {
+    setActingId(id);
+    try {
+      await adminApi.decideDeleteRequest(id, decision);
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setActingId(null);
+    }
+  }
+
+  if (requests !== null && requests.length === 0 && !error) return null;
+
+  return (
+    <div className="admin-card" style={{ marginBottom: 14, borderColor: "rgba(255,180,84,.4)" }}>
+      <h3 style={{ color: "#ffb454" }}>Solicitações de exclusão pendentes</h3>
+      <div className="subtitle">Aprove ou recuse — pedidos expiram em 72 horas</div>
+      {error && <div className="admin-error" style={{ margin: "8px 0" }}>{error}</div>}
+      {requests === null ? (
+        <div className="admin-loading" style={{ padding: 24 }}><Loader2 size={16} className="animate-spin" /></div>
+      ) : (
+        requests.map((r) => (
+          <div className="admin-delete-request" key={r.id}>
+            <div style={{ minWidth: 0 }}>
+              <strong>{r.targetName}</strong>
+              <div className="meta">
+                por {r.requestedByName ?? r.requestedBy} · {new Date(r.createdAt).toLocaleString("pt-BR")} · expira {new Date(r.expiresAt).toLocaleString("pt-BR")}
+              </div>
+              <div className="meta">Motivo: {r.reason}</div>
+            </div>
+            <div className="actions">
+              <button className="admin-btn danger" disabled={actingId === r.id} onClick={() => void decide(r.id, "reject")}>
+                Recusar
+              </button>
+              <button className="admin-btn primary" disabled={actingId === r.id} onClick={() => void decide(r.id, "approve")}>
+                {actingId === r.id ? <Loader2 size={14} className="animate-spin" /> : null} Aprovar
+              </button>
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
 export default function AdminDashboardPage() {
+  const isOwner = useAdminRole() === "owner";
   const [days, setDays] = useState(30);
   const [stats, setStats] = useState<AdminStats | null>(null);
-  const [topUsers, setTopUsers] = useState<AdminUserSummary[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
-    const timer = setTimeout(() => {
-      setLoading(true);
-      setError("");
+    const load = () => {
       adminApi.getStats(days)
-        .then((r) => {
-          if (cancelled) return;
-          setStats(r.stats);
-          setTopUsers(null);
-          return adminApi.listUsers({ pageSize: 5 }).then((u) => {
-            if (!cancelled) setTopUsers(u.users);
-          });
-        })
+        .then((r) => { if (!cancelled) { setStats(r.stats); setError(""); } })
         .catch((e: Error) => { if (!cancelled) setError(e.message); })
         .finally(() => { if (!cancelled) setLoading(false); });
-    }, 0);
-    return () => { cancelled = true; clearTimeout(timer); };
+    };
+    load();
+    // Atualização sem reload: revalida a cada 30s.
+    const timer = setInterval(load, 30000);
+    return () => { cancelled = true; clearInterval(timer); };
   }, [days]);
 
   const maxFeatureUses = stats ? Math.max(...stats.featureUsage.map((f) => f.uses), 1) : 1;
@@ -155,6 +217,8 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {isOwner && <DeleteRequestsPanel />}
+
       {loading && !stats ? (
         <div className="admin-loading"><Loader2 size={18} className="animate-spin" /> Carregando métricas…</div>
       ) : stats ? (
@@ -178,8 +242,8 @@ export default function AdminDashboardPage() {
             />
             <StatCard
               icon={<Crown size={16} />}
-              label="Assinantes Premium"
-              value={stats.premiumUsers.toLocaleString("pt-BR")}
+              label="Premium pagos / cortesia"
+              value={`${stats.premiumPaidUsers.toLocaleString("pt-BR")} / ${stats.premiumGrantedUsers.toLocaleString("pt-BR")}`}
             />
           </div>
 
@@ -270,12 +334,10 @@ export default function AdminDashboardPage() {
             <div className="admin-card">
               <h3>Usuários mais engajados</h3>
               <div className="subtitle">Top 5 por XP · últimos 30 dias de foco</div>
-              {topUsers === null ? (
-                <div className="admin-loading" style={{ padding: 24 }}><Loader2 size={16} className="animate-spin" /></div>
-              ) : topUsers.length === 0 ? (
+              {stats.topUsers.length === 0 ? (
                 <div className="stat-label">Sem dados</div>
               ) : (
-                topUsers.map((u, i) => (
+                stats.topUsers.slice(0, 5).map((u: TopUser, i: number) => (
                   <Link
                     key={u.id}
                     href={`/admin/usuarios/${u.id}`}
@@ -292,7 +354,7 @@ export default function AdminDashboardPage() {
                     <span className="name" style={{ fontWeight: 700, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {u.displayName}
                     </span>
-                    <span className="count">{u.totalXp ?? 0} XP · {relativeActive(u.lastActiveAt)}</span>
+                    <span className="count">{u.xp.toLocaleString("pt-BR")} XP · {u.focusMinutes.toLocaleString("pt-BR")} min foco · {relativeActive(u.lastActiveAt)}</span>
                   </Link>
                 ))
               )}

@@ -33,26 +33,27 @@ import {
 } from "./goals-modals";
 import { diffDaysIso, todayIso } from "@/lib/db/dates";
 import { useCardTilt, spring, ease, duration } from "@/lib/motion";
+import { useLanguage } from "@/lib/language-context";
 
 function isComplete(goal: Goal): boolean {
   return goal.targetValue > 0 && goal.currentValue >= goal.targetValue;
 }
 
 /** "faltam 12 dias" | "hoje" | "amanhã" | "12 dias em atraso" | null (sem prazo). */
-function deadlineLabel(goal: Goal, today: string): { text: string; overdue: boolean } | null {
+function deadlineLabel(goal: Goal, today: string, t: (key: string, fallback?: string) => string): { text: string; overdue: boolean } | null {
   if (!goal.deadline) return null;
-  if (isComplete(goal)) return { text: "Meta concluída!", overdue: false };
+  if (isComplete(goal)) return { text: t("dashboard.goalDeadlineComplete", "Meta concluída!"), overdue: false };
   const days = diffDaysIso(goal.deadline, today);
   if (days < 0) {
     const overdueDays = Math.abs(days);
     return {
-      text: `Prazo vencido há ${overdueDays} ${overdueDays === 1 ? "dia" : "dias"}`,
+      text: `${t("dashboard.goalDeadlineOverdue", "Prazo vencido há")} ${overdueDays} ${overdueDays === 1 ? t("dashboard.dayWord", "dia") : t("dashboard.daysWord", "dias")}`,
       overdue: true,
     };
   }
-  if (days === 0) return { text: "Prazo hoje!", overdue: false };
-  if (days === 1) return { text: "Falta 1 dia!", overdue: false };
-  return { text: `Faltam ${days} dias!`, overdue: false };
+  if (days === 0) return { text: t("dashboard.goalDeadlineToday", "Prazo hoje!"), overdue: false };
+  if (days === 1) return { text: t("dashboard.goalDeadlineTomorrow", "Falta 1 dia!"), overdue: false };
+  return { text: `${t("dashboard.goalDeadlineDays", "Faltam")} ${days} ${t("dashboard.daysWord", "dias")}!`, overdue: false };
 }
 
 /**
@@ -87,9 +88,8 @@ function sortGoals(goals: Goal[] | null | undefined): { active: Goal[]; complete
 /* ============================================================================
    GoalCardItem — um único card de meta, memoizado.
    Estrutura:
-     - wrapper (motion, layout="position"): reposiciona na grade sem transform
-       de hover, evitando conflito com o tilt.
-     - surface (motion, tilt): rotaciona/eleva seguindo o ponteiro; overflow-hidden
+     - wrapper (motion, layout="position"): reposiciona na grade.
+     - surface (motion): plana e estável — sem tilt/rotação; overflow-hidden
        para o visual arredondado.
    Zonas: (a) área principal, (b) cluster de ação (−/+), (c) botão "⋮" separado.
    Sem overlay de hover sobre as ações.
@@ -136,6 +136,7 @@ const GoalCardItem = memo(function GoalCardItem({
   flipping,
   reduced,
 }: GoalCardItemProps) {
+  const { t } = useLanguage();
   const { id, title, targetValue, currentValue, unit } = goal;
   const isSingle = targetValue <= 1;
 
@@ -239,15 +240,15 @@ const GoalCardItem = memo(function GoalCardItem({
   }, []);
 
   const buttonAria = useCallback(() => {
-    if (isSingle) return done ? "Desconcluir meta" : "Concluir meta";
-    if (done) return "Desconcluir meta";
-    return "Adicionar 1";
+    if (isSingle) return done ? t("dashboard.goalUncomplete", "Desconcluir meta") : t("dashboard.goalComplete", "Concluir meta");
+    if (done) return t("dashboard.goalUncomplete", "Desconcluir meta");
+    return t("dashboard.goalAddOne", "Adicionar 1");
   }, [isSingle, done]);
 
   const buttonTitle = useCallback(() => {
-    if (isSingle) return done ? "Desconcluir meta" : "Concluir meta";
-    if (done) return "Desconcluir meta concluída";
-    return "Adicionar +1";
+    if (isSingle) return done ? t("dashboard.goalUncomplete", "Desconcluir meta") : t("dashboard.goalComplete", "Concluir meta");
+    if (done) return t("dashboard.goalUncompleteDone", "Desconcluir meta concluída");
+    return t("dashboard.goalAddMore", "Adicionar +1");
   }, [isSingle, done]);
 
   const ariaDecrement = `Remover 1 do progresso de ${title}`;
@@ -275,7 +276,7 @@ const GoalCardItem = memo(function GoalCardItem({
       }}
       className="group relative flex w-full min-w-0"
     >
-      {/* Surface com tilt 3D e brilho que seguem o ponteiro. */}
+      {/* Surface plana: sem tilt nem brilho que segue o ponteiro. */}
       <motion.div
         {...tilt.events}
         className="relative flex w-full min-w-0 flex-col gap-2.5 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-3 transition-[border-color,box-shadow,background-color] duration-200 hover:border-[var(--border-strong)] hover:shadow-[0_12px_28px_-20px_rgba(34,211,238,.38)] motion-reduce:transition-none"
@@ -287,7 +288,7 @@ const GoalCardItem = memo(function GoalCardItem({
             : `linear-gradient(135deg, ${color}0d, transparent 55%)`,
         }}
       >
-        {/* Camada decorativa: brilho especular que segue o cursor (sem pointer). */}
+        {/* Camada decorativa inerte (sem pointer): mantida invisível — cartas planas. */}
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden"
@@ -723,6 +724,7 @@ export function GoalsCard({
   onCreate?: (goal: Goal) => void;
   categories?: Category[];
 }) {
+  const { t } = useLanguage();
   const reduced = useReducedMotion();
   const [showCompleted, setShowCompleted] = useState(false);
   const { active: activeGoals, completed: completedGoals } = sortGoals(goals);
@@ -893,7 +895,7 @@ export function GoalsCard({
   return (
     <div className="panel flex min-w-0 flex-col p-4 sm:p-6">
       <div className="flex items-center justify-between mb-4">
-        <span className="eyebrow muted">METAS ATIVAS</span>
+        <span className="eyebrow muted">{t("dashboard.activeGoals", "METAS ATIVAS")}</span>
         <span className="text-xs text-[var(--text-muted)]">{goals.length} meta{goals.length === 1 ? "" : "s"}</span>
       </div>
 
@@ -904,7 +906,7 @@ export function GoalsCard({
             const IconComp = categoryIcon(icon);
             const done = isComplete(goal);
             const pct = Math.min(100, Math.round((goal.currentValue / goal.targetValue) * 100));
-            const deadline = deadlineLabel(goal, todayIso());
+            const deadline = deadlineLabel(goal, todayIso(), t);
             const isCelebrating = celebrating.has(goal.id);
             const isFlipping = flipping.has(goal.id);
 
@@ -995,7 +997,7 @@ export function GoalsCard({
                       Icon={categoryIcon(goal.category.icon)}
                       done={done}
                       pct={pct}
-                      deadline={deadlineLabel(goal, todayIso())}
+                      deadline={deadlineLabel(goal, todayIso(), t)}
                       onProgress={(_goalId: number, action: GoalLogAction, amount?: number) => onProgress(goal.id, action, amount)}
                       onMenu={openMenu}
                       menuOpen={activeMenuGoalId === goal.id}

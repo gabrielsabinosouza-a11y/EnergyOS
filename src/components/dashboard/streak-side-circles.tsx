@@ -15,11 +15,14 @@ import {
   useReducedMotion,
   useTransform,
 } from "framer-motion";
-import { Loader2, Plus, X } from "lucide-react";
+import { Loader2, Lock, Plus, X } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { api } from "@/lib/api-client";
 import { MAX_SHIELDS, SHIELD_COST } from "@/lib/streak-shields";
+import { SHIELD_SLOTS_PREMIUM } from "@/config/premium";
 import { CoinIcon } from "@/components/coin-icon";
+import { PremiumIcon } from "@/components/premium-icon";
 import { STREAK_SAVED_IMAGE } from "@/components/streak-icon";
 
 const SIDE_RING_SIZE = 200;
@@ -119,9 +122,11 @@ export function StreakSideCircle({ current, best }: { current: number; best: num
 
 export function ShieldSideCircle({
   shieldCount,
+  maxSlots = MAX_SHIELDS,
   onOpen,
 }: {
   shieldCount: number;
+  maxSlots?: number;
   onOpen: () => void;
 }) {
   const reduced = useReducedMotion() ?? false;
@@ -131,7 +136,7 @@ export function ShieldSideCircle({
       onClick={onOpen}
       whileHover={reduced ? undefined : { scale: 1.03 }}
       whileTap={reduced ? undefined : { scale: 0.95 }}
-      aria-label={`Escudos de streak: ${shieldCount} de ${MAX_SHIELDS}. Abrir loja de escudos`}
+      aria-label={`Escudos de streak: ${shieldCount} de ${maxSlots}. Abrir loja de escudos`}
       className="relative flex flex-col items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       style={{
         width: SIDE_RING_SIZE,
@@ -156,7 +161,7 @@ export function ShieldSideCircle({
         />
       </motion.span>
       <span className="mt-2 font-display text-lg font-bold text-[var(--text)]">
-        {shieldCount}/{MAX_SHIELDS}
+        {shieldCount}/{maxSlots}
       </span>
       <span className="text-[10px] font-medium uppercase tracking-widest text-[var(--text-muted)]">
         escudos
@@ -165,45 +170,25 @@ export function ShieldSideCircle({
   );
 }
 
-/* ─────────────────── UI de compra de escudos (in-place) ─────────────────── */
-
 type PurchasePhase = "idle" | "confirm" | "loading" | "success";
 
-/**
- * Geometria da órbita radial: UM centro e UM raio compartilhados pelo anel
- * tracejado e pelos slots. Slots: angle_i = -90° + i · (360°/slotCount) —
- * para 3 slots: topo, inferior-direito, inferior-esquerdo (120° entre si).
- */
-const ORBIT_SIZE = 380;
-const ORBIT_CENTER = ORBIT_SIZE / 2;
-const ORBIT_RADIUS = 132;
-const SLOT_TILE = 84;
-
-function slotPosition(i: number, slotCount: number): { left: number; top: number } {
-  const angleDeg = -90 + (i * 360) / slotCount;
-  const rad = (angleDeg * Math.PI) / 180;
-  return {
-    left: ORBIT_CENTER + ORBIT_RADIUS * Math.cos(rad),
-    top: ORBIT_CENTER + ORBIT_RADIUS * Math.sin(rad),
-  };
-}
-
-/** Partículas da explosão de moedas (offsets pré-fixados, só transform/opacity). */
-const BURST = Array.from({ length: 10 }, (_, i) => {
-  const angle = (i / 10) * Math.PI * 2;
-  return { x: Math.cos(angle) * 96, y: Math.sin(angle) * 96 };
-});
+/** Total de slots exibidos: o plano Premium comporta 5 escudos. */
+const TOTAL_SHIELD_SLOTS = SHIELD_SLOTS_PREMIUM;
+const SLOT_TILE = 72;
 
 export function ShieldPurchasePanel({
   open,
   onClose,
   shieldCount,
+  maxSlots,
   coinBalance,
   onPurchased,
 }: {
   open: boolean;
   onClose: () => void;
   shieldCount: number;
+  /** Teto do plano do usuário (3 grátis, 5 Premium) — vem de /api/premium. */
+  maxSlots: number;
   coinBalance: number;
   onPurchased: (balance: number, shieldCount: number) => void;
 }) {
@@ -235,7 +220,7 @@ export function ShieldPurchasePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const atMax = shieldCount >= MAX_SHIELDS;
+  const atMax = shieldCount >= maxSlots;
   const affordable = coinBalance >= SHIELD_COST;
   const busy = phase === "loading";
 
@@ -321,179 +306,135 @@ export function ShieldPurchasePanel({
           </button>
         </div>
 
-        {/* Órbita: centro e raio compartilhados entre o anel e os slots. */}
-        <div className="relative" style={{ width: ORBIT_SIZE, height: ORBIT_SIZE }}>
-          {/* Anel-guia (mesmo centro e raio dos slots) */}
-          <div
-            aria-hidden
-            className="absolute rounded-full border border-dashed border-white/10"
-            style={{
-              width: ORBIT_RADIUS * 2,
-              height: ORBIT_RADIUS * 2,
-              left: ORBIT_CENTER - ORBIT_RADIUS,
-              top: ORBIT_CENTER - ORBIT_RADIUS,
-            }}
-          />
-
-          {Array.from({ length: MAX_SHIELDS }, (_, i) => {
-            const owned = i < shieldCount;
-            const justFilled = phase === "success" && i === shieldCount - 1;
-            const { left, top } = slotPosition(i, MAX_SHIELDS);
-            return (
-              /* Wrapper estático: posiciona o tile EXATAMENTE no círculo
-                 (o motion.div interno anima sem sobrescrever o translate). */
-              <div
-                key={i}
-                className="absolute"
-                style={{ left, top, transform: "translate(-50%, -50%)" }}
-              >
-                <motion.div
-                  initial={reduced ? false : { opacity: 0, scale: 0.5 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: reduced ? 0 : 0.08 * i, type: "spring", stiffness: 300, damping: 22 }}
-                >
-                  {owned ? (
-                    <motion.div
-                      key={justFilled ? `filled-${shieldCount}` : `owned-${i}`}
-                      className="flex items-center justify-center rounded-2xl"
-                      style={{
-                        width: SLOT_TILE,
-                        height: SLOT_TILE,
-                        background: "rgba(74,222,128,.12)",
-                        border: "1px solid rgba(74,222,128,.35)",
-                        boxShadow: "0 0 24px -4px rgba(74,222,128,.55)",
-                      }}
-                      animate={justFilled && !reduced ? { scale: [1.35, 0.95, 1] } : undefined}
-                      transition={{ duration: 0.5 }}
-                      role="img"
-                      aria-label={`Escudo ${i + 1} de ${MAX_SHIELDS} adquirido`}
-                    >
-                      <Image
-                        src="/streak/shield_for_right_circle.png"
-                        alt=""
-                        width={46}
-                        height={46}
-                        unoptimized
-                        className="object-contain"
-                        draggable={false}
-                      />
-                    </motion.div>
-                  ) : (
-                    <button
-                      type="button"
-                      data-autofocus={i === shieldCount ? true : undefined}
-                      onClick={() => {
-                        if (atMax || busy) return;
-                        setError(null);
-                        setPhase("confirm");
-                      }}
-                      disabled={atMax || busy}
-                      title="Comprar escudo"
-                      aria-label={`Comprar escudo por ${SHIELD_COST} moedas`}
-                      className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-white/15 bg-white/[.03] outline-none transition-colors hover:border-[rgba(74,222,128,.4)] hover:bg-white/[.06] focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
-                      style={{ width: SLOT_TILE, height: SLOT_TILE }}
-                    >
-                      <Plus size={16} className="text-[var(--text-muted)]" />
-                      <span className="flex items-center gap-1 text-[11px] font-semibold text-[var(--text-muted)]">
-                        <CoinIcon size={14} /> {SHIELD_COST}
-                      </span>
-                    </button>
-                  )}
-                </motion.div>
-              </div>
-            );
-          })}
-
-          {/* Explosão de moedas no sucesso */}
-          {phase === "success" && !reduced && (
-            <span aria-hidden className="pointer-events-none absolute" style={{ left: ORBIT_CENTER, top: ORBIT_CENTER }}>
-              {BURST.map((offset, i) => (
-                <motion.span
-                  key={i}
-                  className="absolute block rounded-full"
-                  style={{ width: 8, height: 8, background: "#ffd76b", boxShadow: "0 0 8px rgba(255,215,107,.8)" }}
-                  initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
-                  animate={{ x: offset.x, y: offset.y, opacity: 0, scale: 0.4 }}
-                  transition={{ duration: 0.8, ease: "easeOut" }}
-                />
-              ))}
-            </span>
-          )}
-
-          {/* Centro: saldo com ícone de moeda + ação principal */}
-          <div
-            className="absolute"
-            style={{ left: ORBIT_CENTER, top: ORBIT_CENTER, transform: "translate(-50%, -50%)" }}
-          >
-            <motion.div
+        {/* Saldo + contador acima dos slots */}
+        <div className="mb-3 flex w-full items-center justify-between gap-3">
+          <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            Saldo
+            <CoinIcon size={16} />
+            <motion.span
               key={shakeKey}
-              className="flex w-40 flex-col items-center gap-1.5"
+              className="font-display text-base font-bold text-[#ffd76b]"
               animate={shakeKey > 0 && !reduced ? { x: [0, -6, 6, -4, 4, 0] } : undefined}
               transition={{ duration: 0.4 }}
             >
-            {phase === "confirm" ? (
-              <>
-                <p className="text-center text-xs font-semibold text-[var(--text)]">
-                  Comprar escudo por {SHIELD_COST} moedas?
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPhase("idle")}
-                    disabled={busy}
-                    className="h-8 rounded-lg border border-white/12 bg-white/[.04] px-3 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:bg-white/[.08] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={purchase}
-                    disabled={busy}
-                    className="flex h-8 items-center gap-1.5 rounded-lg border border-[rgba(255,200,90,.4)] bg-[linear-gradient(180deg,rgba(255,215,107,.26),rgba(255,184,107,.14))] px-3 text-xs font-bold text-[#ffd76b] transition-transform hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-[rgba(255,215,107,.85)] disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {busy && <Loader2 size={12} className="animate-spin" />}
-                    Confirmar
-                  </button>
-                </div>
-              </>
-            ) : phase === "success" ? (
-              <p className="text-center text-xs font-semibold" style={{ color: "#4ade80" }}>
-                Escudo adquirido!
-              </p>
-            ) : (
-              <>
-                <span className="text-[11px] text-[var(--text-muted)]">Seu saldo</span>
-                <span className="flex items-center gap-1.5 font-display text-xl font-bold text-[#ffd76b]">
-                  <CoinIcon size={20} />
-                  {coinBalance.toLocaleString("pt-BR")}
-                </span>
-                <button
-                  type="button"
-                  onClick={purchase}
-                  disabled={busy || atMax}
-                  title="Comprar escudo"
-                  aria-label={
-                    atMax
-                      ? "Máximo de escudos atingido"
-                      : `Comprar escudo por ${SHIELD_COST} moedas`
-                  }
-                  className="mt-1 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[rgba(255,200,90,.32)] bg-[linear-gradient(180deg,rgba(255,215,107,.16),rgba(255,165,60,.12))] text-xs font-bold text-[#ffd76b] outline-none transition-all hover:border-[rgba(255,215,107,.55)] focus-visible:ring-2 focus-visible:ring-[rgba(255,215,107,.85)] disabled:cursor-not-allowed disabled:opacity-55"
-                >
-                  {busy ? <Loader2 size={13} className="animate-spin" /> : <CoinIcon size={16} />}
-                  {atMax ? "Máximo atingido" : SHIELD_COST}
-                </button>
-              </>
-            )}
-            </motion.div>
-          </div>
+              {coinBalance.toLocaleString("pt-BR")}
+            </motion.span>
+          </span>
+          <span className="text-xs font-semibold text-[var(--text)]">
+            {shieldCount}/{maxSlots} escudos
+          </span>
         </div>
 
-        {/* Mensagens de estado */}
-        <div className="flex min-h-[18px] items-center justify-center" role="status" aria-live="polite">
-          {error ? (
+        {/* Slots: 5 iguais, quebra natural 3+2 em telas pequenas */}
+        <div
+          className="flex flex-wrap items-center justify-center gap-2.5"
+          role="list"
+          aria-label={`Escudos de streak: ${shieldCount} de ${maxSlots}`}
+        >
+          {Array.from({ length: TOTAL_SHIELD_SLOTS }, (_, i) => {
+            const owned = i < shieldCount;
+            const locked = !owned && i >= maxSlots;
+            const justFilled = phase === "success" && i === shieldCount - 1;
+            return (
+              <div key={i} role="listitem" className="flex flex-col items-center gap-1">
+                {owned ? (
+                  <motion.div
+                    key={justFilled ? `filled-${shieldCount}` : `owned-${i}`}
+                    className="flex items-center justify-center rounded-2xl"
+                    style={{
+                      width: SLOT_TILE,
+                      height: SLOT_TILE,
+                      background: "rgba(74,222,128,.12)",
+                      border: "1px solid rgba(74,222,128,.35)",
+                      boxShadow: "0 0 24px -4px rgba(74,222,128,.55)",
+                    }}
+                    initial={reduced ? false : { opacity: 0, scale: 0.5 }}
+                    animate={{ opacity: 1, scale: 1, ...(justFilled && !reduced ? { scale: [1.35, 0.95, 1] } : {}) }}
+                    transition={justFilled && !reduced ? { duration: 0.5 } : { type: "spring", stiffness: 300, damping: 22 }}
+                    role="img"
+                    aria-label={`Escudo ${i + 1} adquirido`}
+                  >
+                    <Image
+                      src="/streak/shield_for_right_circle.png"
+                      alt=""
+                      width={46}
+                      height={46}
+                      unoptimized
+                      className="object-contain"
+                      draggable={false}
+                    />
+                  </motion.div>
+                ) : locked ? (
+                  <Link
+                    href="/premium"
+                    data-autofocus={i === shieldCount ? true : undefined}
+                    title="Desbloquear com Premium"
+                    aria-label={`Slot ${i + 1} bloqueado — assine o Premium para desbloquear`}
+                    className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/[.02] outline-none transition-colors hover:border-violet-400/50 hover:bg-violet-500/[.08] focus-visible:ring-2 focus-visible:ring-violet-400"
+                    style={{ width: SLOT_TILE, height: SLOT_TILE }}
+                  >
+                    <Lock size={15} className="text-[var(--text-faint)]" />
+                    <PremiumIcon size={16} alt="" />
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    data-autofocus={i === shieldCount ? true : undefined}
+                    onClick={() => {
+                      if (atMax || busy) return;
+                      setError(null);
+                      setPhase("confirm");
+                    }}
+                    disabled={atMax || busy}
+                    title="Comprar escudo"
+                    aria-label={`Comprar escudo ${i + 1} por ${SHIELD_COST} moedas`}
+                    className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-white/15 bg-white/[.03] outline-none transition-colors hover:border-[rgba(74,222,128,.4)] hover:bg-white/[.06] focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                    style={{ width: SLOT_TILE, height: SLOT_TILE }}
+                  >
+                    <Plus size={16} className="text-[var(--text-muted)]" />
+                    <span className="flex items-center gap-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                      <CoinIcon size={13} /> {SHIELD_COST}
+                    </span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Ação de confirmação / status */}
+        <div className="mt-3 flex min-h-[34px] w-full items-center justify-center" role="status" aria-live="polite">
+          {phase === "confirm" ? (
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[var(--text)]">
+                Comprar escudo por {SHIELD_COST} moedas?
+              </span>
+              <button
+                type="button"
+                onClick={() => setPhase("idle")}
+                disabled={busy}
+                className="h-8 rounded-lg border border-white/12 bg-white/[.04] px-3 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:bg-white/[.08] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={purchase}
+                disabled={busy}
+                className="flex h-8 items-center gap-1.5 rounded-lg border border-[rgba(255,200,90,.4)] bg-[linear-gradient(180deg,rgba(255,215,107,.26),rgba(255,184,107,.14))] px-3 text-xs font-bold text-[#ffd76b] transition-transform hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-[rgba(255,215,107,.85)] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {busy && <Loader2 size={12} className="animate-spin" />}
+                Confirmar
+              </button>
+            </div>
+          ) : phase === "success" ? (
+            <p className="text-xs font-semibold" style={{ color: "#4ade80" }}>
+              Escudo adquirido!
+            </p>
+          ) : error ? (
             <p className="text-xs text-red-300">{error}</p>
           ) : atMax ? (
-            <p className="text-xs text-[var(--text-muted)]">Você já tem o máximo de {MAX_SHIELDS} escudos.</p>
+            <p className="text-xs text-[var(--text-muted)]">Você já tem o máximo de {maxSlots} escudos.</p>
           ) : !affordable ? (
             <p className="text-xs text-[var(--text-muted)]">
               Faltam {(SHIELD_COST - coinBalance).toLocaleString("pt-BR")} moedas.

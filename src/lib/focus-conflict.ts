@@ -1,12 +1,11 @@
 /** Focus conflict UX helpers (client-only).
  * The backend returns HTTP `409 Conflict` when a user tries to start a second
  Focus session while one is already active (`startFocusSession` in
- `src/lib/db/focus.ts` throws `ConflictError`; the route maps it via
- `handleRoute`). This module is the single frontend choke point for that
- case: it detects the 409 on the error object produced by `api-client` and
- surfaces the friendly "Sessão de foco em andamento" alert through the
- shared app toast — never as a generic error, and never twice in quick
- succession when parallel requests come back with 409.
+ `src/lib/db/focus.ts` throws `FocusSessionConflictError`; the route maps it via
+ `handleRoute`). The body is structured: `{ error, code: "ACTIVE_SESSION",
+ session }`. The dashboard focus timer consumes that body directly and shows a
+ Resume/Cancel modal; the helpers below remain the shared toast/scroll
+ utilities for any other surface.
  */
 
 /** Element id of the focus card on the dashboard (target of the toast action). */

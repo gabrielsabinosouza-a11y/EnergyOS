@@ -4,6 +4,7 @@ import { useRef } from "react";
 import Image from "next/image";
 import { motion, useReducedMotion, useInView } from "framer-motion";
 import { AnimatedNumber } from "@/components/ui/animated-number";
+import { useLanguage } from "@/lib/language-context";
 import {
   NOT_ENOUGH_PATTERNS_MESSAGE,
   type SonoInsight,
@@ -39,10 +40,11 @@ export function SonoInsights({
   showLowDataMessage: boolean;
 }) {
   const reduced = useReducedMotion() ?? false;
+  const { t } = useLanguage();
 
   return (
     <div>
-      <p className="sr-only">Total de check-ins usados: {totalCheckins}.</p>
+      <p className="sr-only">{t("sono.totalCheckinsUsed", "Total de check-ins usados:")} {totalCheckins}.</p>
       {showLowDataMessage ? (
         <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-4 py-8 text-center text-sm text-[var(--text-muted)]">
           {NOT_ENOUGH_PATTERNS_MESSAGE}
@@ -59,7 +61,7 @@ export function SonoInsights({
         </div>
       )}
       <p className="mt-3 text-[11px] text-[var(--text-muted)]">
-        Padrões observados, não conclusão de causa. Nada aqui é recomendação médica.
+        {t("sono.disclaimer", "Padrões observados, não conclusão de causa. Nada aqui é recomendação médica.")}
       </p>
     </div>
   );
