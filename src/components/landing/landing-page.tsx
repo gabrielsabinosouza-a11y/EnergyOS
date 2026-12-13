@@ -80,8 +80,8 @@ function FounderEmblem() {
         />
       </svg>
       <Image
-        src="/Icons_energy_OS/logo.png"
-        alt=""
+        src="/premium_icons/logo.png"
+        alt="energyOS"
         width={56}
         height={56}
         className="founder-logo"

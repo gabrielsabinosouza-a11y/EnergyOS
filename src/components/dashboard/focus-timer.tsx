@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Play, Pause, Square, Timer, Bell } from "lucide-react";
 import { CoinIcon } from "@/components/coin-icon";
@@ -43,11 +43,13 @@ import { ambientEngine } from "@/lib/ambient-sounds/engine";
 import { useRewardNotifications } from "@/lib/reward-notification-context";
 import { useLanguage } from "@/lib/language-context";
 import { AmbientSoundButton } from "@/components/dashboard/ambient-sound-button";
+import { FocusPostAdModal } from "@/components/dashboard/focus-post-ad-modal";
 import {
   focusPhaseAt,
   GRACE_PERIOD_SECONDS,
   type FocusSessionEndReason,
 } from "@/../apps/mobile/src/shared/focus-session-state";
+import { claimFocusAdSession } from "@/lib/focus-post-ad";
 
 // ─── Session Persistence Types ───────────────────────────────────────────────
 
@@ -208,6 +210,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [promptDismissed, setPromptDismissed] = useState(false);
   const [showGiveUpConfirm, setShowGiveUpConfirm] = useState(false);
+  const [postFocusAdSessionId, setPostFocusAdSessionId] = useState<number | null>(null);
   const [cancelNotice, setCancelNotice] = useState("");
   const [giveUpNotice, setGiveUpNotice] = useState("");
   const [actionError, setActionError] = useState("");
@@ -238,6 +241,19 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   const growthAuraRef = useRef<string | null>(null);
   const stageBurstSeqRef = useRef(0);
   const prevStageRef = useRef<TimerGrowthStage | "die" | null>(null);
+  const postFocusAdRequestsRef = useRef<Set<number>>(new Set());
+  const maybeShowPostFocusAd = useCallback(async (sessionId: number) => {
+    if (postFocusAdRequestsRef.current.has(sessionId)) return;
+    postFocusAdRequestsRef.current.add(sessionId);
+
+    try {
+      const status = await api.getPremiumStatus();
+      if (status.entitlements.isPremium) return;
+      if (claimFocusAdSession(sessionId)) setPostFocusAdSessionId(sessionId);
+    } catch (error) {
+      console.warn("[focus-timer] could not verify Premium status for the post-focus ad:", error);
+    }
+  }, []);
 
   // Keep refs in sync with state
   useEffect(() => { stateRef.current = state; }, [state]);
@@ -368,6 +384,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
           try {
             const focusedSeconds = durationMinutes * 60;
             const result = await onEnd(sessionId, focusedSeconds, pausedCountRef.current, "completed");
+            void maybeShowPostFocusAd(sessionId);
             presentCelebration({
               sessionId,
               coins: result.coinsAwarded,
@@ -413,7 +430,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
       // Clear completed session state so it doesn't persist indefinitely
       clearSessionState();
     }
-  }, []);
+  }, [maybeShowPostFocusAd]);
 
   // Save session state on meaningful changes
   useEffect(() => {
@@ -685,6 +702,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
 
     try {
       const result = await onEnd(sess.id, focusedSeconds, pausedCountRef.current, "completed");
+      void maybeShowPostFocusAd(sess.id);
       presentCelebration({
         sessionId: sess.id,
         coins: result.coinsAwarded,
@@ -973,7 +991,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   }, []);
 
   return (
-    <div className="panel relative isolate overflow-hidden bg-[color-mix(in_srgb,var(--bg-surface)_92%,transparent)] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_18px_44px_-34px_rgba(0,0,0,.9)] sm:p-6">
+    <div className="panel relative isolate overflow-hidden bg-[color-mix(in_srgb,var(--bg-surface)_92%,transparent)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_18px_44px_-34px_rgba(0,0,0,.9)] sm:p-6">
       <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-24 h-64 w-64 -translate-x-1/2 rounded-full bg-emerald-300/[.035] blur-3xl" />
       <div className="relative z-10 mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -1003,7 +1021,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
           />
         ) : (
         /* Ring */
-        <div className="relative mx-auto" style={{ width: RING_SIZE, maxWidth: "100%", aspectRatio: "1 / 1" }}>
+        <div className="relative mx-auto" style={{ width: `min(${RING_SIZE}px, 72vw)`, maxWidth: "100%", aspectRatio: "1 / 1" }}>
           {state === "idle" ? (
             <CircularDurationPicker
               value={duration}
@@ -1059,7 +1077,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
         )}
 
         {state === "idle" && !celebration && (
-          <p className="mt-2 text-[11px] text-[var(--text-secondary)]">{t("dashboard.dragRingHint", "Arraste o aro para definir a duração")}</p>
+          <p className="mt-1 text-[11px] leading-4 text-[var(--text-secondary)]">{t("dashboard.dragRingHint", "Arraste o aro para definir a duração")}</p>
         )}
 
         {!celebration && (
@@ -1070,7 +1088,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
           paused={isPaused}
           runningLabel={sessionStatusText}
           idleLabel={t("dashboard.focusMinutesLabel", "minutos de foco")}
-          fontSize={44}
+          fontSize={48}
         />
         )}
 
@@ -1106,21 +1124,21 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
 
         {/* Coins preview */}
         {!isActive && !celebration && (
-          <div className="mt-3 flex items-center gap-1.5 text-[11px] text-[var(--text-faint)]">
-            <CoinIcon size={12} />
+          <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/15 bg-amber-300/[.07] px-3 py-1 text-[11px] font-medium text-amber-100/80">
+            <CoinIcon size={13} />
             <span>{t("dashboard.coinsIfCompleted", "{n} moedas se completar").replace("{n}", String(calculateCoins(duration)))}</span>
           </div>
         )}
 
         {/* Action buttons */}
         {!celebration && (
-        <div className="mt-4 flex min-h-11 justify-center gap-2">
+        <div className="mt-3 flex min-h-14 justify-center gap-2">
           {state === "idle" && (
             <motion.button
-              whileTap={{ scale: 0.92 }}
+              whileTap={{ scale: 0.97 }}
               onClick={() => void handleStart()}
-              className="flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold text-[var(--bg-primary)] hover:opacity-90 transition-opacity"
-              style={{ background: cfg.accent, transition: "background-color 0.4s ease, opacity 0.2s" }}
+              className="flex min-h-12 items-center gap-2 rounded-full px-8 py-3 text-base font-bold text-[var(--bg-primary)] shadow-[0_8px_24px_-10px_rgba(255,93,97,.75)] transition duration-200 hover:scale-[1.02] hover:brightness-105 active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              style={{ background: cfg.accent, transitionProperty: "background-color, opacity, transform, filter" }}
             >
               <Play size={14} fill="currentColor" /> {t("dashboard.startFocus", "Iniciar foco")}
             </motion.button>
@@ -1303,6 +1321,10 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
             </motion.div>
           </motion.div>
         )}
+        <FocusPostAdModal
+          open={postFocusAdSessionId !== null}
+          onClose={() => setPostFocusAdSessionId(null)}
+        />
       </AnimatePresence>
 
       {showPicker && ownedAurasLoaded && (

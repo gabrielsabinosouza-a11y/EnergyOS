@@ -8,7 +8,6 @@
     "build:check": "npm run i18n:validate && npm run db:schema-check && next build --webpack",
     "start": "next start",
     "db:init": "node scripts/init-db.mjs",
-    "db:cleanup-focus": "node scripts/cleanup-focus-sessions.mjs",
     "db:migrate-group-invites": "node scripts/migrate-group-invites.mjs",
     "db:seed-admin": "node scripts/seed-admin.mjs",
     "db:seed": "node scripts/seed-reference-data.mjs",
@@ -35,14 +34,11 @@
     "db:seed-achievements": "npx ts-node scripts/seed-achievements.ts",
     "i18n:validate": "node scripts/validate-translations.mjs",
     "lint": "eslint",
-<<<<<<< HEAD
-    "test": "node --import tsx --test apps/mobile/src/shared/focus-session-state.test.ts src/lib/db/dates.test.ts src/lib/streak-day-states.test.ts src/lib/db/focus-rewards.test.ts src/lib/focus-growth.test.ts src/lib/aura-images.test.ts src/lib/premium-auras.test.ts src/lib/focus-room-timer.test.ts src/lib/activity.test.ts src/lib/consistency-calendar.test.ts src/lib/habit-schedule.test.ts src/lib/habit-icons.test.ts src/lib/daily-habit-progress.test.ts src/lib/db/xp-ledger.test.ts src/lib/db/goal-logs.test.ts src/lib/api-client.test.ts src/lib/settings-time.test.ts src/lib/reminders.test.ts src/lib/premium-reminders.test.ts src/lib/db/settings.test.ts src/components/dashboard/plan-name-input.test.ts src/lib/db/recap.test.ts src/lib/planning/dates.test.ts src/lib/planning/month-grid.test.ts src/lib/planning/recurrence-form.test.ts src/lib/db/xp-boost.test.ts src/app/api/store/xp-boost/route.test.ts src/lib/streak-tiers.test.ts src/lib/streak-reconcile.test.ts src/lib/vacation.test.ts src/lib/calendar-grid.test.ts src/lib/db/planner-rewards.test.ts src/lib/db/checkin-rewards.test.ts src/lib/db/sleep-checkin.test.ts src/lib/weekly-plan-recurrence.test.ts src/lib/planning/recurrence.test.ts src/lib/planning/time.test.ts src/lib/planning/year-orbit.test.ts src/lib/league-new-meta.test.ts src/lib/league-reset.test.ts src/lib/mobile-cors.test.ts src/config/seasons.test.ts src/lib/celebration.test.ts src/lib/ambient-sounds/ambient-sounds.test.ts src/lib/daily-focus-leaderboard.test.ts src/lib/kiwify-webhook.test.ts src/lib/premium-claim.test.ts src/lib/profile-highlights.test.ts",
-=======
-    "test": "node --import tsx --test apps/mobile/src/shared/focus-session-state.test.ts src/lib/db/dates.test.ts src/lib/db/focus-session-flow.test.ts src/lib/streak-day-states.test.ts src/lib/db/focus-rewards.test.ts src/lib/focus-growth.test.ts src/lib/aura-images.test.ts src/lib/focus-room-timer.test.ts src/lib/activity.test.ts src/lib/consistency-calendar.test.ts src/lib/habit-schedule.test.ts src/lib/habit-icons.test.ts src/lib/daily-habit-progress.test.ts src/lib/db/xp-ledger.test.ts src/lib/db/goal-logs.test.ts src/lib/api-client.test.ts src/lib/settings-time.test.ts src/lib/reminders.test.ts src/lib/db/settings.test.ts src/components/dashboard/plan-name-input.test.ts src/lib/db/recap.test.ts src/lib/planning/dates.test.ts src/lib/planning/month-grid.test.ts src/lib/planning/recurrence-form.test.ts src/lib/db/xp-boost.test.ts src/app/api/store/xp-boost/route.test.ts src/lib/streak-tiers.test.ts src/lib/streak-reconcile.test.ts src/lib/calendar-grid.test.ts src/lib/db/planner-rewards.test.ts src/lib/db/checkin-rewards.test.ts src/lib/db/sleep-checkin.test.ts src/lib/weekly-plan-recurrence.test.ts src/lib/planning/recurrence.test.ts src/lib/planning/time.test.ts src/lib/planning/year-orbit.test.ts src/lib/league-new-meta.test.ts src/lib/league-reset.test.ts src/lib/mobile-cors.test.ts src/config/seasons.test.ts src/lib/celebration.test.ts src/lib/ambient-sounds/ambient-sounds.test.ts src/lib/daily-focus-leaderboard.test.ts src/lib/kiwify-webhook.test.ts src/lib/premium-claim.test.ts src/lib/profile-highlights.test.ts src/lib/prime-cards.test.ts",
->>>>>>> 554a617aa586c8f7f807501a2cc3c02b3ef5ad97
+    "test": "node --import tsx --test apps/mobile/src/shared/focus-session-state.test.ts src/lib/db/dates.test.ts src/lib/streak-day-states.test.ts src/lib/db/focus-rewards.test.ts src/lib/focus-growth.test.ts src/lib/aura-images.test.ts src/lib/premium-auras.test.ts src/lib/focus-room-timer.test.ts src/lib/activity.test.ts src/lib/consistency-calendar.test.ts src/lib/habit-schedule.test.ts src/lib/habit-icons.test.ts src/lib/daily-habit-progress.test.ts src/lib/db/xp-ledger.test.ts src/lib/db/goal-logs.test.ts src/lib/api-client.test.ts src/lib/settings-time.test.ts src/lib/reminders.test.ts src/lib/premium-reminders.test.ts src/lib/db/settings.test.ts src/components/dashboard/plan-name-input.test.ts src/lib/db/recap.test.ts src/lib/planning/dates.test.ts src/lib/planning/month-grid.test.ts src/lib/planning/recurrence-form.test.ts src/lib/db/xp-boost.test.ts src/app/api/store/xp-boost/route.test.ts src/lib/streak-tiers.test.ts src/lib/streak-reconcile.test.ts src/lib/vacation.test.ts src/lib/calendar-grid.test.ts src/lib/db/planner-rewards.test.ts src/lib/db/checkin-rewards.test.ts src/lib/db/sleep-checkin.test.ts src/lib/weekly-plan-recurrence.test.ts src/lib/planning/recurrence.test.ts src/lib/planning/time.test.ts src/lib/planning/year-orbit.test.ts src/lib/league-new-meta.test.ts src/lib/league-reset.test.ts src/lib/mobile-cors.test.ts src/config/seasons.test.ts src/lib/celebration.test.ts src/lib/ambient-sounds/ambient-sounds.test.ts src/lib/daily-focus-leaderboard.test.ts src/lib/kiwify-webhook.test.ts src/lib/premium-claim.test.ts src/lib/profile-highlights.test.ts src/lib/db/focus-session-flow.test.ts src/lib/prime-cards.test.ts",
     "test:e2e": "node --import tsx scripts/e2e-daily-tasks.mjs",
     "test:e2e:planner": "node --import tsx scripts/e2e-planner-recurrence.mjs",
-    "db:migrate-premium-reminders": "node scripts/migrate-premium-reminders.mjs"
+    "db:migrate-premium-reminders": "node scripts/migrate-premium-reminders.mjs",
+    "db:cleanup-focus": "node scripts/cleanup-focus-sessions.mjs"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
@@ -64,7 +60,6 @@
     "lenis": "^1.3.26",
     "lucide-react": "^0.468.0",
     "next": "16.3.2",
-    "next-intl": "^4.16.2",
     "pg": "^8.23.0",
     "react": "^19.2.8",
     "react-day-picker": "^10.0.2",
@@ -72,7 +67,8 @@
     "recharts": "^3.10.1",
     "three": "^0.186.1",
     "vercel": "^59.11.7",
-    "web-push": "^4.0.0"
+    "web-push": "^4.0.0",
+    "next-intl": "^4.16.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
