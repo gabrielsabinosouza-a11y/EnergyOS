@@ -5,6 +5,11 @@ import { ValidationError } from "@/lib/db/validation";
 import { handleRoute, routeContext } from "@/lib/http";
 import { rateLimitForProfile } from "@/lib/rate-limit";
 import { MAX_IMAGE_SIZE, validateTaskImage } from "@/lib/kanban-image-upload";
+import {
+  CLOUDINARY_UPLOAD_FOLDER,
+  cloudinarySignature,
+  getCloudinaryCredentials,
+} from "@/lib/cloudinary-sign";
 
 export async function POST(request: NextRequest) {
   const context = routeContext(request);
@@ -38,13 +43,19 @@ export async function POST(request: NextRequest) {
       throw new ValidationError("O conteúdo do arquivo não corresponde a um PNG, JPG ou WebP válido.");
     }
 
-    const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-    const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-    if (!cloudName || !uploadPreset) throw new AppError("O serviço de imagens não está configurado.");
+    const { cloudName, apiKey, apiSecret } = getCloudinaryCredentials();
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signParams: Record<string, string> = {
+      folder: CLOUDINARY_UPLOAD_FOLDER,
+      timestamp: String(timestamp),
+    };
 
     const upload = new FormData();
     upload.append("file", new Blob([bytes], { type: entry.type }), entry.name);
-    upload.append("upload_preset", uploadPreset);
+    upload.append("api_key", apiKey);
+    upload.append("timestamp", String(timestamp));
+    upload.append("signature", cloudinarySignature(signParams, apiSecret));
+    upload.append("folder", CLOUDINARY_UPLOAD_FOLDER);
     const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: "POST", body: upload });
     const result = await response.json().catch(() => ({})) as { secure_url?: string; public_id?: string; error?: { message?: string } };
     if (!response.ok || !result.secure_url || !result.public_id) {

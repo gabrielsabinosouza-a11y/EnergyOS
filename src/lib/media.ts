@@ -1,6 +1,8 @@
 /** Chat media helpers shared by the DM and group composers (Amigos/Grupos).
- *  Uploads go straight to Cloudinary from the client (browser → CDN), so both
- *  chat surfaces stay in sync without server round-trips for the file blob. */
+ *  Uploads go straight to Cloudinary from the client (browser → CDN) using a
+ *  short-lived signature issued by /api/media/sign — the unsigned upload
+ *  preset was removed because anyone could extract it and write arbitrary
+ *  content to the production Cloudinary account. */
 
 export const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
@@ -16,24 +18,50 @@ export function validateMediaSize(file: File): void {
   if (file.size > MAX_MEDIA_BYTES) throw new Error("Arquivos devem ter no máximo 20 MB.");
 }
 
+interface UploadSignature {
+  cloudName: string;
+  apiKey: string;
+  timestamp: number;
+  signature: string;
+  folder: string;
+  resourceType: "image" | "video";
+}
+
+async function requestUploadSignature(resourceType: "image" | "video"): Promise<UploadSignature> {
+  const { auth } = await import("@/lib/firebase");
+  if (!auth?.currentUser) throw new Error("Faça login para enviar arquivos.");
+  const token = await auth.currentUser.getIdToken();
+
+  const response = await fetch("/api/media/sign", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ resourceType }),
+  });
+  if (!response.ok) throw new Error("Não foi possível autorizar o upload.");
+  return (await response.json()) as UploadSignature;
+}
+
 /** Upload a media file to Cloudinary and return its secure URL. */
 export async function uploadToCloudinary(
   file: File,
   onProgress?: (percent: number) => void,
 ): Promise<{ secureUrl: string; durationSeconds: number | undefined }> {
-  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-  if (!cloudName || !uploadPreset) throw new Error("Cloudinary não configurado.");
+  // Imagens usam o endpoint de imagem; documentos usam o de vídeo/raw.
+  const isImage = file.type.startsWith("image/");
+  const resourceType = isImage ? "image" : "video";
+  const sign = await requestUploadSignature(resourceType);
 
   const formData = new FormData();
   formData.append("file", file);
-  formData.append("upload_preset", uploadPreset);
+  formData.append("api_key", sign.apiKey);
+  formData.append("timestamp", String(sign.timestamp));
+  formData.append("signature", sign.signature);
+  formData.append("folder", sign.folder);
 
-  // Imagens usam o endpoint de imagem; documentos usam o de vídeo/raw.
-  const isImage = file.type.startsWith("image/");
-  const endpoint = isImage
-    ? `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`
-    : `https://api.cloudinary.com/v1_1/${cloudName}/video/upload`;
+  const endpoint = `https://api.cloudinary.com/v1_1/${sign.cloudName}/${resourceType}/upload`;
 
   const data = await new Promise<Record<string, unknown>>((resolve, reject) => {
     const xhr = new XMLHttpRequest();

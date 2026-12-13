@@ -36,6 +36,7 @@ import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
+import { uploadToCloudinary } from "@/lib/media";
 import { MAX_SHIELDS, SHIELD_COST } from "@/lib/streak-shields";
 import { SHIELD_SLOTS_FREE, SHIELD_SLOTS_PREMIUM } from "@/config/premium";
 import Link from "next/link";
@@ -1348,19 +1349,9 @@ export default function LojaPage() {
     setProcessing("banner-upload");
     setCardError(null);
     try {
-      const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-      const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-      if (!cloudName || !uploadPreset) {
-        throw new Error("Cloudinary is not configured");
-      }
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("upload_preset", uploadPreset);
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: "POST", body: formData });
-      if (!res.ok) throw new Error("Upload failed");
-      const data = await res.json();
-      await api.updateBannerImage(data.secure_url);
-      setStore((s) => (s ? { ...s, banner: { ...s.banner, bannerImageUrl: data.secure_url, hasCustomBanner: true } } : s));
+      const { secureUrl } = await uploadToCloudinary(file);
+      await api.updateBannerImage(secureUrl);
+      setStore((s) => (s ? { ...s, banner: { ...s.banner, bannerImageUrl: secureUrl, hasCustomBanner: true } } : s));
       flash(t("store.toasts.bannerUpdated", "Banner atualizado!"));
     } catch {
       setCardError({ id: "banner", message: t("store.errors.bannerUpload", "Erro ao enviar banner.") });
