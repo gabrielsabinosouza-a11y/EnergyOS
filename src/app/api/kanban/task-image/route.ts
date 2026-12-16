@@ -11,17 +11,64 @@ import {
   getCloudinaryCredentials,
 } from "@/lib/cloudinary-sign";
 
+// Multipart bodies carry the file plus boundary/field overhead; allow ~1 MB
+// of slack on top of the image cap so legitimate uploads are not rejected.
+const MAX_MULTIPART_BODY_BYTES = MAX_IMAGE_SIZE + 1024 * 1024;
+
+/**
+ * Reads the request body with a hard byte limit so an oversized multipart
+ * payload is never fully buffered by formData(). Throws AppError(413).
+ */
+async function readBodyWithLimit(request: NextRequest): Promise<ArrayBuffer> {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_MULTIPART_BODY_BYTES) {
+    throw new AppError("A imagem excede o tamanho máximo permitido.", 413);
+  }
+  if (!request.body) return new ArrayBuffer(0);
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_MULTIPART_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new AppError("A imagem excede o tamanho máximo permitido.", 413);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const buffer = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return buffer.buffer;
+}
+
 export async function POST(request: NextRequest) {
   const context = routeContext(request);
   return handleRoute(async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
-    rateLimitForProfile(profileId, "kanban-image-upload", 12, 60_000);
+    await rateLimitForProfile(profileId, "kanban-image-upload", 12, 60_000);
 
     let form: FormData;
     try {
-      form = await request.formData();
-    } catch {
+      const body = await readBodyWithLimit(request);
+      const contentType = request.headers.get("content-type");
+      form = await new Response(body, {
+        headers: contentType ? { "content-type": contentType } : {},
+      }).formData();
+    } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new ValidationError("Envie um arquivo de imagem válido.");
     }
     const entry = form.get("file");

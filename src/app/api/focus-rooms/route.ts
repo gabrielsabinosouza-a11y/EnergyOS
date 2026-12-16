@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   return handleRoute(async () => {
     const { profileId } = await requireAuth(request);
-    rateLimitForProfile(profileId, "focus-room-create", 10, 60_000);
+    await rateLimitForProfile(profileId, "focus-room-create", 10, 60_000);
     const body = await readJsonBody(request);
 
     const durationMinutes = body.durationMinutes as number | undefined;

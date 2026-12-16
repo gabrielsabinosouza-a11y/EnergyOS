@@ -46,7 +46,7 @@ export async function POST(
   try {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    rateLimitForProfile(profileId, "dm-send", 20, 60_000);
+    await rateLimitForProfile(profileId, "dm-send", 20, 60_000);
     const { friendId } = await params;
     const body = await readJsonBody(request);
     const message = await sendDirectMessage(profileId, friendId, body.body as string, {

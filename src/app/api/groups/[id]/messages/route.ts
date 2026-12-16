@@ -31,7 +31,7 @@ export async function POST(
   try {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    rateLimitForProfile(profileId, "group-msg-send", 30, 60_000);
+    await rateLimitForProfile(profileId, "group-msg-send", 30, 60_000);
     const { id } = await params;
     const body = await readJsonBody(request);
     const message = await sendGroupMessage(profileId, Number(id), body.body as string, {

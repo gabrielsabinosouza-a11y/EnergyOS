@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
     await ensureUserBootstrap(profileId);
 
     // Rate limiting: 30 generations per hour
-    rateLimitForProfile(profileId, "recap-generate", 30, 3_600_000);
+    await rateLimitForProfile(profileId, "recap-generate", 30, 3_600_000);
 
     // Optional month parameter (YYYY-MM) for generating past months
     const url = new URL(request.url);

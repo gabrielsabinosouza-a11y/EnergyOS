@@ -1288,6 +1288,13 @@
     "earlyLoss": "Turning it off early loses the unused days.",
     "turnOff": "Turn off vacation",
     "turnOn": "Turn on vacation",
+    "availableOn": "Available on {date}.",
+    "startVacation": "Start vacation",
+    "endVacationNow": "End vacation now",
+    "welcomeBack": "Welcome back! Your streak stayed safe while you were away.",
+    "premiumEndedWelcomeBack": "Your Premium subscription has ended, but your streak is still saved.",
+    "loadError": "Could not load vacation status. Try again.",
+    "retry": "Retry",
     "actionFailed": "Could not update vacation mode."
   }
 }

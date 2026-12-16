@@ -1,15 +1,16 @@
 import type { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/server-auth";
+import { requireAdmin } from "@/lib/server-auth";
 import { handleRoute, jsonOk } from "@/lib/http";
 
 /**
  * GET /api/env-info — sanitized environment report for debugging
- * "localhost vs Vercel show different data" issues. Authenticated only.
- * NEVER returns credentials: hosts and project ids only.
+ * "localhost vs Vercel show different data" issues. Admin-only: the
+ * response includes infrastructure metadata (DB host, deployment URL), so
+ * ordinary accounts must not read it. NEVER returns credentials.
  */
 export async function GET(request: NextRequest) {
   return handleRoute(async () => {
-    await requireAuth(request);
+    await requireAdmin(request);
     const dbUrl = process.env.DATABASE_URL ?? "";
     let dbHost = "(unset)";
     try {

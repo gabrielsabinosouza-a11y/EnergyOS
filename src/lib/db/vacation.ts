@@ -1,7 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import pool from "../db";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
-import { ACCESS_GRANTING_STATUSES } from "@/config/premium";
 import {
   addVacationDays,
   calculateVacationBudget,
@@ -15,6 +14,7 @@ import {
 } from "@/lib/vacation";
 import { isPremiumUser } from "./subscriptions";
 import { parseProfileId } from "./validation";
+import { tryCreateNotification } from "./notifications";
 
 const DEFAULT_TIMEZONE = "America/Sao_Paulo";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -121,9 +121,8 @@ async function finishVacation(
       return false;
     }
 
-    const hasPremium = await isPremiumUser(userId, client);
     const plannedEnd = new Date(period.planned_end_at);
-    const automaticallyEnded = automatic || !hasPremium;
+    const automaticallyEnded = automatic;
     const endedAt = plannedEnd.getTime() <= now.getTime() ? plannedEnd : now;
     const daysUsed = getVacationDaysUsedAt(
       dateKey(period.start_date),
@@ -159,8 +158,8 @@ async function finishVacation(
 }
 
 async function endExpiredUserVacation(userId: string, now: Date): Promise<void> {
-  const result = await pool.query<{ id: string | number }>(
-    `select id from vacation_periods
+  const result = await pool.query<{ id: string | number; planned_end_at: Date | string }>(
+    `select id, planned_end_at from vacation_periods
       where user_id = $1 and status = 'active'
       order by start_at desc limit 1`,
     [userId],
@@ -168,7 +167,7 @@ async function endExpiredUserVacation(userId: string, now: Date): Promise<void> 
   const active = result.rows[0];
   if (!active) return;
 
-  if (!(await isPremiumUser(userId))) {
+  if (new Date(active.planned_end_at).getTime() <= now.getTime()) {
     await finishVacation(userId, active.id, now, true);
   }
 }
@@ -194,9 +193,10 @@ export async function getVacationStatus(userId: string, now = new Date()): Promi
   ]);
   if (!profile.rows[0]) throw new NotFoundError("Profile not found.");
 
-    const budget = calculateVacationBudget(
+  const budget = calculateVacationBudget(
     periods.map((p) => ({
       startAt: p.start_at,
+      endedAt: p.ended_at,
       startDate: dateKey(p.start_date),
       plannedEndDate: dateKey(p.planned_end_date),
       daysUsed: p.days_used,
@@ -209,7 +209,7 @@ export async function getVacationStatus(userId: string, now = new Date()): Promi
   const active = periods.find((period) => period.status === "active") ?? null;
   const cooldownActive = isVacationCooldownActive(budget.nextUnlockAt, now);
   const cooldownUntil = cooldownActive ? budget.nextUnlockAt : null;
-  
+
   const unavailableReason = active
     ? null
     : !premium
@@ -226,6 +226,7 @@ export async function getVacationStatus(userId: string, now = new Date()): Promi
     state: active ? "active" : unavailableReason ? "unavailable" : "off",
     unavailableReason,
     timezone,
+    today: getDateKey(now, timezone),
     budget,
     cooldownUntil,
     active: active
@@ -313,6 +314,7 @@ export async function activateVacation(
       const budget = calculateVacationBudget(
         budgetPeriods.map((period) => ({
           startAt: period.start_at,
+          endedAt: period.ended_at,
           startDate: dateKey(period.start_date),
           plannedEndDate: dateKey(period.planned_end_date),
           daysUsed: period.days_used,
@@ -414,20 +416,59 @@ export async function endExpiredVacations(now = new Date()): Promise<number> {
   const candidates = await pool.query<{ id: string | number; user_id: string }>(
     `select id, user_id from vacation_periods
       where status = 'active'
-        and (planned_end_at <= $1 or not exists (
-          select 1 from subscriptions s
-           where s.profile_id = vacation_periods.user_id
-             and s.status = any($2::text[])
-             and s.access_until > $1
-        ))
+        and planned_end_at <= $1
       order by planned_end_at`,
-    [now, [...ACCESS_GRANTING_STATUSES]],
+    [now],
   );
   let endedCount = 0;
   for (const candidate of candidates.rows) {
     if (await finishVacation(candidate.user_id, candidate.id, now, true)) endedCount += 1;
   }
   return endedCount;
+}
+
+/** Sends at most one reminder per user-local calendar day; the notification
+ * idempotency key makes scheduler retries safe. */
+export async function runVacationReminderSweep(now = new Date()): Promise<number> {
+  const result = await pool.query<{
+    id: string | number;
+    user_id: string;
+    timezone: string;
+    local_day: string;
+    kind: "active" | "return";
+  }>(
+    `select v.id, v.user_id, coalesce(nullif(v.timezone, ''), $1) as timezone,
+            to_char($2::timestamptz at time zone coalesce(nullif(v.timezone, ''), $1), 'YYYY-MM-DD') as local_day,
+            case when v.status = 'active' then 'active' else 'return' end as kind
+       from vacation_periods v
+       join user_settings s on s.profile_id = v.user_id and s.notifications_enabled = true
+      where (v.status = 'active' and v.start_at <= $2 and v.planned_end_at > $2)
+         or (v.status in ('ended', 'cancelled') and v.ended_at is not null
+             and ($2::timestamptz at time zone coalesce(nullif(v.timezone, ''), $1))::date
+                 - (v.ended_at at time zone coalesce(nullif(v.timezone, ''), $1))::date between 1 and 7
+             and not exists (
+               select 1 from focus_sessions f
+                where f.profile_id = v.user_id and f.ended_at > v.ended_at
+                  and f.ended_at is not null and f.duration_minutes >= 1
+             ))`,
+    [DEFAULT_TIMEZONE, now],
+  );
+  let sent = 0;
+  for (const row of result.rows) {
+    const isActive = row.kind === "active";
+    await tryCreateNotification({
+      userId: row.user_id,
+      type: "premium",
+      title: isActive ? "Vacation mode" : "Ready to focus again?",
+      body: isActive
+        ? "Your streak is protected. A focus session today can grow it."
+        : "Your streak is protected. Complete a focus session to continue your routine.",
+      data: { url: "/dashboard", vacationPeriodId: String(row.id), date: row.local_day },
+      idempotencyKey: `vacation-${row.kind}:${row.id}:${row.local_day}`,
+    });
+    sent += 1;
+  }
+  return sent;
 }
 
 export async function getVacationPeriodsForStreak(

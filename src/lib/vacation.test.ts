@@ -27,6 +27,7 @@ describe("vacation budget", () => {
   it("starts the next six-month period from the latest vacation", () => {
     const period = {
       startAt: new Date("2026-06-10T15:00:00.000Z"),
+      endedAt: new Date("2026-06-14T15:00:00.000Z"),
       startDate: "2026-06-10",
       plannedEndDate: "2026-06-14",
       daysUsed: 5,
@@ -36,16 +37,16 @@ describe("vacation budget", () => {
     const beforeUnlock = calculateVacationBudget(
       [period],
       new Date("2025-01-01T00:00:00.000Z"),
-      new Date("2026-12-10T14:59:59.999Z"),
+      new Date("2026-12-14T14:59:59.999Z"),
     );
     const atUnlock = calculateVacationBudget(
       [period],
       new Date("2025-01-01T00:00:00.000Z"),
-      new Date("2026-12-10T15:00:00.000Z"),
+      new Date("2026-12-14T15:00:00.000Z"),
     );
 
     assert.equal(beforeUnlock.remainingDays, 0);
-    assert.equal(beforeUnlock.nextUnlockAt, "2026-12-10T15:00:00.000Z");
+    assert.equal(beforeUnlock.nextUnlockAt, "2026-12-14T15:00:00.000Z");
     assert.equal(atUnlock.remainingDays, 15);
   });
 
@@ -53,6 +54,7 @@ describe("vacation budget", () => {
     const budget = calculateVacationBudget(
       [{
         startAt: new Date("2027-01-10T15:00:00.000Z"),
+        endedAt: new Date("2027-01-14T15:00:00.000Z"),
         startDate: "2027-01-10",
         plannedEndDate: "2027-01-14",
         daysUsed: 5,
@@ -60,12 +62,12 @@ describe("vacation budget", () => {
         timezone: "America/Sao_Paulo",
       }],
       new Date("2026-01-01T00:00:00.000Z"),
-      new Date("2027-07-10T14:59:59.999Z"),
+      new Date("2027-07-14T14:59:59.999Z"),
     );
 
     assert.deepEqual(budget, {
       remainingDays: 0,
-      nextUnlockAt: "2027-07-10T15:00:00.000Z",
+      nextUnlockAt: "2027-07-14T15:00:00.000Z",
     });
   });
 
@@ -73,6 +75,7 @@ describe("vacation budget", () => {
     const budget = calculateVacationBudget(
       [{
         startAt: new Date("2026-03-31T15:00:00.000Z"),
+        endedAt: new Date("2026-03-31T15:00:00.000Z"),
         startDate: "2026-03-31",
         plannedEndDate: "2026-04-01",
         daysUsed: 2,

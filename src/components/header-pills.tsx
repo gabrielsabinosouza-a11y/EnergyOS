@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, Check, ChevronDown, Loader2, Lock, Plus, X, Palmtree, CalendarClock } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Loader2, Lock, Plus, X, CalendarClock } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { CoinIcon } from "@/components/coin-icon";
@@ -22,12 +22,26 @@ import { XP_BOOST_SLOTS_FREE, XP_BOOST_SLOTS_PREMIUM } from "@/config/premium";
 import { formatRemaining } from "@/components/xp-boost/xp-boost-indicator";
 import { publishXpBoostInventory } from "@/lib/xp-boost-events";
 import { useLanguage } from "@/lib/language-context";
-import { addVacationDays, getDateKey, type VacationStatus } from "@/lib/vacation";
+import { addVacationDays, type VacationStatus } from "@/lib/vacation";
 
 export const COIN_BALANCE_EVENT = "energyos:coin-balance";
 export const XP_BALANCE_EVENT = "energyos:xp-balance";
 const HEADER_POPOVER_OPEN_EVENT = "energyos:header-popover-open";
 type XpBoostConfirmation = "buy" | "activate";
+
+async function getVacationStatusWithTimeout(): Promise<VacationStatus> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      api.getVacationStatus(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("Vacation status request timed out.")), 12_000);
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
 
 export function publishCoinBalance(balance: number): void {
   window.dispatchEvent(new CustomEvent(COIN_BALANCE_EVENT, { detail: { balance } }));
@@ -60,10 +74,13 @@ export function HeaderPills({
   const [xpOpen, setXpOpen] = useState(false);
   const [vacationOpen, setVacationOpen] = useState(false);
   const [vacation, setVacation] = useState<VacationStatus | null>(null);
+  const [vacationLoading, setVacationLoading] = useState(true);
+  const [vacationLoadError, setVacationLoadError] = useState(false);
   const [vacationDate, setVacationDate] = useState("");
   const [vacationConfirm, setVacationConfirm] = useState<"start" | "end" | null>(null);
-  const [vacationBusy, setVacationBusy] = useState(false);
+  const [vacationAction, setVacationAction] = useState<"start" | "end" | null>(null);
   const [vacationError, setVacationError] = useState<string | null>(null);
+  const vacationWelcomeBackAckRef = useRef(new Set<string>());
   const [isPremium, setIsPremium] = useState<boolean | null>(null);
   const [potionQuantity, setPotionQuantity] = useState(0);
   const [maxPotionSlots, setMaxPotionSlots] = useState(XP_BOOST_SLOTS_FREE);
@@ -85,57 +102,85 @@ export function HeaderPills({
 
   useEffect(() => {
     let active = true;
-    api.getVacationStatus().then((status) => {
+    getVacationStatusWithTimeout().then((status) => {
       if (!active) return;
       setVacation(status);
-      const today = getDateKey(new Date(), status.timezone);
-      setVacationDate(addVacationDays(today, Math.max(0, Math.min(6, status.budget.remainingDays - 1))));
+      setVacationDate((date) => date || addVacationDays(status.today, Math.max(0, Math.min(6, status.budget.remainingDays - 1))));
       setIsPremium(status.premium);
-    }).catch(() => undefined);
+      setVacationLoadError(false);
+    }).catch(() => {
+      if (active) setVacationLoadError(true);
+    }).finally(() => {
+      if (active) setVacationLoading(false);
+    });
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
     const closeVacation = () => {
-      if (!vacationBusy && !vacationConfirm) setVacationOpen(false);
+      if (!vacationAction && !vacationConfirm) setVacationOpen(false);
     };
     window.addEventListener(HEADER_POPOVER_OPEN_EVENT, closeVacation);
     return () => window.removeEventListener(HEADER_POPOVER_OPEN_EVENT, closeVacation);
-  }, [vacationBusy, vacationConfirm]);
+  }, [vacationAction, vacationConfirm]);
 
   async function refreshVacation() {
-    const status = await api.getVacationStatus();
-    setVacation(status);
-    return status;
+    setVacationLoadError(false);
+    setVacationError(null);
+    if (!vacation) setVacationLoading(true);
+    try {
+      const status = await getVacationStatusWithTimeout();
+      setVacation(status);
+      setVacationDate((date) => date || addVacationDays(status.today, Math.max(0, Math.min(6, status.budget.remainingDays - 1))));
+      setIsPremium(status.premium);
+      return status;
+    } catch {
+      setVacationLoadError(true);
+      throw new Error(t("vacationHeader.loadError", "Could not load vacation status. Try again."));
+    } finally {
+      setVacationLoading(false);
+    }
   }
 
   async function submitVacationAction() {
-    if (!vacation || !vacationConfirm || vacationBusy) return;
-    setVacationBusy(true);
+    if (!vacation || !vacationConfirm || vacationAction) return;
+    const action = vacationConfirm;
+    setVacationAction(action);
     setVacationError(null);
     try {
-      if (vacationConfirm === "start") {
-        await api.activateVacation(vacationDate, crypto.randomUUID());
-      } else if (vacation.active) {
-        await api.endVacation(vacation.active.id);
-      }
-      await refreshVacation();
+      const status = action === "start"
+        ? await api.activateVacation(vacationDate, crypto.randomUUID())
+        : vacation.active
+          ? await api.endVacation(vacation.active.id)
+          : vacation;
+      setVacation(status);
+      setVacationLoadError(false);
       setVacationConfirm(null);
     } catch (error) {
       setVacationError(error instanceof Error ? error.message : t("vacationHeader.actionFailed", "Could not update vacation mode."));
     } finally {
-      setVacationBusy(false);
+      setVacationAction(null);
     }
   }
 
-  const vacationToday = vacation ? getDateKey(new Date(), vacation.timezone) : "";
+  useEffect(() => {
+    const welcomeBack = vacationOpen ? vacation?.welcomeBack : null;
+    if (!welcomeBack || vacationWelcomeBackAckRef.current.has(welcomeBack.id)) return;
+    vacationWelcomeBackAckRef.current.add(welcomeBack.id);
+    api.acknowledgeVacationWelcomeBack(welcomeBack.id).catch(() => {
+      vacationWelcomeBackAckRef.current.delete(welcomeBack.id);
+      setVacationError(t("vacationHeader.actionFailed", "Could not update vacation mode."));
+    });
+  }, [t, vacation?.welcomeBack, vacationOpen]);
+
+  const vacationToday = vacation?.today ?? "";
   const vacationMaxDate = vacation?.budget.remainingDays
     ? addVacationDays(vacationToday, vacation.budget.remainingDays - 1)
     : vacationToday;
   const vacationLabel = vacation?.active
     ? t("vacationHeader.activePill", "On vacation · {days} days left").replace("{days}", String(vacation.active.daysLeft))
     : vacation?.cooldownUntil
-      ? t("vacationHeader.lockedPill", "Vacation · unlocks {date}").replace("{date}", new Date(vacation.cooldownUntil).toLocaleDateString(language === "en" ? "en-US" : language))
+      ? t("vacationHeader.lockedPill", "Vacation · unlocks {date}").replace("{date}", new Date(vacation.cooldownUntil).toLocaleDateString(language === "en" ? "en-US" : language, { timeZone: vacation.timezone }))
       : t("vacationHeader.pill", "Vacation");
 
   // Chip de upgrade: só aparece para usuários free (premium não precisa).
@@ -380,7 +425,7 @@ export function HeaderPills({
           aria-label={vacationLabel}
           title={vacationLabel}
         >
-          <Palmtree size={15} className="shrink-0" />
+          <Image src="/VACATION_MODE_ICON/iocn.png" alt="" width={16} height={16} unoptimized className="shrink-0 object-contain" />
           <span className="truncate">{vacationLabel}</span>
           {vacation?.unavailableReason && <Lock size={11} className="shrink-0 opacity-70" />}
         </button>
@@ -397,7 +442,7 @@ export function HeaderPills({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5">
-                  <span className="rounded-lg bg-emerald-300/10 p-2 text-emerald-200"><Palmtree size={17} /></span>
+                  <span className="rounded-lg bg-emerald-300/10 p-2 text-emerald-200"><Image src="/VACATION_MODE_ICON/iocn.png" alt="" width={17} height={17} unoptimized className="object-contain" /></span>
                   <div>
                     <h2 className="text-sm font-semibold text-[var(--text)]">{t("vacationHeader.title", "Vacation mode")}</h2>
                     <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">{t("vacationHeader.explanation", "Take time away while your streak stays safe. Focus sessions still grow it; days without focus keep it frozen.")}</p>
@@ -406,10 +451,24 @@ export function HeaderPills({
                 <button type="button" onClick={() => setVacationOpen(false)} className="rounded-md p-1 text-[var(--text-muted)] hover:bg-white/[.06]" aria-label={t("common.close", "Close")}><X size={15} /></button>
               </div>
 
-              {!vacation ? (
+              {!vacation && vacationLoading ? (
                 <p className="mt-4 flex items-center gap-2 text-xs text-[var(--text-muted)]"><Loader2 size={14} className="animate-spin" />{t("common.loading", "Loading...")}</p>
+              ) : !vacation ? (
+                <div className="mt-4 space-y-3 text-xs text-[var(--text-muted)]">
+                  <p role="alert" className="text-rose-300">{t("vacationHeader.loadError", "Could not load vacation status. Try again.")}</p>
+                  <button type="button" onClick={() => void refreshVacation().catch(() => undefined)} disabled={vacationLoading} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 font-semibold text-[var(--text)] disabled:opacity-50">
+                    {vacationLoading && <Loader2 size={13} className="animate-spin" />}{t("vacationHeader.retry", "Retry")}
+                  </button>
+                </div>
               ) : (
                 <div className="mt-4 space-y-3 text-xs text-[var(--text-muted)]">
+                  {vacation.welcomeBack && (
+                    <p className="rounded-xl border border-emerald-300/15 bg-emerald-300/[.06] px-3 py-2 text-emerald-100">
+                      {!vacation.premium
+                        ? t("vacationHeader.premiumEndedWelcomeBack", "Your Premium subscription has ended, but your streak is still saved.")
+                        : t("vacationHeader.welcomeBack", "Welcome back! Your streak stayed safe while you were away.")}
+                    </p>
+                  )}
                   <div className="flex items-center justify-between rounded-xl bg-white/[.04] px-3 py-2">
                     <span>{t("vacationHeader.status", "Status")}</span>
                     <strong className={vacation.active ? "text-emerald-200" : "text-[var(--text)]"}>
@@ -427,7 +486,7 @@ export function HeaderPills({
                       <Link href="/premium" className="inline-flex items-center gap-1.5 rounded-full border border-violet-300/30 bg-violet-400/10 px-3 py-2 font-semibold text-violet-100"><Lock size={13} />{t("vacationHeader.getPremium", "Explore Premium")}</Link>
                     </>
                   ) : vacation.unavailableReason === "locked" || vacation.unavailableReason === "budget_exhausted" ? (
-                    <p className="flex items-start gap-2"><CalendarClock size={15} className="mt-0.5 shrink-0 text-emerald-200" />{t("vacationHeader.unlockDate", "Your next 15 day vacation unlocks on {date}.").replace("{date}", new Date(vacation.budget.nextUnlockAt ?? vacation.cooldownUntil ?? "").toLocaleDateString(language === "en" ? "en-US" : language))}</p>
+                    <p className="flex items-start gap-2"><CalendarClock size={15} className="mt-0.5 shrink-0 text-emerald-200" />{t("vacationHeader.availableOn", "Available on {date}.").replace("{date}", new Date(vacation.budget.nextUnlockAt ?? vacation.cooldownUntil ?? "").toLocaleDateString(language === "en" ? "en-US" : language, { timeZone: vacation.timezone }))}</p>
                   ) : (
                     <>
                       <p>{t("vacationHeader.available", "You have {days} vacation days available, up to 15 days every 6 months.").replace("{days}", String(vacation.budget.remainingDays))}</p>
@@ -443,17 +502,22 @@ export function HeaderPills({
                       <p className="leading-5 text-amber-100">{vacationConfirm === "start" ? t("vacationHeader.confirmStart", "Turn on vacation mode through {date}?").replace("{date}", vacationDate) : t("vacationHeader.confirmEnd", "Turn off vacation mode now? Ending early loses the unused days.")}</p>
                       {vacationConfirm === "end" && <p className="mt-1 text-amber-100/80">{t("vacationHeader.earlyLoss", "Turning it off early loses the unused days.")}</p>}
                       <div className="mt-3 flex justify-end gap-2">
-                        <button type="button" onClick={() => setVacationConfirm(null)} disabled={vacationBusy} className="rounded-lg px-3 py-2 hover:bg-white/[.06]">{t("common.cancel", "Cancel")}</button>
-                        <button type="button" onClick={() => void submitVacationAction()} disabled={vacationBusy} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-300/15 px-3 py-2 font-semibold text-emerald-100 disabled:opacity-50">{vacationBusy && <Loader2 size={13} className="animate-spin" />}{t("common.confirm", "Confirm")}</button>
+                        <button type="button" onClick={() => setVacationConfirm(null)} disabled={vacationAction !== null} className="rounded-lg px-3 py-2 hover:bg-white/[.06]">{t("common.cancel", "Cancel")}</button>
+                        <button type="button" onClick={() => void submitVacationAction()} disabled={vacationAction !== null} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-300/15 px-3 py-2 font-semibold text-emerald-100 disabled:opacity-50">{vacationAction && <Loader2 size={13} className="animate-spin" />}{t("common.confirm", "Confirm")}</button>
                       </div>
                     </div>
                   )}
                   {!vacationConfirm && (vacation.active ? (
-                    <button type="button" onClick={() => setVacationConfirm("end")} className="w-full rounded-xl border border-white/10 px-3 py-2.5 font-semibold text-[var(--text)] hover:bg-white/[.05]">{t("vacationHeader.turnOff", "Turn off vacation")}</button>
+                    <button type="button" onClick={() => setVacationConfirm("end")} disabled={vacationAction !== null} className="w-full rounded-xl border border-white/10 px-3 py-2.5 font-semibold text-[var(--text)] hover:bg-white/[.05] disabled:opacity-50">{t("vacationHeader.endVacationNow", "End vacation now")}</button>
                   ) : vacation.state === "off" ? (
-                    <button type="button" onClick={() => setVacationConfirm("start")} disabled={!vacationDate || vacationDate > vacationMaxDate} className="w-full rounded-xl bg-emerald-300/15 px-3 py-2.5 font-semibold text-emerald-100 hover:bg-emerald-300/20 disabled:opacity-45">{t("vacationHeader.turnOn", "Turn on vacation")}</button>
+                    <button type="button" onClick={() => setVacationConfirm("start")} disabled={!vacationDate || vacationDate > vacationMaxDate || vacationAction !== null} className="w-full rounded-xl bg-emerald-300/15 px-3 py-2.5 font-semibold text-emerald-100 hover:bg-emerald-300/20 disabled:opacity-45">{vacationAction === "start" && <Loader2 size={14} className="mr-2 inline animate-spin" />}{t("vacationHeader.startVacation", "Start vacation")}</button>
                   ) : null)}
-                  {vacationError && <p role="alert" className="text-rose-300">{vacationError}</p>}
+                  {(vacationError || vacationLoadError) && (
+                    <div className="flex items-center justify-between gap-2" role="alert">
+                      <p className="text-rose-300">{vacationError ?? t("vacationHeader.loadError", "Could not load vacation status. Try again.")}</p>
+                      <button type="button" onClick={() => void refreshVacation().catch(() => undefined)} disabled={vacationLoading} className="shrink-0 rounded-md px-2 py-1 font-semibold text-[var(--text)] disabled:opacity-50">{t("vacationHeader.retry", "Retry")}</button>
+                    </div>
+                  )}
                 </div>
               )}
             </motion.section>

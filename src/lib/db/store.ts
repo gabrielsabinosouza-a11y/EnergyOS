@@ -7,6 +7,7 @@ import { getEntitlements } from "@/lib/db/subscriptions";
 import { resolveOwnedAuras } from "@/lib/premium-auras";
 import { PREMIUM_AURA_TYPES } from "@/lib/energy-assets";
 import { isPremiumFrameId } from "@/lib/premium-frames";
+import { isAllowedCloudinaryImageUrl } from "@/lib/cloudinary-sign";
 import {
   SEASONAL_AURAS,
   getActiveSeason,
@@ -213,7 +214,9 @@ export async function updateBannerImage(
   imageUrl: string,
 ): Promise<void> {
   parseProfileId(profileId);
-  if (!imageUrl || imageUrl.length > 2000) throw new ValidationError("URL do banner inválida.");
+  if (!imageUrl || imageUrl.length > 2000 || !isAllowedCloudinaryImageUrl(imageUrl)) {
+    throw new ValidationError("URL do banner inválida.");
+  }
   const result = await pool.query(
     `update profiles set banner_image_url = $2 where id = $1 and has_custom_banner = true`,
     [profileId, imageUrl],

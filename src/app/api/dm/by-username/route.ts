@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   try {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    rateLimitForProfile(profileId, "dm-send", 20, 60_000);
+    await rateLimitForProfile(profileId, "dm-send", 20, 60_000);
     const username = request.nextUrl.searchParams.get("username") ?? "";
     const body = await readJsonBody(request);
     

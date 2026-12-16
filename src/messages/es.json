@@ -1285,6 +1285,13 @@
     "earlyLoss": "Si terminas antes, perderás los días no usados.",
     "turnOff": "Terminar vacaciones",
     "turnOn": "Empezar vacaciones",
+    "availableOn": "Disponible el {date}.",
+    "startVacation": "Empezar vacaciones",
+    "endVacationNow": "Terminar vacaciones ahora",
+    "welcomeBack": "¡Bienvenido de vuelta! Tu racha se mantuvo protegida.",
+    "premiumEndedWelcomeBack": "Tu suscripción Premium terminó, pero tu racha sigue guardada.",
+    "loadError": "No se pudo cargar el estado de vacaciones. Inténtalo de nuevo.",
+    "retry": "Reintentar",
     "actionFailed": "No se pudo actualizar el modo vacaciones."
   }
 }

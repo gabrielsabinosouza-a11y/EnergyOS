@@ -174,15 +174,15 @@ async function request<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
     }
 
     if (!isRetryableStatus(lastStatus) || attempt >= MAX_RETRIES) {
-  const message =
-    body.error ||
-    `Não foi possível concluir a solicitação. (status ${response.status})`;
-  throw createApiRequestError(message, response.status, body);
-}
+      const message = body.error ||
+        `Não foi possível concluir a solicitação. (status ${response.status})`;
+      const url = typeof input === "string" ? input : input.url;
+      console.warn("[API]", init?.method ?? "GET", url, response.status, body);
+      throw createApiRequestError(message, response.status, body);
+    }
     // Retryable 5xx / 408 / 429 — back off and retry.
     await sleep(RETRY_BASE_DELAY_MS * 2 ** attempt);
   }
-
   // Unreachable, but keeps the type checker happy.
   throw createApiRequestError("Não foi possível concluir a solicitação.", lastStatus);
 }

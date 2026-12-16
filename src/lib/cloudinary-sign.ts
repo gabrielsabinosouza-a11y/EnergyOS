@@ -15,6 +15,49 @@ export const CLOUDINARY_UPLOAD_FOLDER = "energyos-uploads";
 
 export type CloudinaryResourceType = "image" | "video";
 
+/**
+ * File extensions Cloudinary will accept for each resource type. These are
+ * signed into every upload grant, so a caller cannot bypass them — Cloudinary
+ * rejects any upload whose format is not listed.
+ *
+ * The "video" resource type also carries chat documents (PDF/Office/ZIP), so
+ * its list includes document extensions alongside video containers.
+ */
+export const CLOUDINARY_ALLOWED_FORMATS: Record<CloudinaryResourceType, string> = {
+  image: "jpg,jpeg,png,webp,gif",
+  video: "mp4,webm,mov,m4v,avi,mkv,pdf,doc,docx,xls,xlsx,ppt,pptx,zip,txt,csv",
+};
+
+/** Per-user upload folder — signed, so uploads cannot escape their owner's prefix. */
+export function cloudinaryUploadFolder(profileId: string): string {
+  return `${CLOUDINARY_UPLOAD_FOLDER}/${profileId}`;
+}
+
+/**
+ * Returns true only for HTTPS URLs that point at an image uploaded through
+ * this app's Cloudinary account and upload folder — the same shape produced
+ * by uploadToCloudinary. Used to validate user-supplied media URLs before
+ * they are stored and rendered to other users.
+ */
+export function isAllowedCloudinaryImageUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.hostname !== "res.cloudinary.com") return false;
+  let cloudName: string;
+  try {
+    cloudName = getCloudinaryCredentials().cloudName;
+  } catch {
+    return false;
+  }
+  return url.pathname.startsWith(
+    `/${cloudName}/image/upload/${CLOUDINARY_UPLOAD_FOLDER}/`,
+  );
+}
+
 export function cloudinarySignature(
   params: Record<string, string>,
   apiSecret: string,

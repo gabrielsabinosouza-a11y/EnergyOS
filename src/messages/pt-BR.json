@@ -1285,6 +1285,13 @@
     "earlyLoss": "Ao encerrar antes, os dias não usados serão perdidos.",
     "turnOff": "Encerrar férias",
     "turnOn": "Ativar férias",
+    "availableOn": "Disponível em {date}.",
+    "startVacation": "Começar férias",
+    "endVacationNow": "Encerrar férias agora",
+    "welcomeBack": "Boas-vindas de volta! Sua sequência ficou protegida.",
+    "premiumEndedWelcomeBack": "Sua assinatura Premium terminou, mas sua sequência continua salva.",
+    "loadError": "Não foi possível carregar o status das férias. Tente novamente.",
+    "retry": "Tentar novamente",
     "actionFailed": "Não foi possível atualizar o modo férias."
   }
 }

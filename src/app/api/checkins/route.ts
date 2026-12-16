@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);
-    rateLimitForProfile(profileId, "checkin-post", 10, 60_000);
+    await rateLimitForProfile(profileId, "checkin-post", 10, 60_000);
     const body = assertObject(await readJsonBody(request));
 
     const { checkin, xpAwarded, coinsAwarded } = await upsertCheckin(

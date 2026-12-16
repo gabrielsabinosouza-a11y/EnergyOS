@@ -4,7 +4,7 @@ import pool from "@/lib/db";
 import { tryCreateNotification } from "@/lib/db/notifications";
 import { getActiveSeason, getNextSeasonStart, getSeasonEndDate, spDateKey } from "@/config/seasons";
 import { runPremiumReminderSweep } from "@/lib/premium-reminder-dispatch";
-import { endExpiredVacations } from "@/lib/db/vacation";
+import { endExpiredVacations, runVacationReminderSweep } from "@/lib/db/vacation";
 import { secretEquals } from "@/lib/secret-compare";
 
 /**
@@ -24,6 +24,7 @@ export async function POST(request: NextRequest) {
     }
 
     const vacationsEnded = await endExpiredVacations();
+    const vacationReminders = await runVacationReminderSweep();
 
     // Get current time in America/Sao_Paulo
     const nowInSP = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
@@ -265,6 +266,7 @@ export async function POST(request: NextRequest) {
     return jsonOk({
       success: true,
       vacationsEnded,
+      vacationReminders,
       remindersSent: sentReminders.length,
       streakWarningsSent: streakWarnings.rowCount ?? 0,
       reminders: sentReminders,

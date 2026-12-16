@@ -20,11 +20,32 @@ export function EnvBadge() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "development") return;
     let active = true;
-    fetch("/api/env-info")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => { if (active && data) setInfo(data); })
-      .catch(() => {});
-    return () => { active = false; };
+    let unsubscribe: (() => void) | undefined;
+    (async () => {
+      try {
+        const [{ auth }, { onAuthStateChanged }] = await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/auth"),
+        ]);
+        if (!auth) return;
+        unsubscribe = onAuthStateChanged(auth, (user) => {
+          if (!user || !active) return;
+          user
+            .getIdToken()
+            .then((token) =>
+              fetch("/api/env-info", {
+                headers: { Authorization: `Bearer ${token}` },
+              }),
+            )
+            .then((response) => (response.ok ? response.json() : null))
+            .then((data) => { if (active && data) setInfo(data); })
+            .catch(() => {});
+        });
+      } catch {
+        /* badge is best-effort */
+      }
+    })();
+    return () => { active = false; unsubscribe?.(); };
   }, []);
 
   if (process.env.NODE_ENV !== "development" || !info) return null;

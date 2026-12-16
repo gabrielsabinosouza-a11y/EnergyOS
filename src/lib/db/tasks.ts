@@ -6,7 +6,7 @@ import { APP_TIMEZONE, addDaysIso, todayIso } from "./dates";
 import { consumeShield, isDayProtected, logStreakDay, getEquippedShieldDesignId, getStreakShieldDesignById } from "./store";
 import { calculateStreak } from "@/lib/streak";
 import { reconcileStreak, SHIELD_POLICY } from "@/lib/streak-reconcile";
-import { getVacationStreakDays } from "@/lib/vacation";
+import { getDateKey, getVacationStreakDays } from "@/lib/vacation";
 import { getVacationPeriodsForStreak } from "./vacation";
 import { STREAK_COMPLETION_THRESHOLD } from "@/lib/daily-limits";
 import { assertCategoryForProfile, resolveDefaultCategoryId } from "./categories";
@@ -262,6 +262,19 @@ export async function computeStreak(profileId: string, today: string): Promise<S
     const baseShields = profile.rows[0].streak_shield_count;
     const vacationRows = await getVacationPeriodsForStreak(profileId, client);
     const now = new Date();
+    const settingsTimezone = await client.query<{ timezone: string | null }>(
+      `select timezone from user_settings where profile_id = $1`,
+      [profileId],
+    );
+    let streakTimezone = vacationRows.find((row) => row.status === "active")?.timezone
+      ?? settingsTimezone.rows[0]?.timezone
+      ?? APP_TIMEZONE;
+    try {
+      today = getDateKey(now, streakTimezone);
+    } catch {
+      streakTimezone = APP_TIMEZONE;
+      today = getDateKey(now, APP_TIMEZONE);
+    }
     const vacationDays = getVacationStreakDays(
       vacationRows.map((row) => ({
         startAt: row.start_at,
@@ -272,7 +285,7 @@ export async function computeStreak(profileId: string, today: string): Promise<S
         timezone: row.timezone,
       })),
       now,
-      APP_TIMEZONE,
+      streakTimezone,
     );
     vacationSet = new Set(vacationDays);
     const activeVacation = vacationRows.find((row) => row.status === "active");
@@ -289,12 +302,27 @@ export async function computeStreak(profileId: string, today: string): Promise<S
           and (ended_at at time zone $1)::date > ($3::date - interval '400 days')
           and (ended_at at time zone $1)::date <= $3::date
         group by day`,
-      [APP_TIMEZONE, profileId, today],
+      [streakTimezone, profileId, today],
     );
     const sessionsByDay = new Map<string, number>(
       sessions.rows.map((r) => [r.day, Number(r.n)]),
     );
     todaySessions = sessionsByDay.get(today) ?? 0;
+
+    const vacationFocusSessions = await client.query<{ day: string }>(
+      `select to_char((ended_at at time zone $1)::date, 'YYYY-MM-DD') as day
+         from focus_sessions
+        where profile_id = $2
+          and ended_at is not null
+          and duration_minutes between 10 and 120
+          and (ended_at at time zone $1)::date > ($3::date - interval '400 days')
+          and (ended_at at time zone $1)::date <= $3::date
+        group by day`,
+      [streakTimezone, profileId, today],
+    );
+    const qualifyingVacationFocusDays = vacationFocusSessions.rows
+      .map((row) => row.day)
+      .filter((day) => vacationSet.has(day));
 
     const protectedRes = await client.query<{ day: string }>(
       `select to_char(used_on_date, 'YYYY-MM-DD') as day
@@ -310,11 +338,14 @@ export async function computeStreak(profileId: string, today: string): Promise<S
       focusDays,
       protectedDays,
       vacationDays,
+      qualifyingVacationFocusDays,
       shields: activeVacation ? 0 : baseShields,
       today,
     });
     const { currentStreak, bestStreak, shields, newProtectedDays, lostDays } = reconciliation;
-    todayQualified = calculateStreak(focusDays, today).todayQualified;
+    todayQualified = vacationSet.has(today)
+      ? qualifyingVacationFocusDays.includes(today)
+      : calculateStreak(focusDays, today).todayQualified;
 
     // Escudos gastos nos dias recém-protegidos (uma linha por dia, idempotente).
     for (const day of newProtectedDays) {

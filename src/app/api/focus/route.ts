@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   return handleRoute(async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    rateLimitForProfile(profileId, "focus-post", 30, 60_000);
+    await rateLimitForProfile(profileId, "focus-post", 30, 60_000);
     const body = await readJsonBody(request);
     const action = body.action as string;
 

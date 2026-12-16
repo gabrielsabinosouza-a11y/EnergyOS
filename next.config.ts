@@ -2,9 +2,15 @@ import type { NextConfig } from "next";
 
 // Content-Security-Policy: allows Firebase Auth/Identity Toolkit, GA and
 // Cloudinary; blocks framing, object embeds and form action hijacking.
+// 'unsafe-eval' is development-only (HMR/React Refresh). 'unsafe-inline' must
+// stay in production: most pages are statically prerendered, and Next.js can
+// only inject per-request script nonces into dynamically rendered pages —
+// the prerendered inline __next_f bootstrap scripts have no nonce. Removing
+// it requires converting pages to dynamic rendering first (see audit notes).
+const isDev = process.env.NODE_ENV === "development";
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://apis.google.com https://accounts.google.com",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://www.googletagmanager.com https://apis.google.com https://accounts.google.com`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https://fonts.gstatic.com",

@@ -22,6 +22,8 @@ export interface ReconcileStreakInput {
   protectedDays: string[];
   /** Days frozen by vacation mode; they preserve the streak without adding to it. */
   vacationDays?: string[];
+  /** Vacation days with a completed 10–120 minute focus session. */
+  qualifyingVacationFocusDays?: string[];
   /** Shields currently available. */
   shields: number;
   /** Today as YYYY-MM-DD (America/Sao_Paulo). Never treated as missed. */
@@ -73,17 +75,22 @@ export function reconcileStreak({
   focusDays,
   protectedDays,
   vacationDays = [],
+  qualifyingVacationFocusDays = [],
   shields,
   today,
 }: ReconcileStreakInput): ReconcileStreakResult {
-  const focusSet = new Set(focusDays);
-  const protectedSet = new Set(protectedDays);
+  const rawFocusSet = new Set(focusDays);
   const vacationSet = new Set(vacationDays);
+  const qualifyingVacationFocusSet = new Set(qualifyingVacationFocusDays);
+  const focusSet = new Set(focusDays.filter((day) =>
+    !vacationSet.has(day) || qualifyingVacationFocusSet.has(day),
+  ));
+  const protectedSet = new Set(protectedDays);
   const newProtectedDays: string[] = [];
   let remainingShields = shields;
 
   const isAlive = (day: string) =>
-    vacationSet.has(day) || focusSet.has(day) || protectedSet.has(day);
+    vacationSet.has(day) || rawFocusSet.has(day) || protectedSet.has(day);
 
   // Identify the most recent alive day (focus or protected), scanning back
   // from today. Today itself may be pending — that's not a gap.

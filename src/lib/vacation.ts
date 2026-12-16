@@ -5,6 +5,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface VacationBudgetPeriod {
   startAt: Date | string;
+  endedAt?: Date | string | null;
   startDate: string;
   plannedEndDate: string;
   daysUsed: number;
@@ -22,6 +23,7 @@ export interface VacationStatus {
   state: "active" | "off" | "unavailable";
   unavailableReason: "premium_required" | "budget_exhausted" | "cooldown" | "locked" | null;
   timezone: string;
+  today: string;
   budget: VacationBudget;
   cooldownUntil: string | null;
   active: {
@@ -116,14 +118,14 @@ export function calculateVacationBudget(
   now: Date,
 ): VacationBudget {
   const latestVacation = periods.reduce(
-    (latest: VacationBudgetPeriod | null, p) => (!latest || new Date(p.startAt) > new Date(latest.startAt) ? p : latest),
+    (latest: VacationBudgetPeriod | null, p) => (!latest || new Date(p.endedAt ?? p.startAt) > new Date(latest.endedAt ?? latest.startAt) ? p : latest),
     null,
   );
 
   const unlockDate = addUtcMonthsClamped(createdAt, VACATION_UNLOCK_MONTHS);
 
   if (latestVacation) {
-    const nextUnlock = addUtcMonthsClamped(new Date(latestVacation.startAt), VACATION_UNLOCK_MONTHS);
+    const nextUnlock = addUtcMonthsClamped(new Date(latestVacation.endedAt ?? latestVacation.startAt), VACATION_UNLOCK_MONTHS);
     if (nextUnlock > unlockDate) {
       unlockDate.setTime(nextUnlock.getTime());
     }

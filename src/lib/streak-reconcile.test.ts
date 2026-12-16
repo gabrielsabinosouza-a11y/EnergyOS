@@ -56,6 +56,27 @@ test("does not recompute after today's focus event is already logged", () => {
   }), false);
 });
 
+test("vacation focus only grows the streak for a qualifying session day", () => {
+  const input = {
+    focusDays: ["2026-10-01", "2026-10-02", "2026-10-03"],
+    protectedDays: [],
+    vacationDays: ["2026-10-02", "2026-10-03"],
+    shields: 0,
+    today: "2026-10-03",
+  };
+
+  const frozen = reconcileStreak(input);
+  assert.equal(frozen.currentStreak, 1);
+  assert.equal(frozen.status, "alive");
+
+  const grown = reconcileStreak({
+    ...input,
+    qualifyingVacationFocusDays: ["2026-10-02", "2026-10-03"],
+  });
+  assert.equal(grown.currentStreak, 3);
+  assert.equal(grown.status, "qualified");
+});
+
 test("one missed day consumes one shield and preserves the streak", () => {
   const focusDays = addDays("2026-10-01", 15);
   const result = reconcileStreak({
@@ -137,6 +158,7 @@ test("focus completed during vacation increases the streak while no-focus vacati
     focusDays: [...addDays("2026-10-01", 3), "2026-10-04"],
     protectedDays: [],
     vacationDays: ["2026-10-04", "2026-10-05"],
+    qualifyingVacationFocusDays: ["2026-10-04"],
     shields: 3,
     today: "2026-10-05",
   });

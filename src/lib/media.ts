@@ -24,6 +24,7 @@ interface UploadSignature {
   timestamp: number;
   signature: string;
   folder: string;
+  allowedFormats: string;
   resourceType: "image" | "video";
 }
 
@@ -60,6 +61,7 @@ export async function uploadToCloudinary(
   formData.append("timestamp", String(sign.timestamp));
   formData.append("signature", sign.signature);
   formData.append("folder", sign.folder);
+  formData.append("allowed_formats", sign.allowedFormats);
 
   const endpoint = `https://api.cloudinary.com/v1_1/${sign.cloudName}/${resourceType}/upload`;
 
