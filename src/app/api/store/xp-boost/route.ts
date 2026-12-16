@@ -43,11 +43,28 @@ export async function GET(request: NextRequest) {
   }
 }
 
+// Purchase payloads are a few hundred bytes; anything larger is abusive.
+const MAX_BODY_BYTES = 64 * 1024;
+
 export async function POST(request: NextRequest) {
   try {
+    // Authenticate before touching the body so unauthenticated callers
+    // cannot make the server buffer/parse arbitrary payloads.
+    const { profileId } = await requireAuth(request);
+    await ensureUserBootstrap(profileId);
+
+    const contentLength = Number(request.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: "Payload muito grande." }, { status: 413 });
+    }
+    const raw = Buffer.from(await request.arrayBuffer());
+    if (raw.length > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: "Payload muito grande." }, { status: 413 });
+    }
+
     let body: unknown;
     try {
-      body = await request.json();
+      body = JSON.parse(raw.toString("utf8"));
     } catch (error) {
       if (error instanceof SyntaxError) throw new ValidationError("Corpo da requisição inválido.");
       throw error;
@@ -64,8 +81,6 @@ export async function POST(request: NextRequest) {
       throw new BadRequestError("Chave de compra inválida.");
     }
 
-    const { profileId } = await requireAuth(request);
-    await ensureUserBootstrap(profileId);
     const result = await purchaseXpBoost(profileId, quantity, payload.idempotencyKey);
     await tryCreateNotification({
       userId: profileId,
