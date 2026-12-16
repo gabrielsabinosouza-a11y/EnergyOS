@@ -3,24 +3,21 @@ import { describe, it } from "node:test";
 import {
   addVacationDays,
   calculateVacationBudget,
+  getVacationUnavailableReason,
   getVacationStreakDays,
   isVacationCooldownActive,
   localMidnightUtc,
 } from "./vacation";
+import { runVacationActivationAfterConfirmation } from "./vacation-confirmation";
 
 describe("vacation budget", () => {
-  it("unlocks the vacation budget after the profile's initial six-month period", () => {
+  it("makes first use available immediately regardless of account age", () => {
     const createdAt = new Date("2026-06-10T15:00:00.000Z");
-    const beforeUnlock = calculateVacationBudget([], createdAt, new Date("2026-12-10T14:59:59.999Z"));
-    const atUnlock = calculateVacationBudget([], createdAt, new Date("2026-12-10T15:00:00.000Z"));
+    const budget = calculateVacationBudget([], createdAt, new Date("2026-06-10T15:00:00.000Z"));
 
-    assert.deepEqual(beforeUnlock, {
-      remainingDays: 0,
-      nextUnlockAt: "2026-12-10T15:00:00.000Z",
-    });
-    assert.deepEqual(atUnlock, {
+    assert.deepEqual(budget, {
       remainingDays: 15,
-      nextUnlockAt: "2026-12-10T15:00:00.000Z",
+      nextUnlockAt: null,
     });
   });
 
@@ -96,6 +93,37 @@ describe("vacation budget", () => {
     const unlockAt = "2026-12-10T15:00:00.000Z";
     assert.equal(isVacationCooldownActive(unlockAt, new Date("2026-12-10T14:59:59.999Z")), true);
     assert.equal(isVacationCooldownActive(unlockAt, new Date("2026-12-10T15:00:00.000Z")), false);
+  });
+
+  it("keeps non-Premium users blocked regardless of vacation history", () => {
+    const now = new Date("2027-01-01T00:00:00.000Z");
+    const availableBudget = calculateVacationBudget([], new Date("2020-01-01T00:00:00.000Z"), now);
+    const lockedBudget = calculateVacationBudget([{
+      startAt: new Date("2026-06-01T00:00:00.000Z"),
+      endedAt: new Date("2026-12-01T00:00:00.000Z"),
+      startDate: "2026-06-01",
+      plannedEndDate: "2026-06-15",
+      daysUsed: 15,
+      status: "ended",
+      timezone: "America/Sao_Paulo",
+    }], new Date("2020-01-01T00:00:00.000Z"), now);
+
+    assert.equal(getVacationUnavailableReason(false, false, availableBudget, now), "premium_required");
+    assert.equal(getVacationUnavailableReason(false, false, lockedBudget, now), "premium_required");
+  });
+});
+
+describe("vacation activation confirmation", () => {
+  it("activates only after explicit confirmation", async () => {
+    let activationCalls = 0;
+    await runVacationActivationAfterConfirmation(true, async () => { activationCalls += 1; });
+    assert.equal(activationCalls, 1);
+  });
+
+  it("does not call activation when the user cancels", async () => {
+    let activationCalls = 0;
+    await runVacationActivationAfterConfirmation(false, async () => { activationCalls += 1; });
+    assert.equal(activationCalls, 0);
   });
 });
 

@@ -6,6 +6,7 @@ import {
   calculateVacationBudget,
   differenceInVacationDays,
   getDateKey,
+  getVacationUnavailableReason,
   getVacationDaysUsedAt,
   isVacationCooldownActive,
   localMidnightUtc,
@@ -210,15 +211,7 @@ export async function getVacationStatus(userId: string, now = new Date()): Promi
   const cooldownActive = isVacationCooldownActive(budget.nextUnlockAt, now);
   const cooldownUntil = cooldownActive ? budget.nextUnlockAt : null;
 
-  const unavailableReason = active
-    ? null
-    : !premium
-    ? "premium_required"
-    : budget.remainingDays <= 0
-      ? "budget_exhausted"
-      : cooldownActive
-        ? "locked"
-        : null;
+  const unavailableReason = getVacationUnavailableReason(Boolean(premium), Boolean(active), budget, now);
   const welcome = welcomeResult.rows[0];
 
   return {

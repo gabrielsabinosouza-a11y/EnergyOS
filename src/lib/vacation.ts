@@ -114,7 +114,7 @@ export function getVacationDaysUsedAtEnd(
 
 export function calculateVacationBudget(
   periods: VacationBudgetPeriod[],
-  createdAt: Date,
+  _createdAt: Date,
   now: Date,
 ): VacationBudget {
   const latestVacation = periods.reduce(
@@ -122,22 +122,29 @@ export function calculateVacationBudget(
     null,
   );
 
-  const unlockDate = addUtcMonthsClamped(createdAt, VACATION_UNLOCK_MONTHS);
-
-  if (latestVacation) {
-    const nextUnlock = addUtcMonthsClamped(new Date(latestVacation.endedAt ?? latestVacation.startAt), VACATION_UNLOCK_MONTHS);
-    if (nextUnlock > unlockDate) {
-      unlockDate.setTime(nextUnlock.getTime());
-    }
-  }
-
-  const nextUnlockAt = unlockDate.toISOString();
-  const remainingDays = now >= unlockDate ? VACATION_MAX_DAYS : 0;
+  const unlockDate = latestVacation
+    ? addUtcMonthsClamped(new Date(latestVacation.endedAt ?? latestVacation.startAt), VACATION_UNLOCK_MONTHS)
+    : null;
+  const nextUnlockAt = unlockDate?.toISOString() ?? null;
+  const remainingDays = !unlockDate || now >= unlockDate ? VACATION_MAX_DAYS : 0;
 
   return {
     remainingDays,
     nextUnlockAt,
   };
+}
+
+export function getVacationUnavailableReason(
+  premium: boolean,
+  active: boolean,
+  budget: VacationBudget,
+  now: Date,
+): VacationStatus["unavailableReason"] {
+  if (active) return null;
+  if (!premium) return "premium_required";
+  if (budget.remainingDays <= 0) return "budget_exhausted";
+  if (isVacationCooldownActive(budget.nextUnlockAt, now)) return "locked";
+  return null;
 }
 
 export function isVacationCooldownActive(
