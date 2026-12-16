@@ -47,10 +47,12 @@ import {
   AURA_RARITY_LABELS,
   ENERGY_CONFIGS,
   ENERGY_TYPES,
+  PREMIUM_AURA_TYPES,
   type EnergyType,
 } from "@/lib/energy-assets";
 import type { StoreItem, DecorationRarity, ActiveXPBoost } from "@/types";
 import { FRAME_ASSETS } from "@/components/avatar";
+import { isPremiumFrameId, PREMIUM_FRAME_IDS } from "@/lib/premium-frames";
 import { AuraStageImage } from "@/components/aura-stage-image";
 import { XP_BOOST_ITEM, XP_BOOST_MAX_HELD, XP_BOOST_DURATION_MS, isXpBoostActive } from "@/lib/xp-boost";
 import { XpBoostCelebration } from "@/components/xp-boost/xp-boost-celebration";
@@ -228,6 +230,7 @@ function FramePreview({
   size = 80,
   className = "",
   frameScale = 1,
+  previewScale = 1,
 }: {
   imageUrl: string;
   rarity: StoreRarity;
@@ -235,12 +238,14 @@ function FramePreview({
   className?: string;
   /** Extra render scale (see FrameAsset.frameScale). */
   frameScale?: number;
+  /** Card-only scale for assets with more artwork inside their square canvas. */
+  previewScale?: number;
 }) {
   const [errored, setErrored] = useState(false);
   if (!imageUrl || errored) {
     return <DecorationRing rarity={rarity} size={size} />;
   }
-  const renderSize = size * frameScale;
+  const renderSize = size * frameScale * previewScale;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -251,7 +256,7 @@ function FramePreview({
       draggable={false}
       onError={() => setErrored(true)}
       className={`select-none max-w-none ${className}`}
-      style={{ width: renderSize, height: renderSize }}
+      style={{ width: renderSize, height: renderSize, objectFit: "contain" }}
     />
   );
 }
@@ -379,7 +384,7 @@ function StoreItemCard({
           >
             <BreathingGlow color={c.glow} size={96} />
             <div className="relative z-10 flex items-center justify-center rounded-full bg-white/[0.06] ring-1 ring-white/10" style={{ width: 64, height: 64 }}>
-              <FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={64} frameScale={FRAME_ASSETS[item.id]?.frameScale} className="relative" />
+              <FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={64} frameScale={FRAME_ASSETS[item.id]?.frameScale} previewScale={FRAME_ASSETS[item.id]?.previewScale} className="relative" />
             </div>
             {justPurchased && (
               <motion.div
@@ -455,6 +460,7 @@ function StoreItemCard({
                     rarity={rarityOf(item.rarity)}
                     size={48}
                     frameScale={FRAME_ASSETS[item.id]?.frameScale}
+                    previewScale={FRAME_ASSETS[item.id]?.previewScale}
                   />
                 }
               />
@@ -736,6 +742,64 @@ function SeasonalChip({ children, color }: { children: React.ReactNode; color: s
     >
       {children}
     </span>
+  );
+}
+
+function PremiumAuraCard({
+  auraId,
+  owned,
+  error,
+  justPurchased,
+  reduced,
+}: {
+  auraId: EnergyType;
+  owned: boolean;
+  error: string | null;
+  justPurchased: boolean;
+  reduced: boolean;
+}) {
+  const { t } = useLanguage();
+  const info = AURA_DEFS[auraId];
+  const rarity = rarityOf(info.rarity);
+  const color = RARITY_COLORS[rarity];
+  const nameKey = auraId === "coconut_tree"
+    ? "store.premium.items.palmAura"
+    : auraId === "hotel"
+      ? "store.premium.items.hotelAura"
+      : "store.premium.items.sunAura";
+  const name = t(nameKey, info.label);
+
+  return (
+    <motion.div variants={reduced ? {} : fadeUp} className="relative h-full">
+      <div aria-hidden className="pointer-events-none absolute -inset-1 rounded-2xl opacity-60" style={{ background: `radial-gradient(ellipse at 50% 0%, ${color.glow}, transparent 70%)` }} />
+      <TiltCard reduced={reduced} className="h-full">
+        <motion.div
+          whileHover={reduced ? undefined : { boxShadow: `0 14px 40px -12px ${color.glow}` }}
+          animate={justPurchased ? { boxShadow: [`0 0 0px ${color.glow}`, `0 0 30px ${color.glow}`, `0 14px 40px -12px ${color.glow}`] } : undefined}
+          transition={justPurchased ? { duration: 0.9, times: [0, 0.4, 1] } : undefined}
+          className="relative flex h-full w-full flex-col items-center gap-2 overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-center backdrop-blur-md"
+        >
+          <div className="relative flex h-16 w-16 items-center justify-center">
+            <BreathingGlow color={color.glow} size={72} />
+            <AuraStageImage auraId={auraId} stage="full" cfg={ENERGY_CONFIGS[auraId]} label={name} size={56} style={{ opacity: owned ? 1 : 0.35, position: "relative" }} />
+            {!owned && <div className="absolute inset-0 flex items-center justify-center"><Lock size={18} className="text-[var(--text-faint)]" /></div>}
+            {justPurchased && <motion.div initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="absolute -right-1 -top-1 z-20 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--green)]"><Check size={12} className="text-black" strokeWidth={3} /></motion.div>}
+          </div>
+          <span className="text-xs font-medium text-[var(--text-secondary)]">{name}</span>
+          <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: color.bg, color: color.border, border: `1px solid ${color.border}33` }} data-rarity={info.rarity}>
+            {t(`store.rarity.${info.rarity}`, AURA_RARITY_LABELS[info.rarity])}
+          </span>
+          {error && <motion.span initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="flex w-full items-center justify-center gap-1 rounded-md bg-red-500/10 px-2 py-1 text-center text-[9px] text-red-300"><AlertCircle size={9} /> {error}</motion.span>}
+          {owned ? (
+            <div className="mt-auto w-full"><PriceButton price={info.price} state="owned" onClick={() => {}} itemName={name} /></div>
+          ) : (
+            <Link href="/premium" className="mt-auto flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-violet-300/25 bg-violet-400/10 px-3 text-[11px] font-semibold text-violet-100 transition hover:border-violet-200/50 hover:bg-violet-400/20 active:scale-[0.98]">
+              <PremiumIcon size={14} alt="" /> {t("store.premium.upgrade", "Get Premium")}
+            </Link>
+          )}
+        </motion.div>
+      </TiltCard>
+    </motion.div>
   );
 }
 
@@ -1220,11 +1284,17 @@ export default function LojaPage() {
   // Regular sections hide seasonal items the user doesn't own; owned seasonal
   // frames/auras stay visible year-round so they remain equippable.
   const regularFrames = useMemo(
-    () => storeItems.filter((it) => !it.isSeasonal || isOwned(it.id, ownedItemIds)),
+    () => storeItems.filter((it) => !isPremiumFrameId(it.id) && (!it.isSeasonal || isOwned(it.id, ownedItemIds))),
     [storeItems, ownedItemIds],
   );
+  const premiumFrames = useMemo(
+    () => storeItems
+      .filter((it) => PREMIUM_FRAME_IDS.includes(it.id as (typeof PREMIUM_FRAME_IDS)[number]))
+      .map((item) => ({ ...item, imageUrl: FRAME_ASSETS[item.id]?.imageUrl ?? item.imageUrl })),
+    [storeItems],
+  );
   const regularAuraTypes = useMemo(
-    () => ENERGY_TYPES.filter((t) => !isSeasonalAuraId(t) || isOwned(t, ownedItemIds)),
+    () => ENERGY_TYPES.filter((t) => !PREMIUM_AURA_TYPES.some((premiumType) => premiumType === t) && (!isSeasonalAuraId(t) || isOwned(t, ownedItemIds))),
     [ownedItemIds],
   );
 
@@ -1481,6 +1551,67 @@ export default function LojaPage() {
               {error}
             </motion.div>
           )}
+
+          {/* ─── Premium collection ────────────────────────────────── */}
+          <motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+            className="glass-card mb-8 relative overflow-hidden border border-fuchsia-300/20 p-6 backdrop-blur-xl sm:p-8"
+            style={{ boxShadow: "0 0 42px -18px rgba(216,80,255,.42), 0 0 26px -18px rgba(30,220,255,.38)" }}
+          >
+            <div aria-hidden className="pointer-events-none absolute -top-16 left-1/2 h-40 w-80 -translate-x-1/2 rounded-full opacity-60" style={{ background: "radial-gradient(ellipse, rgba(216,80,255,.22), rgba(35,220,255,.12) 48%, transparent 72%)", filter: "blur(22px)" }} />
+            <div className="relative mb-6 flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-fuchsia-300/20 bg-fuchsia-400/10 text-fuchsia-200 shadow-[0_0_18px_-4px_rgba(216,80,255,.8)]"><Sparkles size={14} /></span>
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-fuchsia-200">{t("store.premium.title", "PREMIUM")}</span>
+              <span className="ml-1 h-px flex-1 bg-gradient-to-r from-fuchsia-300/40 via-cyan-300/20 to-transparent" />
+            </div>
+
+            <div className="relative mb-7">
+              <SectionHeader icon={<Sparkles size={14} />} color="#e879f9" title={t("store.premium.energies", "Energies & Auras")} />
+              <motion.div variants={reduced ? {} : stagger} initial="hidden" animate="visible" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {PREMIUM_AURA_TYPES.map((type) => (
+                  <PremiumAuraCard
+                    key={type}
+                    auraId={type}
+                    owned={ownedAuras.includes(type)}
+                    error={cardError?.id === `aura-${type}` ? cardError.message : null}
+                    justPurchased={justPurchased === type}
+                    reduced={!!reduced}
+                  />
+                ))}
+              </motion.div>
+            </div>
+
+            <div className="relative">
+              <SectionHeader icon={<Frame size={14} />} color="#67e8f9" title={t("store.premium.frames", "Frames")} />
+              <motion.div variants={reduced ? {} : stagger} initial="hidden" animate="visible" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                {premiumFrames.map((item) => {
+                  const nameKey = item.id === "frame_palm"
+                    ? "store.premium.items.palmFrame"
+                    : item.id === "frame_sunset"
+                      ? "store.premium.items.sunFrame"
+                      : "store.premium.items.hotelFrame";
+                  const displayItem = { ...item, name: t(nameKey, item.name) };
+                  return (
+                    <StoreItemCard
+                      key={item.id}
+                      item={displayItem}
+                      processing={processing}
+                      error={cardError?.id === item.id ? cardError.message : null}
+                      justPurchased={justPurchased === item.id}
+                      reduced={!!reduced}
+                      onBuy={() => handleBuyDecoration(item.id)}
+                      onEquip={() => handleEquipDecoration(item.id)}
+                      onUnequip={handleUnequipDecoration}
+                      onSelect={() => { setSelectedItem(displayItem); clearCardError(); }}
+                      balance={store.balance}
+                    />
+                  );
+                })}
+              </motion.div>
+            </div>
+          </motion.section>
 
           {/* ─── Section 0: Edição Limitada (seasonal) ────── */}
           {displaySeason && hasSeasonalItems && (

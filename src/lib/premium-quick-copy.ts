@@ -4,7 +4,7 @@ import ptBR from "@/messages/pt-BR.json";
 import type { Language } from "@/lib/language-context";
 
 type PremiumQuickCopy = {
-  [Key in keyof typeof en.premiumQuickPanel]: string;
+  [Key in Exclude<keyof typeof en.premiumQuickPanel, "calendarSync">]: string;
 };
 
 const translations: Record<Language, PremiumQuickCopy> = {

@@ -8,14 +8,15 @@ import {
   disconnectCalendar,
   runSync,
   setSyncEnabled,
-  googleOAuthConfig,
+  isGoogleOAuthConfigured,
 } from "@/lib/calendar-sync";
 
 function statusPayload(conn: Awaited<ReturnType<typeof getConnection>>, canSync: boolean) {
   return {
-    configured: Boolean(googleOAuthConfig().clientId && googleOAuthConfig().redirectUri),
+    configured: isGoogleOAuthConfigured(),
     connected: conn !== null,
     email: conn?.google_email ?? null,
+    needsReconnect: conn?.last_sync_error === "reconnect_required",
     enabled: conn?.sync_enabled ?? false,
     premium: canSync,
     lastSyncAt: conn?.last_sync_at ?? null,

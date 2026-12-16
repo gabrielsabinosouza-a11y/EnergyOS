@@ -9,7 +9,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   return handleRoute(async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    void markCalendarDirty(profileId);
+    await markCalendarDirty(profileId);
     await ensureWeeklyPlanSeriesSchema();
     const { id } = await params;
     const body = await readJsonBody(request);

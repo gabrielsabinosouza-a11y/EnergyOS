@@ -3,7 +3,7 @@ import { requireAuth } from "@/lib/server-auth";
 import { handleRoute, jsonOk } from "@/lib/http";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { getEntitlements } from "@/lib/db/subscriptions";
-import { getConnection, maybeSync } from "@/lib/calendar-sync";
+import { getConnection, isGoogleOAuthConfigured, maybeSync } from "@/lib/calendar-sync";
 import pool from "@/lib/db";
 
 export interface ExternalCalendarEvent {
@@ -30,20 +30,22 @@ export async function GET(request: NextRequest) {
     const to = url.searchParams.get("to") ?? "";
 
     const ent = await getEntitlements(profileId);
-    const conn = await getConnection(profileId);
+    let conn = await getConnection(profileId);
     const canSync = ent.canSyncGoogleCalendar;
 
     let syncError: string | null = null;
     if (conn && conn.sync_enabled && canSync && from && to) {
       try {
-        await maybeSync(profileId);
-      } catch (error) {
-        syncError = String(error).slice(0, 200);
+        const result = await maybeSync(profileId);
+        if (result && !result.ok) syncError = result.error ?? "sync_failed";
+      } catch {
+        syncError = "sync_failed";
       }
+      conn = await getConnection(profileId);
     }
 
     let events: ExternalCalendarEvent[] = [];
-    if (from && to) {
+    if (canSync && from && to) {
       const res = await pool.query<{
         google_event_id: string; title: string; description: string | null;
         start_at: string | null; end_at: string | null; is_all_day: boolean; html_link: string | null;
@@ -71,9 +73,10 @@ export async function GET(request: NextRequest) {
     return jsonOk({
       events,
       sync: {
-        configured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_REDIRECT_URI),
+        configured: isGoogleOAuthConfigured(),
         connected: conn !== null,
         email: conn?.google_email ?? null,
+        needsReconnect: conn?.last_sync_error === "reconnect_required",
         enabled: conn?.sync_enabled ?? false,
         premium: canSync,
         lastSyncAt: conn?.last_sync_at ?? null,

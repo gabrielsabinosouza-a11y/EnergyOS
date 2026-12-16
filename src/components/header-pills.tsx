@@ -24,7 +24,7 @@ import { publishXpBoostInventory } from "@/lib/xp-boost-events";
 import { useLanguage } from "@/lib/language-context";
 import { addVacationDays, type VacationStatus } from "@/lib/vacation";
 import { runVacationActivationAfterConfirmation } from "@/lib/vacation-confirmation";
-import { Modal } from "@/components/modal";
+import { VacationStartConfirmation } from "@/components/vacation/vacation-start-confirmation";
 
 export const COIN_BALANCE_EVENT = "energyos:coin-balance";
 export const XP_BALANCE_EVENT = "energyos:xp-balance";
@@ -163,6 +163,11 @@ export function HeaderPills({
     } finally {
       setVacationAction(null);
     }
+  }
+
+  function cancelVacationStartConfirmation() {
+    if (vacationAction) return;
+    void runVacationActivationAfterConfirmation(false, submitVacationAction).then(() => setVacationConfirm(null));
   }
 
   useEffect(() => {
@@ -499,30 +504,6 @@ export function HeaderPills({
                     </>
                   )}
 
-                  {vacationConfirm === "start" && (
-                    <Modal
-                      open
-                      onClose={() => { if (!vacationAction) void runVacationActivationAfterConfirmation(false, submitVacationAction).then(() => setVacationConfirm(null)); }}
-                      title={t("vacationHeader.startConfirmTitle", "Start Vacation Mode?")}
-                      surface="glass"
-                      panelClassName="w-[min(28rem,calc(100vw-2rem))]"
-                      footer={(
-                        <div className="flex w-full justify-end gap-2">
-                          <button type="button" onClick={() => void runVacationActivationAfterConfirmation(false, submitVacationAction).then(() => setVacationConfirm(null))} disabled={vacationAction !== null} className="rounded-lg px-4 py-2 text-sm text-[var(--text-muted)] hover:bg-white/[.06] disabled:opacity-50">
-                            {t("vacationHeader.notNow", "Not now")}
-                          </button>
-                          <button type="button" onClick={() => void runVacationActivationAfterConfirmation(true, submitVacationAction)} disabled={vacationAction !== null} className="inline-flex items-center gap-2 rounded-lg bg-emerald-300/15 px-4 py-2 text-sm font-semibold text-emerald-100 disabled:opacity-50">
-                            {vacationAction === "start" && <Loader2 size={14} className="animate-spin" />}
-                            {t("vacationHeader.yesStartVacation", "Yes, start vacation")}
-                          </button>
-                        </div>
-                      )}
-                    >
-                      <p className="text-sm leading-6 text-[var(--text-muted)]">{t("vacationHeader.startConfirmBody", "Vacation Mode is available once every 6 months and keeps your streak safe for 15 days. Your streak won't grow unless you complete at least one focus session (10–120 minutes) on a given day.")}</p>
-                      <p className="mt-3 text-sm font-medium text-[var(--text)]">{t("vacationHeader.confirmStart", "Turn on vacation mode through {date}?").replace("{date}", vacationDate)}</p>
-                      {vacationError && <p role="alert" className="mt-3 text-sm text-rose-300">{vacationError}</p>}
-                    </Modal>
-                  )}
                   {vacationConfirm === "end" && (
                     <div className="rounded-xl border border-amber-300/20 bg-amber-300/[.06] p-3" role="alertdialog" aria-label={t("vacationHeader.confirmTitle", "Confirm vacation change")}>
                       <p className="leading-5 text-amber-100">{t("vacationHeader.confirmEnd", "Turn off vacation mode now? Ending early loses the unused days.")}</p>
@@ -536,7 +517,7 @@ export function HeaderPills({
                   {!vacationConfirm && (vacation.active ? (
                     <button type="button" onClick={() => setVacationConfirm("end")} disabled={vacationAction !== null} className="w-full rounded-xl border border-white/10 px-3 py-2.5 font-semibold text-[var(--text)] hover:bg-white/[.05] disabled:opacity-50">{t("vacationHeader.endVacationNow", "End vacation now")}</button>
                   ) : vacation.state === "off" ? (
-                    <button type="button" onClick={() => setVacationConfirm("start")} disabled={!vacationDate || vacationDate > vacationMaxDate || vacationAction !== null} className="w-full rounded-xl bg-emerald-300/15 px-3 py-2.5 font-semibold text-emerald-100 hover:bg-emerald-300/20 disabled:opacity-45">{vacationAction === "start" && <Loader2 size={14} className="mr-2 inline animate-spin" />}{t("vacationHeader.startVacation", "Start vacation")}</button>
+                    <button type="button" onClick={() => { setVacationOpen(false); setVacationConfirm("start"); }} disabled={!vacationDate || vacationDate > vacationMaxDate || vacationAction !== null} className="w-full rounded-xl bg-emerald-300/15 px-3 py-2.5 font-semibold text-emerald-100 hover:bg-emerald-300/20 disabled:opacity-45">{vacationAction === "start" && <Loader2 size={14} className="mr-2 inline animate-spin" />}{t("vacationHeader.startVacation", "Start vacation")}</button>
                   ) : null)}
                   {(vacationError || vacationLoadError) && (
                     <div className="flex items-center justify-between gap-2" role="alert">
@@ -550,6 +531,16 @@ export function HeaderPills({
           )}
         </AnimatePresence>
       </div>
+
+      {vacationConfirm === "start" && (
+        <VacationStartConfirmation
+          endDate={vacationDate}
+          pending={vacationAction === "start"}
+          error={vacationError}
+          onConfirm={() => void runVacationActivationAfterConfirmation(true, submitVacationAction)}
+          onCancel={cancelVacationStartConfirmation}
+        />
+      )}
 
       {/* XP Pill */}
       {xp !== null && levelInfo && (

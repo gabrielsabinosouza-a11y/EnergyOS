@@ -1,39 +1,55 @@
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 
-/**
- * Estado assinado (HMAC) do fluxo OAuth do Google Calendar.
- *
- * O `state` carrega o profileId porque o callback do Google é uma navegação
- * top-level sem header de autenticação. Vive fora da route module —
- * Next.js só permite exports de handlers HTTP nas rotas.
- */
+export const GOOGLE_OAUTH_STATE_COOKIE = "energyos-google-oauth-state";
+const STATE_TTL_MS = 10 * 60_000;
 
 function stateSecret(): string {
-  return process.env.GOOGLE_TOKEN_ENC_KEY ?? process.env.KIWIFY_WEBHOOK_TOKEN ?? "";
+  return process.env.GOOGLE_OAUTH_STATE_SECRET ?? "";
 }
 
 export function oauthStateSecretConfigured(): boolean {
-  return Boolean(stateSecret());
+  return stateSecret().length >= 32;
 }
 
-export function signOAuthState(profileId: string): string {
-  const exp = Date.now() + 10 * 60_000;
-  const payload = `${profileId}.${exp}`;
-  const sig = createHmac("sha256", stateSecret()).update(payload).digest("base64url");
-  return Buffer.from(`${payload}.${sig}`).toString("base64url");
+export function signOAuthState(profileId: string, now = Date.now()): string {
+  const secret = stateSecret();
+  if (secret.length < 32) throw new Error("Google OAuth state secret is not configured.");
+  const payload = Buffer.from(JSON.stringify({
+    profileId,
+    expiresAt: now + STATE_TTL_MS,
+    nonce: randomBytes(24).toString("base64url"),
+  })).toString("base64url");
+  const signature = createHmac("sha256", secret).update(payload).digest("base64url");
+  return `${payload}.${signature}`;
 }
 
-export function verifyOAuthState(state: string): string | null {
+/** State is valid only in the browser that initiated the OAuth redirect. */
+export function verifyOAuthState(state: string, cookieState: string | undefined, now = Date.now()): string | null {
   try {
-    const raw = Buffer.from(state, "base64url").toString("utf8");
-    const [profileId, expStr, sig] = raw.split(".");
-    if (!profileId || !expStr || !sig) return null;
-    if (Number(expStr) < Date.now()) return null;
-    const expected = createHmac("sha256", stateSecret()).update(`${profileId}.${expStr}`).digest("base64url");
-    const a = Buffer.from(sig);
-    const b = Buffer.from(expected);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-    return profileId;
+    if (!cookieState || state.length !== cookieState.length) return null;
+    const stateBytes = Buffer.from(state);
+    const cookieBytes = Buffer.from(cookieState);
+    if (stateBytes.length !== cookieBytes.length || !timingSafeEqual(stateBytes, cookieBytes)) return null;
+
+    const separator = state.lastIndexOf(".");
+    if (separator <= 0) return null;
+    const payload = state.slice(0, separator);
+    const signature = state.slice(separator + 1);
+    const secret = stateSecret();
+    if (secret.length < 32 || !signature) return null;
+    const expected = createHmac("sha256", secret).update(payload).digest();
+    const supplied = Buffer.from(signature, "base64url");
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return null;
+
+    const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      profileId?: unknown;
+      expiresAt?: unknown;
+      nonce?: unknown;
+    };
+    if (typeof decoded.profileId !== "string" || !decoded.profileId) return null;
+    if (typeof decoded.expiresAt !== "number" || decoded.expiresAt <= now) return null;
+    if (typeof decoded.nonce !== "string" || decoded.nonce.length < 16) return null;
+    return decoded.profileId;
   } catch {
     return null;
   }

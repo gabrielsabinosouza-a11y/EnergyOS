@@ -25,7 +25,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   return handleRoute(async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    void markCalendarDirty(profileId);
+    await markCalendarDirty(profileId);
     await ensureWeeklyPlanSeriesSchema();
     const { id } = await params;
     const body = await readJsonBody(request);
@@ -55,7 +55,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   return handleRoute(async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    void markCalendarDirty(profileId);
+    await markCalendarDirty(profileId);
     await ensureWeeklyPlanSeriesSchema();
     const { id } = await params;
     await deleteWeeklyPlanSeries(profileId, Number(id));

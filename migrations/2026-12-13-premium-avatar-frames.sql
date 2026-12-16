@@ -1,7 +1,7 @@
 insert into avatar_decorations (id, name, description, image_url, price, rarity, sort_order) values
-  ('frame_hotel', 'Hotel Synthwave', 'Moldura neon inspirada no Hotel Synthwave', '/decorations/EVENTs/PREMIUM/hote_synthwave.png', 0, 'legendary', 9),
-  ('frame_palm', 'Coqueiro Synthwave', 'Moldura neon com coqueiros tropicais', '/decorations/EVENTs/PREMIUM/palm_tree.png', 0, 'legendary', 10),
-  ('frame_sunset', 'Sol Synthwave', 'Moldura neon com um sol de synthwave', '/decorations/EVENTs/PREMIUM/sun.png', 0, 'legendary', 11)
+  ('frame_hotel', 'Hotel Synthwave', 'Moldura neon inspirada no Hotel Synthwave', '/decorations/EVENTS/PREMIUM/hote_synthwave.png', 0, 'legendary', 9),
+  ('frame_palm', 'Coqueiro Synthwave', 'Moldura neon com coqueiros tropicais', '/decorations/EVENTS/PREMIUM/palm_tree.png', 0, 'legendary', 10),
+  ('frame_sunset', 'Sol Synthwave', 'Moldura neon com um sol de synthwave', '/decorations/EVENTS/PREMIUM/sun.png', 0, 'legendary', 11)
 on conflict (id) do update set
   name = excluded.name,
   description = excluded.description,

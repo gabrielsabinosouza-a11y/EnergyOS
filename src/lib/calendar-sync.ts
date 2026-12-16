@@ -1,4 +1,5 @@
 import pool from "./db";
+import { createHash } from "crypto";
 import { parseProfileId } from "./db/validation";
 import { encryptSecret, decryptSecret } from "@/lib/calendar-crypto";
 import { getEntitlements } from "./db/subscriptions";
@@ -25,12 +26,12 @@ const GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke";
 const CALENDAR_API = "https://www.googleapis.com/calendar/v3";
 const USERINFO_API = "https://openidconnect.googleapis.com/v1/userinfo";
 
-/** Escopos mínimos: eventos + calendarlist (para criar o calendário dedicado). */
+/** Read own primary events and manage events in the app-created calendar. */
 export const GOOGLE_CALENDAR_SCOPES = [
   "openid",
   "email",
-  "https://www.googleapis.com/auth/calendar.events",
-  "https://www.googleapis.com/auth/calendar.calendarlist",
+  "https://www.googleapis.com/auth/calendar.events.owned.readonly",
+  "https://www.googleapis.com/auth/calendar.app.created",
 ].join(" ");
 
 export interface CalendarConnection {
@@ -54,6 +55,25 @@ export function googleOAuthConfig() {
   return { clientId, clientSecret, redirectUri };
 }
 
+export function missingGoogleOAuthVariables(): string[] {
+  const encryptionKey = process.env.GOOGLE_TOKEN_ENC_KEY ?? "";
+  const decodedEncryptionKey = Buffer.from(encryptionKey, "base64");
+  const validEncryptionKey = /^[0-9a-fA-F]{64}$/.test(encryptionKey)
+    || (decodedEncryptionKey.length === 32 && decodedEncryptionKey.toString("base64") === encryptionKey);
+  const validStateSecret = (process.env.GOOGLE_OAUTH_STATE_SECRET?.length ?? 0) >= 32;
+  return [
+    { name: "GOOGLE_CLIENT_ID", configured: !!process.env.GOOGLE_CLIENT_ID },
+    { name: "GOOGLE_CLIENT_SECRET", configured: !!process.env.GOOGLE_CLIENT_SECRET },
+    { name: "GOOGLE_REDIRECT_URI", configured: !!process.env.GOOGLE_REDIRECT_URI },
+    { name: "GOOGLE_TOKEN_ENC_KEY", configured: validEncryptionKey },
+    { name: "GOOGLE_OAUTH_STATE_SECRET", configured: validStateSecret },
+  ].filter((item) => !item.configured).map((item) => item.name);
+}
+
+export function isGoogleOAuthConfigured(): boolean {
+  return missingGoogleOAuthVariables().length === 0;
+}
+
 export function buildAuthUrl(state: string): string | null {
   const { clientId, redirectUri } = googleOAuthConfig();
   if (!clientId || !redirectUri) return null;
@@ -63,6 +83,7 @@ export function buildAuthUrl(state: string): string | null {
     response_type: "code",
     scope: GOOGLE_CALENDAR_SCOPES,
     access_type: "offline",
+    include_granted_scopes: "true",
     prompt: "consent",
     state,
   });
@@ -144,6 +165,14 @@ export async function upsertConnection(
   );
 }
 
+export function googleAccountChanged(
+  existingEmail: string | null | undefined,
+  newEmail: string | null | undefined,
+  hasExistingConnection = Boolean(existingEmail),
+): boolean {
+  return hasExistingConnection && (!existingEmail || !newEmail || existingEmail.toLowerCase() !== newEmail.toLowerCase());
+}
+
 export async function getConnection(profileId: string): Promise<CalendarConnection | null> {
   parseProfileId(profileId);
   const res = await pool.query<CalendarConnection>(
@@ -173,10 +202,14 @@ export async function setSyncEnabled(profileId: string, enabled: boolean): Promi
 export async function disconnectCalendar(profileId: string): Promise<void> {
   parseProfileId(profileId);
   const conn = await getConnection(profileId);
-  if (conn?.access_token_enc) {
+  if (conn?.refresh_token_enc) {
     try {
-      const token = decryptSecret(conn.access_token_enc);
-      await fetch(`${GOOGLE_REVOKE}?token=${encodeURIComponent(token)}`, { method: "POST" });
+      const token = decryptSecret(conn.refresh_token_enc);
+      await fetch(GOOGLE_REVOKE, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token }),
+      });
     } catch { /* revoke é best-effort */ }
   }
   await pool.query(`delete from calendar_event_map where profile_id = $1`, [profileId]);
@@ -238,12 +271,12 @@ async function validAccessToken(conn: CalendarConnection): Promise<string> {
 
 async function ensureEnergyOSCalendar(conn: CalendarConnection, accessToken: string): Promise<string> {
   if (conn.calendar_id) return conn.calendar_id;
-  const res = await fetch(`${CALENDAR_API}/users/me/calendarList`, {
+  const res = await fetch(`${CALENDAR_API}/calendars`, {
     method: "POST",
     headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
     body: JSON.stringify({ summary: "energyOS", description: "Eventos criados pelo energyOS" }),
   });
-  if (!res.ok) throw new Error(`calendarList.insert falhou: ${res.status}`);
+  if (!res.ok) throw new Error(`calendars.insert ${res.status}`);
   const cal = (await res.json()) as { id: string };
   await pool.query(`update calendar_connections set calendar_id = $2, updated_at = now() where profile_id = $1`, [
     conn.profile_id, cal.id,
@@ -290,10 +323,15 @@ function planToEventTime(item: WeeklyPlanItem): { start: Record<string, string>;
   };
 }
 
-function desiredEventBody(item: WeeklyPlanItem) {
+export function stableGoogleEventId(profileId: string, itemId: string | number): string {
+  return createHash("sha256").update(`${profileId}:${itemId}`).digest("hex").slice(0, 40);
+}
+
+function desiredEventBody(item: WeeklyPlanItem, profileId: string) {
   const times = planToEventTime(item);
   const completed = !!item.completedAt;
   return {
+    id: stableGoogleEventId(profileId, item.id),
     summary: `${completed ? "✓ " : ""}${item.title}`,
     description: item.note ?? undefined,
     ...times,
@@ -326,14 +364,22 @@ async function pushReconcile(conn: CalendarConnection, accessToken: string, cale
   // Criar/atualizar.
   for (const [key, item] of desired) {
     const existing = mapped.get(key);
-    const body = desiredEventBody(item);
+    const body = desiredEventBody(item, conn.profile_id);
     try {
-      if (!existing || existing.status === "deleted") {
-        const res = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events`, {
+      if (!existing || existing.status === "deleted" || existing.google_event_id.startsWith("pending-")) {
+        const eventId = stableGoogleEventId(conn.profile_id, item.id);
+        let res = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events`, {
           method: "POST",
           headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
           body: JSON.stringify(body),
         });
+        if (res.status === 409) {
+          res = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}`, {
+            method: "PATCH",
+            headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+            body: JSON.stringify(body),
+          });
+        }
         if (!res.ok) throw new Error(`events.insert ${res.status}`);
         const ev = (await res.json()) as GoogleEvent;
         await pool.query(
@@ -345,7 +391,7 @@ async function pushReconcile(conn: CalendarConnection, accessToken: string, cale
           [conn.profile_id, String(item.id), ev.id, ev.iCalUID ?? null],
         );
       } else {
-        const res = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${existing.google_event_id}`, {
+        const res = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(existing.google_event_id)}`, {
           method: "PATCH",
           headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
           body: JSON.stringify(body),
@@ -379,40 +425,52 @@ async function pushReconcile(conn: CalendarConnection, accessToken: string, cale
   for (const [key, row] of mapped) {
     if (desired.has(key) || row.status === "deleted") continue;
     try {
-      await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${row.google_event_id}`, {
+      const res = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(row.google_event_id)}`, {
         method: "DELETE",
         headers: { authorization: `Bearer ${accessToken}` },
       });
-    } catch { /* best-effort */ }
-    await pool.query(
-      `update calendar_event_map set status = 'deleted', updated_at = now()
-       where profile_id = $1 and energyos_kind = 'weekly_plan' and energyos_id = $2`,
-      [conn.profile_id, key.slice("weekly_plan:".length)],
-    );
+      if (!res.ok && res.status !== 404 && res.status !== 410) throw new Error(`events.delete ${res.status}`);
+      await pool.query(
+        `update calendar_event_map set status = 'deleted', last_error = null, updated_at = now()
+         where profile_id = $1 and energyos_kind = 'weekly_plan' and energyos_id = $2`,
+        [conn.profile_id, key.slice("weekly_plan:".length)],
+      );
+    } catch (error) {
+      await pool.query(
+        `update calendar_event_map set status = 'error', last_error = $3, updated_at = now()
+         where profile_id = $1 and energyos_kind = 'weekly_plan' and energyos_id = $2`,
+        [conn.profile_id, key.slice("weekly_plan:".length), String(error).slice(0, 200)],
+      ).catch(() => {});
+    }
   }
 }
 
-async function pullEvents(conn: CalendarConnection, accessToken: string): Promise<string | null> {
-  const params = new URLSearchParams({
-    maxResults: "2500",
-    showDeleted: "true",
-    singleEvents: "true",
-    timeMin: new Date(Date.now() - 366 * 86400_000).toISOString(),
-    timeMax: new Date(Date.now() + 366 * 86400_000).toISOString(),
-  });
-  if (conn.sync_token) params.set("syncToken", conn.sync_token);
+async function pullEvents(
+  conn: CalendarConnection,
+  accessToken: string,
+  pageToken?: string,
+  seen = new Set<string>(),
+  initialSyncToken = conn.sync_token,
+): Promise<string | null> {
+  const params = new URLSearchParams({ maxResults: "2500", showDeleted: "true", singleEvents: "true" });
+  if (initialSyncToken) {
+    params.set("syncToken", initialSyncToken);
+  } else {
+    params.set("timeMin", new Date(Date.now() - 366 * 86400_000).toISOString());
+    params.set("timeMax", new Date(Date.now() + 366 * 86400_000).toISOString());
+  }
+  if (pageToken) params.set("pageToken", pageToken);
   const res = await fetch(`${CALENDAR_API}/calendars/primary/events?${params}`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
-  if (res.status === 410) {
+  if (res.status === 410 && initialSyncToken) {
     // syncToken expirado → full resync.
     await pool.query(`update calendar_connections set sync_token = null where profile_id = $1`, [conn.profile_id]);
     conn.sync_token = null;
     return pullEvents(conn, accessToken);
   }
   if (!res.ok) throw new Error(`events.list ${res.status}`);
-  const data = (await res.json()) as { items?: GoogleEvent[]; nextSyncToken?: string };
-  const seen = new Set<string>();
+  const data = (await res.json()) as { items?: GoogleEvent[]; nextPageToken?: string; nextSyncToken?: string };
   for (const ev of data.items ?? []) {
     if (!ev.id) continue;
     seen.add(ev.id);
@@ -450,13 +508,14 @@ async function pullEvents(conn: CalendarConnection, accessToken: string): Promis
     );
   }
   // Full resync (sem syncToken): remove o que não veio mais.
-  if (!conn.sync_token) {
+  if (data.nextPageToken) return pullEvents(conn, accessToken, data.nextPageToken, seen, initialSyncToken);
+  if (!initialSyncToken) {
     await pool.query(
       `delete from external_calendar_events where profile_id = $1 and not (google_event_id = any($2::text[]))`,
       [conn.profile_id, [...seen]],
     );
   }
-  return data.nextSyncToken ?? conn.sync_token;
+  return data.nextSyncToken ?? initialSyncToken;
 }
 
 export interface SyncResult {
@@ -464,6 +523,11 @@ export interface SyncResult {
   error?: string;
   pushed?: number;
   pulled?: number;
+}
+
+function isReconnectRequired(error: unknown): boolean {
+  const message = String(error instanceof Error ? error.message : error);
+  return /invalid_grant|invalid_token|unauthorized|(?:calendar|calendars)\.insert 401|(?:calendar|calendars)\.insert 403|events\.(?:insert|patch|delete|list) 401|events\.(?:insert|patch|delete|list) 403/i.test(message);
 }
 
 export async function runSync(profileId: string, opts?: { force?: boolean }): Promise<SyncResult> {
@@ -489,24 +553,24 @@ export async function runSync(profileId: string, opts?: { force?: boolean }): Pr
     );
     return { ok: true };
   } catch (error) {
-    const msg = String(error instanceof Error ? error.message : error).slice(0, 300);
+    const code = isReconnectRequired(error) ? "reconnect_required" : "sync_failed";
     await pool.query(
       `update calendar_connections set last_sync_error = $2, updated_at = now() where profile_id = $1`,
-      [profileId, msg],
+      [profileId, code],
     ).catch(() => {});
-    return { ok: false, error: msg };
+    return { ok: false, error: code };
   }
 }
 
 const SYNC_STALE_MS = 90_000;
 
 /** Sync sob demanda com debounce: só roda se dirty ou última sync > 90s. */
-export async function maybeSync(profileId: string): Promise<void> {
+export async function maybeSync(profileId: string): Promise<SyncResult | null> {
   const conn = await getConnection(profileId);
-  if (!conn || !conn.sync_enabled) return;
+  if (!conn || !conn.sync_enabled) return null;
   const ent = await getEntitlements(profileId);
-  if (!ent.canSyncGoogleCalendar) return;
+  if (!ent.canSyncGoogleCalendar) return null;
   const stale = !conn.last_sync_at || Date.now() - new Date(conn.last_sync_at).getTime() > SYNC_STALE_MS;
-  if (!conn.sync_dirty && !stale) return;
-  await runSync(profileId);
+  if (!conn.sync_dirty && !stale) return null;
+  return runSync(profileId);
 }

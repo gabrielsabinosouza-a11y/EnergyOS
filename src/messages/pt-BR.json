@@ -282,12 +282,24 @@
     "connected": "Conectado",
     "notConnected": "Desconectado",
     "connectCalendar": "Conectar calendário",
+    "reconnectCalendar": "Reconectar Google",
+    "reconnectCalendarHint": "Sua conexão com o Google expirou. Reconecte para retomar a sincronização.",
     "disconnectCalendar": "Desconectar",
     "configureCalendar": "Gerenciar nas configurações",
     "themes": "Tema",
     "themeDark": "Escuro",
     "themeLight": "Claro",
-    "themeSystem": "Sistema"
+    "themeSystem": "Sistema",
+    "calendarSync": {
+      "unavailable": "O Google Calendar está temporariamente indisponível. Tente novamente mais tarde.",
+      "completed": "Sincronização com o Google Calendar concluída.",
+      "reconnect": "Sua conexão com o Google expirou ou foi revogada. Reconecte sua conta para retomar a sincronização.",
+      "failed": "Não foi possível sincronizar o Google Calendar. Tente novamente.",
+      "disconnected": "Google Calendar desconectado.",
+      "loadError": "Não foi possível carregar o status do Google Calendar.",
+      "retry": "Tentar novamente",
+      "notConfigured": "O Google Calendar não está disponível no momento. Tente novamente mais tarde."
+    }
   },
   "navigation": {
     "dashboard": "Dashboard",
@@ -943,7 +955,18 @@
     },
     "premium": {
       "label": "Premium",
-      "upgrade": "Assinar Premium"
+      "upgrade": "Assinar Premium",
+      "title": "PREMIUM",
+      "energies": "Energias & Auras",
+      "frames": "Molduras",
+      "items": {
+        "palmAura": "Coqueiro Synthwave",
+        "hotelAura": "Hotel Synthwave",
+        "sunAura": "Sol Synthwave",
+        "palmFrame": "Coqueiro Synthwave",
+        "hotelFrame": "Hotel Synthwave",
+        "sunFrame": "Sol Synthwave"
+      }
     },
     "banner": {
       "upload": "Enviar banner",
@@ -1282,6 +1305,10 @@
     "confirmTitle": "Confirmar alteração das férias",
     "startConfirmTitle": "Iniciar o modo férias?",
     "startConfirmBody": "O modo férias pode ser usado uma vez a cada 6 meses e mantém sua sequência protegida por 15 dias. Sua sequência só aumenta se você concluir ao menos uma sessão de foco (10 a 120 minutos) no dia.",
+    "endsOn": "Termina em",
+    "confirmRuleShield": "Sua sequência fica protegida até {date} (por até 15 dias).",
+    "confirmRuleFocus": "Sua sequência só aumenta em dias com uma sessão de foco de 10 a 120 min.",
+    "confirmRuleCooldown": "O modo férias pode ser usado uma vez a cada 6 meses.",
     "yesStartVacation": "Sim, iniciar férias",
     "notNow": "Agora não",
     "confirmStart": "Ativar o modo férias até {date}?",

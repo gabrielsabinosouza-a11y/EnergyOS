@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
   return handleRoute(async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    void markCalendarDirty(profileId);
+    await markCalendarDirty(profileId);
     await ensureWeeklyPlanSeriesSchema();
 
     const body = await readJsonBody(request);

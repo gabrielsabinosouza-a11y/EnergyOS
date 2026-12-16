@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
-export type ModalVariant = "center" | "bottom-sheet" | "side-right";
+export type ModalVariant = "center" | "centered" | "bottom-sheet" | "side-right";
 /**
  * Superfície do painel.
  * - "solid": fundo opaco (padrão, usado no restante do app).
@@ -35,6 +35,9 @@ interface ModalProps {
   /** Classe extra do cabeçalho/rodapé (alinhamento, borda inferior…). */
   headerClassName?: string;
   footerClassName?: string;
+  /** Optional backdrop classes for focused one-off confirmation flows. */
+  backdropClassName?: string;
+  ariaLabel?: string;
 }
 
 // Portaled to document.body so no parent stacking context can ever trap or
@@ -54,6 +57,8 @@ export function Modal({
   footer,
   headerClassName = "",
   footerClassName = "",
+  backdropClassName = "",
+  ariaLabel,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   // O callback vive num ref: assim o efeito de teclado/foco NÃO depende da
@@ -63,12 +68,15 @@ export function Modal({
   const reduced = useReducedMotion();
   const isBottom = variant === "bottom-sheet";
   const isSide = variant === "side-right";
+  const isCentered = variant === "centered";
   const isGlass = surface === "glass";
   // Modo estruturado: cabeçalho/rodapé fixos + corpo rolável + fundo opaco.
   const structured = title !== undefined || footer !== undefined;
 
   const wrapperClassName = isSide
     ? "fixed inset-x-0 top-0 flex h-[100dvh] items-stretch justify-end"
+    : isCentered
+      ? "fixed inset-0 flex items-center justify-center overflow-y-auto px-4 py-4 sm:px-6"
     : isBottom
       ? "fixed inset-0 flex items-end justify-center px-4 pb-4 sm:items-center sm:pb-0"
       // Center modals become full-width bottom sheets on <sm viewports
@@ -77,10 +85,14 @@ export function Modal({
 
   const panelStart = isSide
     ? { opacity: 0, x: "100%" }
+    : isCentered
+      ? { opacity: 0, scale: reduced ? 1 : 0.92, rotateX: reduced ? 0 : 7, rotateY: reduced ? 0 : -2, y: reduced ? 0 : 12 }
     : { opacity: 0, scale: reduced ? 1 : 0.95, y: reduced ? 0 : 24 };
 
   const panelDefaultClass = isSide
     ? "h-full w-full max-w-md sm:max-w-lg"
+    : isCentered
+      ? "w-full max-w-md"
     : isBottom
       ? "w-full max-w-md"
       : "max-sm:w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:rounded-b-none!";
@@ -204,14 +216,14 @@ export function Modal({
       {open && (
         <motion.div
           className={wrapperClassName}
-          style={{ zIndex }}
+          style={{ zIndex, perspective: isCentered ? "1000px" : undefined }}
           // O wrapper não anima opacidade: cada camada (fundo e painel) tem a
           // sua própria curva, então o "fade" do fundo é independente do
           // movimento do painel.
           exit={{ opacity: 1 }}
         >
           <motion.div
-            className={`absolute inset-0 ${isGlass ? "bg-[rgba(3,8,17,.72)] backdrop-blur-md" : "bg-black/60 backdrop-blur-sm"}`}
+            className={`absolute inset-0 ${isGlass ? "bg-[rgba(3,8,17,.72)] backdrop-blur-md" : "bg-black/60 backdrop-blur-sm"} ${backdropClassName}`}
             onClick={onClose}
             aria-hidden
             initial={{ opacity: 0 }}
@@ -223,12 +235,17 @@ export function Modal({
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
+            aria-label={ariaLabel}
             tabIndex={-1}
             className={`prime-modal-panel relative ${structured ? panelSurfaceClass : panelDefaultClass} ${panelClassName}`}
             initial={panelStart}
-            animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
+            animate={{ opacity: 1, scale: 1, x: 0, y: 0, rotateX: 0, rotateY: 0 }}
             exit={panelStart}
-            transition={{ duration: reduced ? 0 : 0.28, ease: [0.16, 1, 0.3, 1] }}
+            transition={reduced
+              ? { duration: 0 }
+              : isCentered
+                ? { type: "spring", stiffness: 360, damping: 28, mass: 0.75 }
+                : { duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
           >
             {isGlass ? (
               <span

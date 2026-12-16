@@ -282,12 +282,24 @@
     "connected": "Connected",
     "notConnected": "Not connected",
     "connectCalendar": "Connect calendar",
+    "reconnectCalendar": "Reconnect Google",
+    "reconnectCalendarHint": "Your Google connection expired. Reconnect to resume sync.",
     "disconnectCalendar": "Disconnect",
     "configureCalendar": "Manage in settings",
     "themes": "Theme",
     "themeDark": "Dark",
     "themeLight": "Light",
-    "themeSystem": "System"
+    "themeSystem": "System",
+    "calendarSync": {
+      "unavailable": "Google Calendar is temporarily unavailable. Please try again later.",
+      "completed": "Google Calendar sync completed.",
+      "reconnect": "Your Google connection expired or was revoked. Reconnect your account to resume sync.",
+      "failed": "Google Calendar could not sync. Please try again.",
+      "disconnected": "Google Calendar disconnected.",
+      "loadError": "Could not load Google Calendar status.",
+      "retry": "Retry",
+      "notConfigured": "Google Calendar is not available right now. Please try again later."
+    }
   },
   "navigation": {
     "dashboard": "Dashboard",
@@ -946,7 +958,18 @@
     },
     "premium": {
       "label": "Premium",
-      "upgrade": "Get Premium"
+      "upgrade": "Get Premium",
+      "title": "PREMIUM",
+      "energies": "Energies & Auras",
+      "frames": "Frames",
+      "items": {
+        "palmAura": "Palm Tree",
+        "hotelAura": "Synthwave Hotel",
+        "sunAura": "Synthwave Sun",
+        "palmFrame": "Palm Tree",
+        "hotelFrame": "Synthwave Hotel",
+        "sunFrame": "Synthwave Sun"
+      }
     },
     "banner": {
       "upload": "Upload banner",
@@ -1285,6 +1308,10 @@
     "confirmTitle": "Confirm vacation change",
     "startConfirmTitle": "Start Vacation Mode?",
     "startConfirmBody": "Vacation Mode is available once every 6 months and keeps your streak safe for 15 days. Your streak won't grow unless you complete at least one focus session (10–120 minutes) on a given day.",
+    "endsOn": "Ends on",
+    "confirmRuleShield": "Your streak stays protected until {date} (up to 15 days).",
+    "confirmRuleFocus": "Your streak grows only on days with a focus session (10–120 min).",
+    "confirmRuleCooldown": "Vacation Mode can be used once every 6 months.",
     "yesStartVacation": "Yes, start vacation",
     "notNow": "Not now",
     "confirmStart": "Turn on vacation mode through {date}?",

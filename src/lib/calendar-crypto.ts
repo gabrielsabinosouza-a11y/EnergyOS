@@ -1,22 +1,18 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
+import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
 
 /**
  * AES-256-GCM para tokens OAuth do Google Calendar.
- * Chave: GOOGLE_TOKEN_ENC_KEY (hex de 64 chars ou base64 de 32 bytes).
+ * Chave: GOOGLE_TOKEN_ENC_KEY (64 hex characters or base64 for 32 bytes).
  * Formato: base64(iv[12] | tag[16] | ciphertext).
  */
 
 function key(): Buffer {
   const raw = process.env.GOOGLE_TOKEN_ENC_KEY;
   if (!raw) throw new Error("GOOGLE_TOKEN_ENC_KEY não configurada");
-  const buf = /^[0-9a-fA-F]{64}$/.test(raw)
-    ? Buffer.from(raw, "hex")
-    : Buffer.from(raw, "base64");
-  if (buf.length !== 32) {
-    // Aceita qualquer string: deriva 32 bytes via SHA-256 (dev-friendly).
-    return createHash("sha256").update(raw).digest();
-  }
-  return buf;
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) return Buffer.from(raw, "hex");
+  const decoded = Buffer.from(raw, "base64");
+  if (decoded.length === 32 && decoded.toString("base64") === raw) return decoded;
+  throw new Error("Google Calendar encryption key must be 64 hexadecimal characters or base64 for 32 bytes.");
 }
 
 export function encryptSecret(plain: string): string {

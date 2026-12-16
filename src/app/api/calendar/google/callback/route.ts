@@ -1,38 +1,55 @@
-import type { NextRequest } from "next/server";
-import { verifyOAuthState } from "@/lib/calendar-oauth-state";
-import { exchangeCode, upsertConnection } from "@/lib/calendar-sync";
+import { NextRequest, NextResponse } from "next/server";
+import { getEntitlements } from "@/lib/db/subscriptions";
+import { verifyOAuthState, GOOGLE_OAUTH_STATE_COOKIE } from "@/lib/calendar-oauth-state";
+import { exchangeCode, getConnection, googleAccountChanged, googleOAuthConfig, upsertConnection, runSync } from "@/lib/calendar-sync";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { parseProfileId } from "@/lib/db/validation";
 
-/**
- * GET /api/calendar/google/callback — retorno do Google.
- * Troca o code, salva os tokens criptografados e volta para Configurações.
- */
+/** OAuth return: validate the browser-bound state before exchanging the code. */
 export async function GET(request: NextRequest) {
-  const url = new URL(request.url);
-  const code = url.searchParams.get("code");
-  const state = url.searchParams.get("state");
-  const oauthError = url.searchParams.get("error");
-  const back = (q: string) => Response.redirect(new URL(`/configuracoes?calendar=${q}`, url.origin), 302);
+  const requestUrl = new URL(request.url);
+  const callbackOrigin = googleOAuthConfig().redirectUri
+    ? new URL(googleOAuthConfig().redirectUri!).origin
+    : requestUrl.origin;
+  const back = (result: string) => {
+    const response = NextResponse.redirect(new URL(`/configuracoes?calendar=${result}`, callbackOrigin), 302);
+    response.cookies.set(GOOGLE_OAUTH_STATE_COOKIE, "", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/calendar/google/callback",
+      maxAge: 0,
+    });
+    return response;
+  };
 
-  if (oauthError) return back(`error:${oauthError}`);
-  if (!code || !state) return back("error:missing_params");
-  const profileId = verifyOAuthState(state);
+  const state = requestUrl.searchParams.get("state") ?? "";
+  const cookieState = request.cookies.get(GOOGLE_OAUTH_STATE_COOKIE)?.value;
+  const profileId = verifyOAuthState(state, cookieState);
   if (!profileId) return back("error:invalid_state");
+
+  const oauthError = requestUrl.searchParams.get("error");
+  if (oauthError) return back(oauthError === "access_denied" ? "error:cancelled" : "error:oauth_failed");
+  const code = requestUrl.searchParams.get("code");
+  if (!code) return back("error:missing_params");
 
   try {
     parseProfileId(profileId);
     await ensureUserBootstrap(profileId);
+    const entitlements = await getEntitlements(profileId);
+    if (!entitlements.canSyncGoogleCalendar) return back("error:premium_required");
+
     const tokens = await exchangeCode(code);
-    const { getConnection } = await import("@/lib/calendar-sync");
     const existing = await getConnection(profileId);
-    await upsertConnection(profileId, tokens, existing?.refresh_token_enc ?? null);
-    // Primeira sync em background — não bloqueia o redirect.
-    const { runSync } = await import("@/lib/calendar-sync");
-    runSync(profileId).catch(() => {});
+    if (googleAccountChanged(existing?.google_email, tokens.email, Boolean(existing))) return back("error:account_mismatch");
+    const reusableRefreshToken = existing?.last_sync_error === "reconnect_required"
+      ? null
+      : existing?.refresh_token_enc ?? null;
+    await upsertConnection(profileId, tokens, reusableRefreshToken);
+    void runSync(profileId).catch(() => {});
     return back("connected");
-  } catch (error) {
-    console.error("[calendar-callback]", error);
+  } catch {
+    console.error("[calendar-callback] OAuth token exchange or connection setup failed.");
     return back("error:exchange_failed");
   }
 }

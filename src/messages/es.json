@@ -282,12 +282,24 @@
     "connected": "Conectado",
     "notConnected": "No conectado",
     "connectCalendar": "Conectar calendario",
+    "reconnectCalendar": "Reconectar Google",
+    "reconnectCalendarHint": "Tu conexión con Google caducó. Reconecta para reanudar la sincronización.",
     "disconnectCalendar": "Desconectar",
     "configureCalendar": "Administrar en ajustes",
     "themes": "Tema",
     "themeDark": "Oscuro",
     "themeLight": "Claro",
-    "themeSystem": "Sistema"
+    "themeSystem": "Sistema",
+    "calendarSync": {
+      "unavailable": "Google Calendar no está disponible temporalmente. Inténtalo más tarde.",
+      "completed": "Sincronización con Google Calendar completada.",
+      "reconnect": "Tu conexión con Google caducó o fue revocada. Reconecta tu cuenta para reanudar la sincronización.",
+      "failed": "No se pudo sincronizar Google Calendar. Inténtalo de nuevo.",
+      "disconnected": "Google Calendar desconectado.",
+      "loadError": "No se pudo cargar el estado de Google Calendar.",
+      "retry": "Reintentar",
+      "notConfigured": "Google Calendar no está disponible ahora. Inténtalo más tarde."
+    }
   },
   "navigation": {
     "dashboard": "Panel",
@@ -943,7 +955,18 @@
     },
     "premium": {
       "label": "Premium",
-      "upgrade": "Obtener Premium"
+      "upgrade": "Obtener Premium",
+      "title": "PREMIUM",
+      "energies": "Energías y auras",
+      "frames": "Marcos",
+      "items": {
+        "palmAura": "Palmera Synthwave",
+        "hotelAura": "Hotel Synthwave",
+        "sunAura": "Sol Synthwave",
+        "palmFrame": "Palmera Synthwave",
+        "hotelFrame": "Hotel Synthwave",
+        "sunFrame": "Sol Synthwave"
+      }
     },
     "banner": {
       "upload": "Subir banner",
@@ -1282,6 +1305,10 @@
     "confirmTitle": "Confirmar cambio de vacaciones",
     "startConfirmTitle": "¿Activar el modo vacaciones?",
     "startConfirmBody": "El modo vacaciones está disponible una vez cada 6 meses y protege tu racha durante 15 días. Tu racha solo crecerá si completas al menos una sesión de enfoque (10 a 120 minutos) en un día.",
+    "endsOn": "Termina el",
+    "confirmRuleShield": "Tu racha estará protegida hasta {date} (máximo 15 días).",
+    "confirmRuleFocus": "Tu racha solo crece los días con una sesión de enfoque de 10 a 120 min.",
+    "confirmRuleCooldown": "El modo vacaciones se puede usar una vez cada 6 meses.",
     "yesStartVacation": "Sí, iniciar vacaciones",
     "notNow": "Ahora no",
     "confirmStart": "¿Activar el modo vacaciones hasta el {date}?",
