@@ -27,9 +27,10 @@
 1. **Live production credentials are committed at HEAD** (Neon `DATABASE_URL` with real password + Cloudinary API key/secret in `scripts/setup-vercel-env.sh`, duplicated in `DEBUGGING_GUIDE.md`). Treat both as compromised; rotate today.
 2. **Three production database dumps exist in git history**, reachable from `origin/master`, `origin/main`, and `origin/fix/planejamento-views`. Deleting them from HEAD did not remove them. The dumped data must be treated as disclosed.
 3. **Uploads use a public unsigned Cloudinary preset** baked into the client bundle — anyone on the internet can write content (and burn quota) on the production Cloudinary account.
-4. A handful of bounded-impact logic flaws: a legacy quest endpoint that still trusts client-supplied session data, three group subresources with no membership check, an unenforced group ban, and a "friend-only" profile that returns the full profile to anyone.
-5. **No SQL injection, no XSS sink, no SSRF, no body-spread mass assignment, no `alg=none`/local-JWT surface was found** — each is documented with evidence in §7 so the next reviewer knows it was checked.
-6. Production (`energyos-tan.vercel.app`) serves the configured security headers; a second, stale public deployment (`energyos.vercel.app`, ~18-day-old cached error build) serves **no** CSP/X-Frame-Options at all (SEC-32).
+4. **Critical dependency CVEs:** `next@16.3.2` carries multiple unauthenticated-RCE advisories (audit fix: 16.5.1, §4); 84 vulnerable packages total, mostly dragged in by AI-agent/Vercel CLIs shipped as runtime dependencies.
+5. A handful of bounded-impact logic flaws: a legacy quest endpoint that still trusts client-supplied session data, three group subresources with no membership check, an unenforced group ban, and a "friend-only" profile that returns the full profile to anyone.
+6. **No SQL injection, no XSS sink, no SSRF, no body-spread mass assignment, no `alg=none`/local-JWT surface was found** — each is documented with evidence in §7 so the next reviewer knows it was checked.
+7. Production (`energyos-tan.vercel.app`) serves the configured security headers; a second, stale public deployment (`energyos.vercel.app`, ~18-day-old cached error build) serves **no** CSP/X-Frame-Options at all (SEC-32).
 
 ---
 
@@ -385,7 +386,108 @@ Positives (verified live on prod domain): `default-src 'self'`, `object-src 'non
 
 ## 4. Dependency vulnerabilities
 
-`npm audit` output: __NPM_AUDIT_PENDING__
+`npm audit --json` (2026-12-09) against the full tree: **1474 packages** (851 prod / 359 dev), **84 vulnerable packages — 7 critical, 36 high, 35 moderate, 6 low** (`npm audit` exit 1). Severity below is npm's per-package maximum. The raw JSON was parsed programmatically; advisories are GHSA IDs from the audit output.
+
+> 🚨 **Critical dependency finding — `next@16.3.2` (direct):** 19 advisories incl. **multiple unauthenticated RCE** (`GHSA-p293-qw3h-jr36`, `GHSA-2xp9-vwfh-vxw4`, `GHSA-vcvr-r3jv-pc5j`, `GHSA-2464-fhr4-w9xw`, `GHSA-673q-mjm6-r5xr`), SSRF in Image Optimization (`GHSA-cjq9-62q9-8jv4`), and Server-Action DoS (`GHSA-p3m5-59mp-jv5r`). Audit-reported fix: **upgrade to `next@16.5.1`** (non-major per audit metadata). Treat as incident-response alongside SEC-01/02 rotation — do not wait for §6 item 13. Re-run `npm audit` after upgrading; several ranges extend to ≤16.4.4, so verify the installed version actually clears them.
+
+**Root-cause clusters (most of the 84 collapse by removing dev tools from runtime deps):**
+
+| Cluster | Packages | Disposition |
+|---|---|---|
+| `cline` AI-agent CLI (+ `@cline/*`, `@opentelemetry/*`, `ai`, `simple-git` **critical** `GHSA-v5rq-49vh-5v5c`/`GHSA-x6jw-m9v5-85vh`) | ~30 | Not app runtime code — remove from `dependencies` (dev-only or delete). Single biggest win. |
+| `vercel` CLI (+ `@vercel/*`, `tar` **critical**s, `undici`, `js-yaml`, `minimatch`, `path-to-regexp`, `zod`, `ajv`, `smol-toml`) | ~30 | CLI in prod deps — move to devDependencies or remove; upgrade. |
+| `firebase` → `@firebase/firestore` → `@grpc/grpc-js` **high** `GHSA-m9gg-hp2v-232j` (auth-context cert confusion, `<1.13.6`) | 3 | Update `@grpc/grpc-js` transitively (audit's suggested `firebase@9.14.0` looks like a downgrade artifact — do **not** downgrade; bump the gRPC dep / newer firebase). Note: app uses Firebase **Auth only** (§7.3) — Firestore code paths may be entirely unused; verify with bundle analysis before prioritizing. |
+| `typescript-eslint` chain (dev tooling) via `minimatch` | 5 | `npm audit fix` available; dev-only impact. |
+| Misc transitives with fixes (`body-parser`, `follow-redirects`, `ws`, `glob`, `hono`, `node-forge`, `websocket-driver` **critical**, `cross-spawn` **critical** via `@opencode-ai/sdk`, …) | ~15 | `npm audit fix` clears most; re-audit after cluster removals (several ride in on `cline`/`vercel`). |
+
+> Note on `next` fix version: audit metadata reported `next@16.5.1` with `isSemVerMajor: false`. Always re-run `npm audit` post-upgrade and confirm zero criticals remain; if ranges persist, move to the latest 16.x patch.
+
+| Package | Severity | Direct | Fix (per audit) | Advisories / via |
+|---|---|---|---|---|
+| `@ai-sdk/gateway` | low | No | cline@3.0.3 (major) | via @ai-sdk/provider-utils |
+| `@ai-sdk/otel` | low | No | cline@3.0.3 (major) | via ai |
+| `@ai-sdk/provider-utils` | moderate | No | cline@3.0.3 (major) | 1 advisories: GHSA-866g-f22w-33x8 [low] via undici |
+| `@cline/agents` | high | No | cline@3.0.3 (major) | via @cline/llms |
+| `@cline/core` | high | No | cline@3.0.3 (major) | via @cline/agents, @cline/llms, @opentelemetry/exporter-logs-otlp-http, @opentelemetry/exporter-metrics-otlp-http, @opentelemetry/exporter-trace-otlp-http… |
+| `@cline/llms` | high | No | cline@3.0.3 (major) | via @langfuse/vercel-ai-sdk, dify-ai-provider |
+| `@cline/sdk` | high | No | cline@3.0.3 (major) | via @cline/core |
+| `@fastify/busboy` | high | No | vercel@68.9.0 (major) | 2 advisories: GHSA-x8mw-p69m-v3mx [high], GHSA-gxm5-99cw-xjw9 [moderate] Top: @fastify/busboy vulnerable to Denial of Service via prototype-named multipart part header |
+| `@firebase/firestore` | high | No | firebase@9.14.0 (major) | via @grpc/grpc-js |
+| `@firebase/firestore-compat` | high | No | firebase@9.14.0 (major) | via @firebase/firestore |
+| `@grpc/grpc-js` | high | No | firebase@9.14.0 (major) | 2 advisories: GHSA-m9gg-hp2v-232j [high], GHSA-f596-whhp-79r4 [low] Top: @grpc/grpc-js: In certain configurations, getAuthContext can return unauthorized certifica |
+| `@hono/node-server` | moderate | No | Yes (`npm audit fix`) | 2 advisories: GHSA-jpvv-r467-5p4w [moderate], GHSA-qv5m-9pm6-hqp3 [moderate] |
+| `@langfuse/vercel-ai-sdk` | low | No | cline@3.0.3 (major) | via @ai-sdk/otel |
+| `@opencode-ai/sdk` | critical | No | Yes (`npm audit fix`) | via cross-spawn |
+| `@opentelemetry/core` | moderate | No | cline@3.0.3 (major) | 1 advisories: GHSA-8988-4f7v-96qf [moderate] |
+| `@opentelemetry/exporter-logs-otlp-http` | moderate | No | cline@3.0.3 (major) | via @opentelemetry/core, @opentelemetry/otlp-exporter-base, @opentelemetry/otlp-transformer, @opentelemetry/sdk-logs |
+| `@opentelemetry/exporter-metrics-otlp-http` | moderate | No | cline@3.0.3 (major) | via @opentelemetry/core, @opentelemetry/otlp-exporter-base, @opentelemetry/otlp-transformer, @opentelemetry/resources, @opentelemetry/sdk-metrics |
+| `@opentelemetry/exporter-trace-otlp-http` | moderate | No | cline@3.0.3 (major) | via @opentelemetry/core, @opentelemetry/otlp-exporter-base, @opentelemetry/otlp-transformer, @opentelemetry/resources, @opentelemetry/sdk-trace-base |
+| `@opentelemetry/otlp-exporter-base` | moderate | No | cline@3.0.3 (major) | via @opentelemetry/core, @opentelemetry/otlp-transformer |
+| `@opentelemetry/otlp-transformer` | moderate | No | cline@3.0.3 (major) | via @opentelemetry/core, @opentelemetry/resources, @opentelemetry/sdk-logs, @opentelemetry/sdk-metrics, @opentelemetry/sdk-trace-base |
+| `@opentelemetry/resources` | moderate | No | cline@3.0.3 (major) | via @opentelemetry/core |
+| `@opentelemetry/sdk-logs` | moderate | No | cline@3.0.3 (major) | via @opentelemetry/core, @opentelemetry/resources |
+| `@opentelemetry/sdk-metrics` | moderate | No | cline@3.0.3 (major) | via @opentelemetry/core, @opentelemetry/resources |
+| `@opentelemetry/sdk-trace-base` | moderate | No | cline@3.0.3 (major) | via @opentelemetry/core, @opentelemetry/resources |
+| `@simple-git/argv-parser` | critical | No | cline@3.0.3 (major) | 1 advisories: GHSA-v5rq-49vh-5v5c [critical] Top: simple-git: `VISUAL` editor environment variable is omitted from unsafe editor detection |
+| `@tootallnate/once` | low | No | vercel@68.9.0 (major) | 1 advisories: GHSA-vpq2-c234-7xj6 [low] |
+| `@typescript-eslint/eslint-plugin` | moderate | No | Yes (`npm audit fix`) | via @typescript-eslint/type-utils, @typescript-eslint/utils |
+| `@typescript-eslint/parser` | moderate | No | Yes (`npm audit fix`) | via @typescript-eslint/typescript-estree |
+| `@typescript-eslint/type-utils` | moderate | No | Yes (`npm audit fix`) | via @typescript-eslint/typescript-estree, @typescript-eslint/utils |
+| `@typescript-eslint/typescript-estree` | moderate | No | Yes (`npm audit fix`) | via minimatch |
+| `@typescript-eslint/utils` | moderate | No | Yes (`npm audit fix`) | via @typescript-eslint/typescript-estree |
+| `@vercel/backends` | high | No | vercel@68.9.0 (major) | via @vercel/static-config, path-to-regexp, zod |
+| `@vercel/blob` | high | No | vercel@68.9.0 (major) | via @vercel/oidc |
+| `@vercel/cervel` | high | No | vercel@68.9.0 (major) | via @vercel/backends |
+| `@vercel/cli-auth` | high | No | vercel@68.9.0 (major) | via @vercel/cli-config, zod |
+| `@vercel/cli-config` | high | No | vercel@68.9.0 (major) | via zod |
+| `@vercel/container` | moderate | No | vercel@68.9.0 (major) | via smol-toml, tar |
+| `@vercel/elysia` | moderate | No | vercel@68.9.0 (major) | via @vercel/node, @vercel/static-config |
+| `@vercel/express` | high | No | vercel@68.9.0 (major) | via @vercel/cervel, @vercel/node, @vercel/static-config, path-to-regexp, zod |
+| `@vercel/fastify` | moderate | No | vercel@68.9.0 (major) | via @vercel/node, @vercel/static-config |
+| `@vercel/fun` | high | No | vercel@68.9.0 (major) | via @tootallnate/once, path-to-regexp, tar |
+| `@vercel/h3` | moderate | No | vercel@68.9.0 (major) | via @vercel/node, @vercel/static-config |
+| `@vercel/hono` | high | No | vercel@68.9.0 (major) | via @vercel/node, @vercel/static-config, path-to-regexp, zod |
+| `@vercel/hydrogen` | moderate | No | vercel@68.9.0 (major) | via @vercel/static-config |
+| `@vercel/koa` | moderate | No | vercel@68.9.0 (major) | via @vercel/node, @vercel/static-config |
+| `@vercel/nestjs` | moderate | No | vercel@68.9.0 (major) | via @vercel/node, @vercel/static-config |
+| `@vercel/node` | high | No | vercel@68.9.0 (major) | via @vercel/static-config, path-to-regexp, undici |
+| `@vercel/oidc` | high | No | vercel@68.9.0 (major) | via @vercel/cli-config |
+| `@vercel/python` | high | No | vercel@68.9.0 (major) | via @vercel/python-analysis |
+| `@vercel/python-analysis` | high | No | vercel@68.9.0 (major) | via js-yaml, minimatch, smol-toml, zod |
+| `@vercel/redwood` | moderate | No | vercel@68.9.0 (major) | via @vercel/static-config |
+| `@vercel/remix-builder` | high | No | vercel@68.9.0 (major) | via @vercel/static-config, path-to-regexp |
+| `@vercel/rust` | moderate | No | vercel@68.9.0 (major) | via smol-toml |
+| `@vercel/static-build` | moderate | No | vercel@68.9.0 (major) | via @vercel/static-config |
+| `@vercel/static-config` | moderate | No | vercel@68.9.0 (major) | via ajv |
+| `ai` | low | No | cline@3.0.3 (major) | via @ai-sdk/gateway, @ai-sdk/provider-utils |
+| `ajv` | moderate | No | vercel@68.9.0 (major) | 1 advisories: GHSA-2g4f-4pwh-qvx6 [moderate] |
+| `body-parser` | high | No | Yes (`npm audit fix`) | 1 advisories: GHSA-27r3-jxmh-p828 [high] Top: body-parser vulnerable to Denial of Service via trailing bytes after a compressed request  |
+| `cline` | high | Yes | cline@3.0.3 (major) | via @cline/agents, @cline/core, @cline/llms, @cline/sdk |
+| `cross-spawn` | critical | No | Yes (`npm audit fix`) | 3 advisories: GHSA-ghv9-86vm-4v8m [critical], GHSA-m6qr-m48x-3xhh [high], GHSA-w3gc-668g-rf8f [high] Top: cross-spawn: Command injection on Windows when spawning batch files; cross-spawn: Argument injection on Windows via backslashes before a double quote; cross-spawn: Command injection on Windows when the command is not a plain program name or  |
+| `dify-ai-provider` | high | No | cline@3.0.3 (major) | via zod |
+| `esbuild` | low | No | Yes (`npm audit fix`) | 1 advisories: GHSA-g7r4-m6w7-qqqr [low] |
+| `fast-uri` | moderate | No | Yes (`npm audit fix`) | 4 advisories: GHSA-w74x-v6f9-j3xg [moderate], GHSA-xhq7-xmqj-769h [low], GHSA-wjr9-j795-jxcr [moderate], GHSA-333x-w4r6-6crp [low] |
+| `firebase` | high | Yes | firebase@9.14.0 (major) | via @firebase/firestore, @firebase/firestore-compat |
+| `follow-redirects` | high | No | Yes (`npm audit fix`) | 1 advisories: GHSA-mrwp-f3q8-3g9p [high] Top: follow-redirects: Cross-realm sensitiveHeaders arrays are discarded and custom credentials |
+| `glob` | moderate | No | Yes (`npm audit fix`) | 3 advisories: GHSA-3g3m-2fjr-6pw4 [moderate], GHSA-qxr8-q827-836c [moderate], GHSA-c6wh-w8c3-cv3g [moderate] via minimatch |
+| `hono` | moderate | No | Yes (`npm audit fix`) | 5 advisories: GHSA-4m76-xfj5-7975 [moderate], GHSA-h7mg-cq63-vhpq [moderate], GHSA-46wx-v44x-9hh2 [moderate], GHSA-4h7h-rv7c-7m2v [moderate], GHSA-3gg2-335m-rxc6 [low] |
+| `ip-address` | moderate | No | Yes (`npm audit fix`) | 1 advisories: GHSA-rxp7-6hxx-x8q5 [moderate] |
+| `js-yaml` | high | No | vercel@68.9.0 (major) | 4 advisories: GHSA-h67p-54hq-rp68 [moderate], GHSA-52cp-r559-cp3m [high], GHSA-5p4m-2wfm-xmqj [high], GHSA-2883-xcg3-v3hh [high] Top: js-yaml: YAML merge-key chains can force quadratic CPU consumption; JS-YAML: Quadratic CPU consumption in !!omap resolution (3.x and 4.x) — CVE-2026-59870 fix; js-yaml: maxTotalMergeKeys does not limit CPU use for empty merge sources |
+| `minimatch` | high | No | vercel@68.9.0 (major) | 5 advisories: GHSA-3ppc-4f35-3m26 [high], GHSA-7r86-cg39-jmmj [high], GHSA-23c5-xmqv-rm74 [high], GHSA-g3hv-75wg-m249 [moderate], GHSA-c859-jr93-m5j4 [moderate] Top: minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern; minimatch has ReDoS: matchOne() combinatorial backtracking via multiple non-adjacent GLOBS; minimatch ReDoS: nested *() extglobs generate catastrophically backtracking regular expres |
+| `next` | critical | Yes | next@16.5.1 (semver) | 19 advisories: GHSA-p293-qw3h-jr36 [critical], GHSA-2xp9-vwfh-vxw4 [critical], GHSA-vcvr-r3jv-pc5j [critical], GHSA-3w37-wq28-93x7 [moderate], GHSA-4jqv-mc3x-m676 [moderate], GHSA-39w2-rjm5-chcv [low]… Top: Next.js: Unauthenticated Remote Code Execution on windows-hosted servers; Next.js: Unauthenticated Remote Code Execution in Image Optimization API when AVIF files a; Next.js: Remote Code Execution in next/og ImageResponse |
+| `node-forge` | high | No | Yes (`npm audit fix`) | 22 advisories: GHSA-4642-5mcj-2rqw [low], GHSA-6wvx-3r32-xmcg [moderate], GHSA-525v-9gp9-w22h [moderate], GHSA-7wch-p9px-956x [high], GHSA-h6cr-wjv9-3cpp [low], GHSA-4487-j8r4-4g2f [low]… Top: Forge: Regular expression denial of service in PEM decoding (pem.decode); Forge: PKCS#12 MAC forgery and constant-key PBE via zero iteration count; Forge: Denial of service in TLS record processing via a record interleaved with a fragment |
+| `path-to-regexp` | high | No | vercel@68.9.0 (major) | 3 advisories: GHSA-9wv6-86v2-598j [high], GHSA-j3q9-mxjg-w52f [high], GHSA-27v5-c462-wpq7 [moderate] Top: path-to-regexp outputs backtracking regular expressions; path-to-regexp vulnerable to Denial of Service via sequential optional groups |
+| `qs` | moderate | No | Yes (`npm audit fix`) | 1 advisories: GHSA-6pq8-jhm2-2vcw [moderate] |
+| `re2js` | high | No | Yes (`npm audit fix`) | 1 advisories: GHSA-gg6h-894w-4m9c [high] Top: RE2JS: Quadratic-time denial of service in re2js lookbehind matching |
+| `simple-git` | critical | No | cline@3.0.3 (major) | 3 advisories: GHSA-x6jw-m9v5-85vh [critical], GHSA-g4wm-2vf7-vfgr [high], GHSA-858h-whjf-mvg5 [high] Top: simple-git unsafe-operation guard does not block trailer command configuration; simple-git allows command execution through unblocked Git configuration includes; simple-git: unsafe-operations plugin bypass via git long-option abbreviation (--receive-p/ via @simple-git/argv-parser |
+| `smol-toml` | high | No | vercel@68.9.0 (major) | 3 advisories: GHSA-v3rj-xjv7-4jmq [moderate], GHSA-7w5x-hrqm-74c2 [high], GHSA-r4xh-jqrq-34v2 [moderate] Top: smol-toml: Denial of Service via malformed TOML documents |
+| `tar` | critical | No | vercel@68.9.0 (major) | 28 advisories: GHSA-83g3-92jg-28cx [high], GHSA-qffp-2rhf-9h96 [high], GHSA-9ppj-qmqm-q256 [high], GHSA-vmf3-w455-68vh [moderate], GHSA-w8wr-v893-vjvp [moderate], GHSA-23hp-3jrh-7fpw [critical]… Top: Arbitrary File Read/Write via Hardlink Target Escape Through Symlink Chain in node-tar Ext; tar has Hardlink Path Traversal via Drive-Relative Linkpath; node-tar Symlink Path Traversal via Drive-Relative Linkpath |
+| `typescript-eslint` | moderate | No | Yes (`npm audit fix`) | via @typescript-eslint/eslint-plugin, @typescript-eslint/parser, @typescript-eslint/typescript-estree, @typescript-eslint/utils |
+| `undici` | high | No | vercel@68.9.0 (major) | 28 advisories: GHSA-c76h-2ccp-4975 [moderate], GHSA-g9mf-h72j-4rw9 [moderate], GHSA-cxrh-j4jr-qwg3 [low], GHSA-2mjp-6q6p-2qxm [moderate], GHSA-vrm6-8vpv-qv8q [high], GHSA-v9p9-hfj2-hcw8 [high]… Top: Undici has Unbounded Memory Consumption in WebSocket permessage-deflate Decompression; Undici has Unhandled Exception in WebSocket Client Due to Invalid server_max_window_bits V; undici vulnerable to Denial of Service via unhandled error on excessive content-encodings via @fastify/busboy |
+| `vercel` | high | Yes | vercel@68.9.0 (major) | via @vercel/backends, @vercel/blob, @vercel/cli-auth, @vercel/cli-config, @vercel/container… |
+| `websocket-driver` | critical | No | Yes (`npm audit fix`) | 8 advisories: GHSA-c4gv-fww2-jp3r [high], GHSA-v36f-rjg3-3v46 [critical], GHSA-9g4r-f5gq-qjrr [high], GHSA-7487-9gcw-9w8w [high], GHSA-v674-7268-hvqh [high], GHSA-j7r2-xppq-m353 [high]… Top: websocket-driver: Denial of service triggered by malformed Sec-WebSocket-Key1 header; websocket-driver: Message corruption and denial of service triggered by crafted client mes; websocket-driver: Denial of service triggered by client sending a single pong frame |
+| `ws` | high | No | Yes (`npm audit fix`) | 1 advisories: GHSA-37g9-w4hg-h9qr [high] Top: ws: Memory exhaustion DoS via unbounded automatic pong responses |
+| `zod` | high | No | vercel@68.9.0 (major) | 1 advisories: GHSA-mrhx-c7xc-m3w5 [high] Top: Zod can exhaust memory while validating oversized constrained collections |
 
 > Methodology note: `npm audit --json` was run against the full tree (`package.json` + lockfile). Framework pins at audit time: `next 16.3.2`, `react/react-dom 19.2.8`, `firebase 12.18.0`, `pg 8.23.0`, `@supabase/supabase-js 2.117.2` (declared but never imported in `src/` — dead dependency, see §7), `vercel 59.11.7` (CLI) and `cline`/`cursor-cli` agent CLIs present in production `dependencies` — these last items should be dev-only; audit the table for transitive exposure and prune unused runtime deps regardless of CVE status.
 
@@ -423,7 +525,7 @@ Work top-down. Items 1–3 are incident-response, not backlog.
 10. **Real rate limiting:** Redis/Upstash or Vercel WAF, profile+IP keying, wire every write route; add CAPTCHA to auth forms (SEC-09, SEC-35).
 11. **Calendar hardening:** Premium checks in connect/callback + cache gating; dedicated OAuth state secret + nonce cookie + fail-closed callback; 64-hex key enforcement + AAD + rotation plan; refresh-then-revoke disconnect (SEC-13, SEC-18, SEC-19, SEC-20).
 12. **Auth hardening sweep:** token-cache keying/TTL (SEC-14); session-cookie flags or honest UX-hint labeling (SEC-15); dev-bypass tightening + example-env fix (SEC-16); server-side password policy (SEC-17); premium-link fail-closed (SEC-29).
-13. **Remaining Lows/Infos:** env-info admin-gate (SEC-21), league reset admin/cron (SEC-23), room-complete host check (SEC-24), FK reference checks (SEC-26), passthrough-field validation sweep (SEC-28), sleep_time change limits (SEC-31), timing-safe cron compares (SEC-34), query-param validation (SEC-38), repo hygiene for `.tmp-*`/SQL/docker password (SEC-41), garden caps (SEC-40), CSP tightening (SEC-43), dependency pruning (§4/§5.12).
+13. **Remaining Lows/Infos + dependencies:** env-info admin-gate (SEC-21), league reset admin/cron (SEC-23), room-complete host check (SEC-24), FK reference checks (SEC-26), passthrough-field validation sweep (SEC-28), sleep_time change limits (SEC-31), timing-safe cron compares (SEC-34), query-param validation (SEC-38), repo hygiene for `.tmp-*`/SQL/docker password (SEC-41), garden caps (SEC-40), CSP tightening (SEC-43), dependency pruning (§4/§5.12). **Exception — do not wait:** the `next` 16.3.2 → 16.5.1+ upgrade (unauthenticated RCE advisories) and removing `cline`/`vercel` from runtime deps belong with items 1–2, not here (§4).
 
 ---
 
