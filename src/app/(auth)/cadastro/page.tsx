@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { createUserWithEmailAndPassword, getRedirectResult, updateProfile } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { getGoogleAuthErrorMessage, signInWithGoogle } from "@/lib/firebase-auth-errors";
-import { useAuthRedirect, setSessionCookie } from "@/lib/auth-context";
+import { getPostAuthRedirect, useAuthRedirect, setSessionCookie } from "@/lib/auth-context";
 import { ArrowUpRight, Loader2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -28,7 +28,7 @@ export default function CadastroPage() {
       .then((result) => {
         if (result?.user) {
           setSessionCookie();
-          router.replace("/dashboard");
+          router.replace(getPostAuthRedirect());
         }
       })
       .catch((e: unknown) => {
@@ -58,7 +58,8 @@ export default function CadastroPage() {
       if (!auth) throw new Error("Firebase não configurado");
       const { user } = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(user, { displayName: name.trim() });
-      router.push("/dashboard");
+      setSessionCookie();
+      router.replace(getPostAuthRedirect());
     } catch (e: unknown) {
       const code = (e as { code?: string }).code;
       setError(code === "auth/email-already-in-use" ? "E-mail já cadastrado." : "Erro ao criar conta. Tente novamente.");
@@ -75,7 +76,7 @@ export default function CadastroPage() {
       const result = await signInWithGoogle(auth);
       if (result) {
         setSessionCookie();
-        router.push("/dashboard");
+        router.replace(getPostAuthRedirect());
       }
     } catch (e: unknown) {
       setError(getGoogleAuthErrorMessage(e, "signup"));

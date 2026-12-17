@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { getRedirectResult, signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { getGoogleAuthErrorMessage, signInWithGoogle } from "@/lib/firebase-auth-errors";
-import { useAuthRedirect, setSessionCookie } from "@/lib/auth-context";
+import { getPostAuthRedirect, useAuthRedirect, setSessionCookie } from "@/lib/auth-context";
 import { ArrowLeft, ArrowUpRight, Loader2, Mail } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -82,7 +82,7 @@ export default function LoginPage() {
       .then((result) => {
         if (result?.user) {
           setSessionCookie();
-          router.replace("/dashboard");
+          router.replace(getPostAuthRedirect());
         }
       })
       .catch((e: unknown) => {
@@ -106,7 +106,8 @@ export default function LoginPage() {
     try {
       if (!auth) throw new Error("Firebase não configurado");
       await signInWithEmailAndPassword(auth, email, password);
-      router.push("/dashboard");
+      setSessionCookie();
+      router.replace(getPostAuthRedirect());
     } catch {
       setError("E-mail ou senha incorretos.");
     } finally {
@@ -122,7 +123,7 @@ export default function LoginPage() {
       const result = await signInWithGoogle(auth);
       if (result) {
         setSessionCookie();
-        router.push("/dashboard");
+        router.replace(getPostAuthRedirect());
       }
     } catch (e: unknown) {
       setError(getGoogleAuthErrorMessage(e));

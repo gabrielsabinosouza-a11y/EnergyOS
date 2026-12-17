@@ -10,7 +10,23 @@ const COOKIE = getAuthCookieName();
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 dias
 
 export function setSessionCookie() {
-  document.cookie = `${COOKIE}=1; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax`;
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${COOKIE}=1; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
+}
+
+export function getPostAuthRedirect(fallback = "/dashboard") {
+  const destination = new URLSearchParams(window.location.search).get("next");
+  if (!destination?.startsWith("/") || destination.startsWith("//") || destination.includes("\\")) {
+    return fallback;
+  }
+
+  try {
+    const target = new URL(destination, window.location.origin);
+    if (target.origin !== window.location.origin) return fallback;
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return fallback;
+  }
 }
 
 function clearSessionCookie() {
@@ -145,7 +161,10 @@ export function useAuthRedirect(options?: { ifGuest?: string; ifAuthed?: string 
   useEffect(() => {
     if (loading) return;
     if (!user && ifGuest) {
-      router.replace(ifGuest);
+      const target = ifGuest === "/"
+        ? `/login?next=${encodeURIComponent(`${window.location.pathname}${window.location.search}${window.location.hash}`)}`
+        : ifGuest;
+      router.replace(target);
       return;
     }
     if (user && ifAuthed) {

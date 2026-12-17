@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   isProtectedRoute,
-  isGuestOnlyRoute,
   getAuthCookieName,
 } from "@/lib/route-access";
 import { isAllowedMobileWebOrigin } from "@/lib/mobile-cors";
@@ -25,14 +24,11 @@ function addCorsHeaders(response: NextResponse, origin: string) {
 /**
  * Server-side route protection.
  *
- * - Protected routes (auth required) reached without a session are bounced to
- *   the index page, so a logged-out user can never land on /dashboard.
- * - Guest-only routes (/, /login, /cadastro) reached while a session exists are
- *   bounced to the dashboard, so the landing page is never shown to signed-in
- *   users (this also prevents the "logged-out user lands on /dashboard" glitch
- *   that used to happen after a logout when the cookie had not yet cleared).
- *   The root-page redirect runs before rendering, so the public landing page
- *   does not flash for visitors with a session cookie.
+ * - Protected routes reached without a session are sent to login with their
+ *   original destination, so users can return after authenticating.
+ * - The root page is bounced to the dashboard when the session marker exists.
+ * - Login and registration remain reachable regardless of the marker because
+ *   it can be stale; their client-side Firebase checks handle signed-in users.
  *
  * Note: This uses a session cookie (energyos_session) for lightweight route protection.
  * API routes use Bearer token authentication via requireAuth() in server-auth.ts.
@@ -57,12 +53,14 @@ export function proxy(request: NextRequest) {
 
   if (isProtectedRoute(pathname) && !session) {
     const url = request.nextUrl.clone();
-    url.pathname = "/";
+    url.pathname = "/login";
+    url.search = "";
+    url.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
     const response = NextResponse.redirect(url);
     return allowedOrigin ? addCorsHeaders(response, origin) : response;
   }
 
-  if (isGuestOnlyRoute(pathname) && session) {
+  if (pathname === "/" && session) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     const response = NextResponse.redirect(url);
