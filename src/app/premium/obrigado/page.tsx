@@ -34,7 +34,7 @@ const UNLOCKED_PERKS = [
 type State = "confirming" | "success" | "timeout" | "error";
 
 export default function ThankYouPage() {
-  const { user, loading } = useAuthRedirect({ ifGuest: "/auth/login?redirect=/premium/obrigado" });
+  const { user, loading } = useAuthRedirect({ ifGuest: "/" });
   const [state, setState] = useState<State>("confirming");
   const [status, setStatus] = useState<PremiumStatus | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);

@@ -40,7 +40,7 @@ function formatBRL(v: number) {
 
 export default function CheckoutPage() {
   const searchParams = useSearchParams();
-  const { user, loading } = useAuthRedirect({ ifGuest: "/auth/login?redirect=/premium/checkout" });
+  const { user, loading } = useAuthRedirect({ ifGuest: "/" });
 
   const [status, setStatus] = useState<PremiumStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
