@@ -14,7 +14,7 @@ import { assertObject, ValidationError, parseEnum } from "@/lib/db/validation";
 import type { HabitFrequencyType, HabitGoalType, HabitIconType } from "@/types";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);
@@ -106,7 +106,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);
@@ -119,7 +119,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 }
 
 export async function PUT(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);

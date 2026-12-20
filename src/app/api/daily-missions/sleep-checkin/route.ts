@@ -5,7 +5,7 @@ import { handleRoute, jsonOk } from "@/lib/http";
 import { claimSleepCheckin, getSleepCheckinStatus } from "@/lib/db/sleep-checkin";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const state = await getSleepCheckinStatus(profileId);
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const result = await claimSleepCheckin(profileId);

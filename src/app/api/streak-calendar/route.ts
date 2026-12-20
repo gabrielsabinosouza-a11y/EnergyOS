@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
     console.info(`[streak-calendar] ${stage}: ${Date.now() - started}ms`);
   };
 
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     mark("Request started");
 
     const { profileId } = await requireAuth(request);

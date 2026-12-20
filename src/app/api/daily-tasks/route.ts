@@ -6,7 +6,7 @@ import { listDailyTasks, getAllHabits, createDailyTask, type CreateHabitPayload 
 import { todayIso } from "@/lib/db/dates";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);

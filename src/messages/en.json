@@ -440,9 +440,6 @@
     "ad": {
       "othersWatching": "Some people are watching an ad. They'll be back shortly."
     },
-    "ad": {
-      "othersWatching": "Some people are watching an ad. They'll be back shortly."
-    },
     "errors": {
       "connectionLost": "The room lost connection. Reconnecting and syncing state…",
       "decline": "Failed to decline",
@@ -1002,7 +999,9 @@
       "unequipDecoration": "Error unequipping decoration.",
       "equipDecoration": "Error equipping decoration.",
       "buyDecoration": "Error buying decoration.",
-      "load": "Could not load the store."
+      "load": "Could not load the store.",
+      "xpBoostLoad": "Could not load the XP potion.",
+      "shieldLoad": "Could not load the shields."
     },
     "toasts": {
       "xpBoostPurchased": "Double XP potion purchased!",
@@ -1294,6 +1293,7 @@
     "lockedPill": "Vacation · unlocks {date}",
     "title": "Vacation mode",
     "explanation": "Take time away while your streak stays safe. Focus sessions still grow it; days without focus keep it frozen.",
+    "rowDescription": "Relax without losing your streak.",
     "status": "Status",
     "statusActive": "On vacation",
     "statusOff": "Available now",
@@ -1326,6 +1326,38 @@
     "premiumEndedWelcomeBack": "Your Premium subscription has ended, but your streak is still saved.",
     "loadError": "Could not load vacation status. Try again.",
     "retry": "Retry",
-    "actionFailed": "Could not update vacation mode."
+    "actionFailed": "Could not update vacation mode.",
+    "chipActiveUntil": "On vacation until {date}",
+    "chipLockedUntil": "Locked until {date}"
+  },
+  "premiumMenu": {
+    "menuButtonAriaLabel": "Premium menu",
+    "headerTitle": "Premium",
+    "subtitle": "Benefits & integrations",
+    "managePremium": "Manage Premium",
+    "calendar": {
+      "title": "Sync with Google Calendar",
+      "rowDescription": "Tasks and focus sessions in your calendar.",
+      "description": "Your tasks and focus sessions show up in Google Calendar, and your calendar events show up in the Planner.",
+      "connect": "Connect Google Calendar",
+      "connectHint": "EnergyOS creates a dedicated calendar and only reads your main calendar.",
+      "notConnected": "Not connected",
+      "connected": "Connected",
+      "paused": "Paused",
+      "comingSoon": "Coming soon",
+      "connectedAs": "Connected as {email}",
+      "lastSynced": "Last synced {when}",
+      "sync": "Sync now",
+      "syncFailed": "Google Calendar could not sync. Please try again.",
+      "reconnect": "Reconnect",
+      "pause": "Pause sync",
+      "resume": "Resume sync",
+      "disconnect": "Disconnect",
+      "disconnectConfirm": "Disconnect Google Calendar? Sync stops and imported events are removed.",
+      "notConfigured": "Google Calendar is not available right now.",
+      "requiresPremium": "Google Calendar Sync requires Premium.",
+      "loadError": "Could not load Google Calendar status.",
+      "unavailable": "Google Calendar is temporarily unavailable. Please try again later."
+    }
   }
 }

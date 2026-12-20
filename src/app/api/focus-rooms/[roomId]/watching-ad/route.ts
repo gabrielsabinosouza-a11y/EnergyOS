@@ -11,7 +11,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
 ) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     const { roomId: roomIdStr } = await params;
     if (!/^\d+$/.test(roomIdStr)) return badRequest("Invalid room ID");

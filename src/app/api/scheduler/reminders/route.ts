@@ -13,7 +13,7 @@ import { secretEquals } from "@/lib/secret-compare";
  * Secured with SECRET_HEADER environment variable.
  */
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     // Security check - require secret header
     const authHeader = request.headers.get("Authorization") || request.headers.get("x-scheduler-secret");
     const expectedSecret = process.env.SCHEDULER_SECRET;
@@ -276,8 +276,8 @@ export async function POST(request: NextRequest) {
   });
 }
 
-export async function GET() {
-  return handleRoute(async () => {
+export async function GET(request: NextRequest) {
+  return handleRoute(request, async () => {
     // Health check endpoint
     return jsonOk({ status: "ok", timestamp: new Date().toISOString() });
   });

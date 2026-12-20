@@ -11,7 +11,7 @@ import {
 } from "@/lib/db/weekly-plans-series";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await ensureWeeklyPlanSeriesSchema();
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await markCalendarDirty(profileId);
@@ -52,7 +52,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await markCalendarDirty(profileId);

@@ -8,7 +8,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const { id } = await params;

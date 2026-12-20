@@ -6,7 +6,7 @@ import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
 import { deleteWeeklyPlan, setWeeklyPlanCompleted, updateWeeklyPlan } from "@/lib/db/weekly-plans";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await markCalendarDirty(profileId);
@@ -26,7 +26,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await markCalendarDirty(profileId);
@@ -46,7 +46,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await markCalendarDirty(profileId);

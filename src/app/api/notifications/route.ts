@@ -6,7 +6,7 @@ import { markAllNotificationsRead, listNotifications } from "@/lib/db/notificati
 import { BadRequestError } from "@/lib/errors";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const params = request.nextUrl.searchParams;
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);

@@ -55,7 +55,7 @@ async function readBodyWithLimit(request: NextRequest): Promise<ArrayBuffer> {
 
 export async function POST(request: NextRequest) {
   const context = routeContext(request);
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await rateLimitForProfile(profileId, "kanban-image-upload", 12, 60_000);

@@ -5,7 +5,7 @@ import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
 import { listKanbanLabels, createKanbanLabel, deleteKanbanLabel } from "@/lib/db/kanban";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const labels = await listKanbanLabels(profileId);
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);

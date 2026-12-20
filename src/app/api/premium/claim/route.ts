@@ -10,7 +10,7 @@ import { claimPendingSubscriptions, getPremiumStatus } from "@/lib/db/subscripti
  * e-mail divergente) ao profile autenticado e devolve o status atualizado.
  */
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId, email, emailVerified } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const claimed = emailVerified && email

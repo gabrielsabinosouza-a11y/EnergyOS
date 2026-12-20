@@ -7,7 +7,7 @@ import { todayIso } from "@/lib/db/dates";
 import { assertObject, parseDate, parseNumber, parseTitle } from "@/lib/db/validation";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const date = parseDate(request.nextUrl.searchParams.get("date"), "Data", todayIso());
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = assertObject(await readJsonBody(request));

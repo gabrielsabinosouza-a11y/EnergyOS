@@ -6,7 +6,7 @@ import { listAudit } from "@/lib/db/admin";
 /** Log de auditoria — somente o Owner pode ler. Admins não podem editar
  *  (não existe rota de escrita; o log só é inserido pelo servidor). */
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     await requireOwner(request);
     const limit = Number(request.nextUrl.searchParams.get("limit")) || 200;
     return jsonOk({ audit: await listAudit(limit) });

@@ -11,7 +11,7 @@ import {
 const STATUSES: UserStatusFilter[] = ["all", "active", "banned", "deleted", "premium", "admin"];
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     await requireAdmin(request);
     const search = request.nextUrl.searchParams.get("search") ?? undefined;
     const statusParam = request.nextUrl.searchParams.get("status") ?? "all";
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     await requireAdmin(request);
     const body = await readJsonBody(request);
     const email = typeof body.email === "string" ? body.email : "";

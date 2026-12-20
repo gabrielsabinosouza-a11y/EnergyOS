@@ -15,7 +15,7 @@ async function resolveCategoryId(context: RouteContext): Promise<number> {
 }
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const categoryId = await resolveCategoryId(context);
@@ -30,7 +30,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 }
 
 export async function DELETE(request: NextRequest, context: RouteContext) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const categoryId = await resolveCategoryId(context);

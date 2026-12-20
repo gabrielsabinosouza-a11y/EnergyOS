@@ -18,7 +18,7 @@ import {
  * api_key + timestamp + signature + folder; no unsigned preset is involved.
  */
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await rateLimitForProfile(profileId, "media-sign", 30, 60_000);
 

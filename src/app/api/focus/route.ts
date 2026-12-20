@@ -17,7 +17,7 @@ import {
 import { getUserXP } from "@/lib/db/xp";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await expireAwayFocusSessions(profileId);
     const [history, todayStats, xp, lifetimeFocusMinutes] = await Promise.all([
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await rateLimitForProfile(profileId, "focus-post", 30, 60_000);

@@ -16,7 +16,7 @@ import type { FocusRoom, RoomParticipant } from "@/lib/db/focus-rooms";
 
 // GET /api/focus-rooms - List all rooms for the current user
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const rooms = await getUserFocusRooms(profileId);
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
 
 // POST /api/focus-rooms - Create a new focus room
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await rateLimitForProfile(profileId, "focus-room-create", 10, 60_000);
     const body = await readJsonBody(request);

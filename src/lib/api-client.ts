@@ -122,6 +122,14 @@ export function isRetryableStatus(status: number): boolean {
   return status >= 500;
 }
 
+interface ApiRequestInit extends RequestInit {
+  /**
+   * Override automatic retries. By default only idempotent GET requests retry
+   * transient failures (with exponential backoff); mutations never retry.
+   */
+  retry?: boolean;
+}
+
 /**
  * Auth-aware request wrapper. Throws a specific error when auth fails (401)
  * that UI layers can catch to redirect to login.
@@ -130,22 +138,31 @@ export function isRetryableStatus(status: number): boolean {
  * (falling back to a generic message), so callers see the real cause — e.g.
  * "Erro no banco de dados: null value in column ..." instead of just "status 500".
  */
-async function request<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
+async function request<T>(input: RequestInfo, init?: ApiRequestInit): Promise<T> {
   const token = await authToken();
+  const { retry, ...requestInit } = init ?? {};
+  const method = (requestInit.method ?? "GET").toUpperCase();
+  const shouldRetry = retry ?? method === "GET";
+  const maxRetries = shouldRetry ? MAX_RETRIES : 0;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...((init?.headers as Record<string, string>) ?? {}),
+    // Dev-only: the client auth stub (NEXT_PUBLIC_DEV_AUTH_BYPASS) opts this
+    // request into the server-side DEV_PROFILE_ID bypass explicitly.
+    ...(process.env.NEXT_PUBLIC_DEV_AUTH_BYPASS === "true"
+      ? { "x-dev-auth-bypass": "1" }
+      : {}),
+    ...((requestInit.headers as Record<string, string>) ?? {}),
   };
-  const fetchInit: RequestInit = { ...init, headers };
+  const fetchInit: RequestInit = { ...requestInit, headers };
 
   let lastStatus = 0;
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     let response: Response;
     try {
       response = await fetch(input, fetchInit);
     } catch {
-      if (attempt >= MAX_RETRIES) throw createApiRequestError("Falha de rede. Tente novamente.", 0);
+      if (attempt >= maxRetries) throw createApiRequestError("Falha de rede. Tente novamente.", 0);
       await sleep(RETRY_BASE_DELAY_MS * 2 ** attempt);
       continue;
     }
@@ -173,14 +190,14 @@ async function request<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
       throw createApiRequestError(message, 401, body);
     }
 
-    if (!isRetryableStatus(lastStatus) || attempt >= MAX_RETRIES) {
+    if (!isRetryableStatus(lastStatus) || attempt >= maxRetries) {
       const message = body.error ||
         `Não foi possível concluir a solicitação. (status ${response.status})`;
       const url = typeof input === "string" ? input : input.url;
-      console.warn("[API]", init?.method ?? "GET", url, response.status, body);
+      console.warn("[API]", requestInit.method ?? "GET", url, response.status, body);
       throw createApiRequestError(message, response.status, body);
     }
-    // Retryable 5xx / 408 / 429 — back off and retry.
+    // Retryable 5xx / 408 / 429 — exponential backoff before the next attempt.
     await sleep(RETRY_BASE_DELAY_MS * 2 ** attempt);
   }
   // Unreachable, but keeps the type checker happy.
@@ -329,7 +346,7 @@ export const api = {
 
   // Premium Smart Reminders
   getPremiumReminders: () =>
-    request<import("@/types").PremiumReminderSettingsState>("/api/premium/reminders"),
+    request<import("@/types").PremiumReminderSettingsState>("/api/premium/reminders", { retry: false }),
   savePremiumReminders: (input: Partial<Omit<import("@/types").PremiumReminderSettingsState, "slots" | "pushActive" | "isPremium">> & {
     slots?: Array<{ reminderType: import("@/types").PremiumReminderType; slotIndex: 1 | 2; enabled?: boolean; time?: string }>;
   }) =>
@@ -347,7 +364,7 @@ export const api = {
       body: JSON.stringify({ type, slotIndex }),
     }),
   getPremiumReminderSchedule: () =>
-    request<{ enabled: boolean; slots: import("@/types").PremiumReminderScheduleSlot[] }>("/api/premium/reminders/schedule"),
+    request<{ enabled: boolean; slots: import("@/types").PremiumReminderScheduleSlot[] }>("/api/premium/reminders/schedule", { retry: false }),
   getPushStatus: () => request<{ configured: boolean; publicKey: string | null }>("/api/push/subscribe"),
   subscribePush: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
     request<{ ok: boolean }>("/api/push/subscribe", { method: "POST", body: JSON.stringify(subscription) }),

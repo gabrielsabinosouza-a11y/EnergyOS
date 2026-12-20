@@ -13,7 +13,7 @@ import {
  * Só após o código correto o cliente fica sabendo se havia compra.
  */
 export async function POST(request: NextRequest) {
-  return handleRoute(async (): Promise<NextResponse> => {
+  return handleRoute(request, async (): Promise<NextResponse> => {
     const { profileId } = await requireAuth(request);
     const body = await readJsonBody(request);
     const email = normalizeBuyerEmail(body.email);

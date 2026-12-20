@@ -9,7 +9,7 @@ import { claimPendingSubscriptions, getPremiumStatus } from "@/lib/db/subscripti
  * O cliente usa isso para refletir limites na UI — o servidor é quem aplica.
  */
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId, email, emailVerified } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     if (emailVerified && email) {

@@ -49,10 +49,10 @@ async function startOAuth(request: NextRequest, redirect: boolean) {
 
 /** Starts the user-authorized OAuth flow. */
 export async function GET(request: NextRequest) {
-  return handleRoute(() => startOAuth(request, true));
+  return handleRoute(request, () => startOAuth(request, true));
 }
 
 /** Returns the consent URL and sets an HttpOnly state cookie for the callback. */
 export async function POST(request: NextRequest) {
-  return handleRoute(() => startOAuth(request, false));
+  return handleRoute(request, () => startOAuth(request, false));
 }

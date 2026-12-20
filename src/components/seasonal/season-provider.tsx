@@ -62,7 +62,7 @@ const SeasonContext = createContext<SeasonContextValue>({
 const TICK_MS = 30_000;
 
 export function SeasonProvider({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { status } = useAuth();
   const [now, setNow] = useState(() => new Date());
   const [themesEnabled, setThemesEnabled] = useState(true);
   const [seasonPref, setSeasonPref] = useState<SavedThemeId | null>(null);
@@ -99,9 +99,9 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
   // User preference: "Temas sazonais" (default ON). Fetched once per user and
   // re-fetched when the settings page saves.
   useEffect(() => {
-    if (loading) return;
+    if (status === "loading") return;
     let active = true;
-    if (!user) {
+    if (status !== "authenticated") {
       // Logged-out visitors get the default (themes on). Async setState keeps
       // the effect free of synchronous cascading renders.
       void Promise.resolve().then(() => {
@@ -137,12 +137,12 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
       active = false;
       window.removeEventListener("energyos:settings-changed", load);
     };
-  }, [user, loading]);
+  }, [status]);
 
   useEffect(() => {
-    if (loading) return;
+    if (status === "loading") return;
     let active = true;
-    if (!user) {
+    if (status !== "authenticated") {
       void Promise.resolve().then(() => active && setIsPremium(false));
       return () => { active = false; };
     }
@@ -157,7 +157,7 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
       active = false;
       window.removeEventListener("energyos:premium-changed", loadPremium);
     };
-  }, [user, loading]);
+  }, [status]);
 
   const value = useMemo<SeasonContextValue>(() => {
     const devOverride = getSeasonOverride({

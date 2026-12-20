@@ -6,7 +6,7 @@ import { listDailyTaskHistory } from "@/lib/db/daily-tasks";
 import { parseDate, ValidationError } from "@/lib/db/validation";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);

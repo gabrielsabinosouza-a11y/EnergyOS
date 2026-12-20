@@ -16,7 +16,7 @@ import type { PremiumPlan } from "@/config/premium";
  * Resposta: { monthly: string|null, annual: string|null }
  */
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId, email } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
 

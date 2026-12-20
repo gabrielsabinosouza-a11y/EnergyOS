@@ -13,7 +13,7 @@ import { getSonoData, SONO_WINDOW_DAYS } from "@/lib/db/sono";
  * Foco") e Card 3 ("O que seu sono revela") são calculados no servidor.
  */
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const data = await getSonoData(profileId, SONO_WINDOW_DAYS);

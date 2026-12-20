@@ -8,7 +8,7 @@ import type { KanbanStatus } from "@/types";
 import pool from "@/lib/db";
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);

@@ -77,10 +77,14 @@ export interface RouteContext {
  * after authenticating, so a server error log line always carries the user.
  */
 export async function handleRoute(
+  request: NextRequest | null | undefined,
   handler: (context: RouteContext) => Promise<NextResponse>,
   context?: RouteContext,
 ): Promise<NextResponse> {
-  const ctx: RouteContext = { ...context };
+  const ctx: RouteContext = {
+    ...(request ? routeContext(request) : {}),
+    ...context,
+  };
   const startTime = Date.now();
 
   try {

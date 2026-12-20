@@ -16,7 +16,7 @@ export async function POST(
     return jsonOk({ error: "Not found." }, 404);
   }
 
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const groupId = Number((await params).id);

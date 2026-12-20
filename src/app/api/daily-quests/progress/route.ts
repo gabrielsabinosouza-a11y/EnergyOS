@@ -17,7 +17,7 @@ import { initializeUserDailyQuests, getUserQuestProgress } from "@/lib/db/daily-
  * progress (and therefore coin/XP claims) with replayed requests.
  */
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const today = todayIso();

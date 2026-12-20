@@ -9,7 +9,7 @@ import { handleRoute, jsonOk } from "@/lib/http";
  * ordinary accounts must not read it. NEVER returns credentials.
  */
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     await requireAdmin(request);
     const dbUrl = process.env.DATABASE_URL ?? "";
     let dbHost = "(unset)";

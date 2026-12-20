@@ -9,7 +9,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const admin = await requireAdmin(request);
     const { id } = await params;
     const body = await readJsonBody(request);
@@ -27,7 +27,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const admin = await requireAdmin(request);
     const { id } = await params;
     await adminUnbanUser({ id: admin.profileId, role: admin.role === "owner" ? "owner" : "admin" }, id);

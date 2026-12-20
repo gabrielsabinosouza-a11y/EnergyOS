@@ -9,7 +9,7 @@ import {
 } from "@/lib/db/league-new";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async (context) => {
+  return handleRoute(request, async (context) => {
     const { profileId } = await requireAuth(request);
     context.profileId = profileId;
     try {
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async (context) => {
+  return handleRoute(request, async (context) => {
     const { profileId } = await requireAuth(request);
     context.profileId = profileId;
     const body = await readJsonBody(request);

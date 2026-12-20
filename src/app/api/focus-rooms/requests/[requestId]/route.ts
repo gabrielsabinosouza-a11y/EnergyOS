@@ -5,7 +5,7 @@ import { handleRoute, jsonOk, notFound } from "@/lib/http";
 import { getJoinRequestStatus } from "@/lib/db/focus-rooms";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ requestId: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const result = await getJoinRequestStatus(profileId, Number((await params).requestId));

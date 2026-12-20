@@ -10,7 +10,7 @@ import { buildDailyFocusResponse, nextLocalMidnight } from "@/lib/daily-focus-le
 const LEADERBOARD_LIMIT = 10;
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const requestedCount = Number(request.nextUrl.searchParams.get("limit") ?? LEADERBOARD_LIMIT);

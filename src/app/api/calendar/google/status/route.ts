@@ -26,7 +26,7 @@ function statusPayload(conn: Awaited<ReturnType<typeof getConnection>>, canSync:
 
 /** GET — estado da conexão + entitlement. */
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const ent = await getEntitlements(profileId);
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
 
 /** POST {action: "sync"|"pause"|"resume"|"disconnect"} */
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);

@@ -105,30 +105,23 @@ async function verifyWithGoogle(token: string): Promise<VerifiedIdentity> {
   }
   return identity;
 }
-
 function devBypassProfileId(request: NextRequest): string | null {
-  // SECURITY: This bypass can ONLY work when ALL of these are true:
-  // 1. NODE_ENV is "development" (not "production")
-  // 2. DEV_AUTH_BYPASS is explicitly "true"
-  // 3. DEV_PROFILE_ID is set to a valid profile ID format
-  // This ensures the bypass is IMPOSSIBLE in production, regardless of other flags.
+  if (process.env.NODE_ENV !== "development") return null;
+
   if (
-    process.env.NODE_ENV === "development" &&
     process.env.DEV_AUTH_BYPASS === "true" &&
-    process.env.DEV_PROFILE_ID
+    process.env.DEV_PROFILE_ID &&
+    request.headers.get("x-dev-auth-bypass") === "1"
   ) {
-    const bypassProfileId = process.env.DEV_PROFILE_ID;
     try {
-      return parseProfileId(bypassProfileId);
+      return parseProfileId(process.env.DEV_PROFILE_ID);
     } catch {
-      console.error("[Dev Bypass] Invalid DEV_PROFILE_ID format:", bypassProfileId);
+      console.error("[Dev Bypass] Invalid DEV_PROFILE_ID format");
       return null;
     }
   }
 
-  // Fall back to the existing AUTH_ALLOW_UNVERIFIED mechanism for backward compatibility
   if (process.env.AUTH_ALLOW_UNVERIFIED !== "true") return null;
-  if (process.env.NODE_ENV === "production") return null;
   const header = request.headers.get("x-dev-profile-id");
   if (!header) return null;
   try {
@@ -137,6 +130,7 @@ function devBypassProfileId(request: NextRequest): string | null {
     return null;
   }
 }
+
 
 export type AccountRole = "user" | "admin" | "owner";
 

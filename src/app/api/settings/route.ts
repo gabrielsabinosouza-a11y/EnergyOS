@@ -7,7 +7,7 @@ import { getUserTimeZone } from "@/lib/db/sono";
 import { isPremiumUser } from "@/lib/db/subscriptions";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     const body = await readJsonBody(request);
@@ -36,7 +36,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);

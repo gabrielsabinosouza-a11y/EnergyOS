@@ -999,7 +999,9 @@
       "unequipDecoration": "Erro ao desquipar decoração.",
       "equipDecoration": "Erro ao equipar decoração.",
       "buyDecoration": "Erro ao comprar decoração.",
-      "load": "Não foi possível carregar a loja."
+      "load": "Não foi possível carregar a loja.",
+      "xpBoostLoad": "Não foi possível carregar a poção de XP.",
+      "shieldLoad": "Não foi possível carregar os escudos."
     },
     "toasts": {
       "xpBoostPurchased": "Poção de XP Duplo comprada!",
@@ -1291,6 +1293,7 @@
     "lockedPill": "Férias · libera em {date}",
     "title": "Modo férias",
     "explanation": "Descanse mantendo sua sequência protegida. Sessões de foco ainda aumentam a sequência; dias sem foco a mantêm congelada.",
+    "rowDescription": "Descanse sem perder sua sequência.",
     "status": "Status",
     "statusActive": "De férias",
     "statusOff": "Disponível agora",
@@ -1323,6 +1326,38 @@
     "premiumEndedWelcomeBack": "Sua assinatura Premium terminou, mas sua sequência continua salva.",
     "loadError": "Não foi possível carregar o status das férias. Tente novamente.",
     "retry": "Tentar novamente",
-    "actionFailed": "Não foi possível atualizar o modo férias."
+    "actionFailed": "Não foi possível atualizar o modo férias.",
+    "chipActiveUntil": "De férias até {date}",
+    "chipLockedUntil": "Bloqueado até {date}"
+  },
+  "premiumMenu": {
+    "menuButtonAriaLabel": "Menu Premium",
+    "headerTitle": "Premium",
+    "subtitle": "Benefícios e integrações",
+    "managePremium": "Gerenciar Premium",
+    "calendar": {
+      "title": "Sincronizar com o Google Calendar",
+      "rowDescription": "Tarefas e sessões de foco no seu calendário.",
+      "description": "Suas tarefas e sessões de foco aparecem no Google Calendar, e seus eventos aparecem no Planner.",
+      "connect": "Conectar Google Calendar",
+      "connectHint": "O EnergyOS cria um calendário dedicado e lê apenas o seu calendário principal.",
+      "notConnected": "Não conectado",
+      "connected": "Conectado",
+      "paused": "Pausado",
+      "comingSoon": "Em breve",
+      "connectedAs": "Conectado como {email}",
+      "lastSynced": "Última sincronização {when}",
+      "sync": "Sincronizar agora",
+      "syncFailed": "Não foi possível sincronizar o Google Calendar. Tente novamente.",
+      "reconnect": "Reconectar",
+      "pause": "Pausar sincronização",
+      "resume": "Retomar sincronização",
+      "disconnect": "Desconectar",
+      "disconnectConfirm": "Desconectar o Google Calendar? A sincronização para e os eventos importados somem.",
+      "notConfigured": "O Google Calendar não está disponível no momento.",
+      "requiresPremium": "A sincronização com o Google Calendar é exclusiva do Premium.",
+      "loadError": "Não foi possível carregar o status do Google Calendar.",
+      "unavailable": "O Google Calendar está temporariamente indisponível. Tente novamente mais tarde."
+    }
   }
 }

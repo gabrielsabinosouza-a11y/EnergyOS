@@ -5,7 +5,7 @@ import { handleRoute, jsonOk, readJsonBody, badRequest } from "@/lib/http";
 import { getOwnerPendingJoinRequests, respondToJoinRequest } from "@/lib/db/focus-rooms";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ roomId: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     return jsonOk({ requests: await getOwnerPendingJoinRequests(profileId, Number((await params).roomId)) });
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ roomId: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);

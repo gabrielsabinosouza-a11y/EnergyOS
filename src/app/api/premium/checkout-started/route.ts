@@ -12,7 +12,7 @@ import { ValidationError } from "@/lib/db/validation";
  * Audit-only: nunca concede Premium. Idempotente por chamada (order_id único).
  */
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);

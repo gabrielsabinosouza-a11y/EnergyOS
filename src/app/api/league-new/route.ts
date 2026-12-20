@@ -9,7 +9,7 @@ import {
 
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async (context) => {
+  return handleRoute(request, async (context) => {
     const { profileId } = await requireAuth(request);
     context.profileId = profileId;
 
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
 
 // POST /api/league-new — manual weekly reset trigger (admin/cron use)
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     await requireAuth(request);
     await runWeeklyLeagueReset();
     return jsonOk({ ok: true });

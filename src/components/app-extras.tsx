@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
 import type { AchievementProgress, UserSettings } from "@/types";
@@ -97,6 +98,66 @@ function useAchievementUnlocks(active: boolean) {
 }
 
 /**
+ * True only while the actual reminders settings section (#reminders) is
+ * mounted and visible in the viewport. The Store page (and every other page)
+ * must not trigger Premium reminders requests in the background.
+ */
+function useRemindersUiVisible(): boolean {
+  const pathname = usePathname();
+  const [visiblePath, setVisiblePath] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    let intersection: IntersectionObserver | null = null;
+    let mutation: MutationObserver | null = null;
+    let fallbackTimer: number | null = null;
+    let observed: Element | null = null;
+
+    const markVisible = () => setVisiblePath(pathname);
+    const stopObserving = () => {
+      intersection?.disconnect();
+      intersection = null;
+      observed = null;
+    };
+
+    const attach = () => {
+      const target = document.getElementById("reminders");
+      if (!target || target === observed) return;
+      stopObserving();
+      observed = target;
+      if (typeof IntersectionObserver === "undefined") {
+        fallbackTimer = window.setTimeout(markVisible, 0);
+        return;
+      }
+      intersection = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            markVisible();
+            intersection?.disconnect();
+            intersection = null;
+          }
+        },
+        { threshold: 0.15 },
+      );
+      intersection.observe(target);
+    };
+
+    attach();
+    mutation = new MutationObserver(attach);
+    mutation.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      mutation?.disconnect();
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+      stopObserving();
+    };
+  }, [pathname]);
+
+  return visiblePath === pathname;
+}
+
+/**
  * App-wide PWA plumbing: registers the service worker, captures the browser's
  * install prompt, and runs the daily reminder scheduler off the user's saved
  * settings. Re-applies whenever the settings change (custom event fired by the
@@ -105,6 +166,9 @@ function useAchievementUnlocks(active: boolean) {
  */
 export function AppExtras() {
   const { user, loading } = useAuth();
+  const remindersUiVisible = useRemindersUiVisible();
+  const userId = user?.uid ?? null;
+  const premiumSlotsPromiseRef = useRef<Promise<PremiumLocalSlot[] | undefined> | null>(null);
   const { current, dismiss } = useAchievementUnlocks(!!user && !loading);
   const [leagueToast, setLeagueToast] = useState<RewardToastData | null>(null);
   const [leagueResultsToAcknowledge, setLeagueResultsToAcknowledge] = useState<number[]>([]);
@@ -145,21 +209,21 @@ export function AppExtras() {
   }, []);
 
   useEffect(() => {
-    if (loading || !user) return;
+    if (loading || !userId) return;
     let mounted = true;
 
-    async function apply() {
-      try {
-        const s = await api.getSettings();
-        const vacation = await api.getVacationStatus();
-        let premiumSlots: PremiumLocalSlot[] | undefined;
-        try {
-          const premium = await api.getPremiumReminders();
-          if (!vacation.active && premium.enabled && premium.isPremium && !premium.pushActive) {
+    const loadPremiumSlotsOnce = (): Promise<PremiumLocalSlot[] | undefined> => {
+      if (!premiumSlotsPromiseRef.current) {
+        premiumSlotsPromiseRef.current = (async () => {
+          try {
+            const premium = await api.getPremiumReminders();
+            if (!premium.enabled || !premium.isPremium || premium.pushActive || premium.vacationMode) {
+              return undefined;
+            }
             // Local fallback: no active push subscription, so the client fires
             // the premium slots itself with the server-generated copy.
             const schedule = await api.getPremiumReminderSchedule();
-            premiumSlots = schedule.slots.map((slot) => ({
+            return schedule.slots.map((slot) => ({
               reminderType: slot.reminderType,
               slotIndex: slot.slotIndex,
               time: slot.time,
@@ -168,8 +232,23 @@ export function AppExtras() {
               url: slot.url,
               deliveryKey: slot.deliveryKey,
             }));
+          } catch {
+            return undefined;
           }
-        } catch { /* premium schedule is optional */ }
+        })();
+      }
+      return premiumSlotsPromiseRef.current;
+    };
+
+    async function apply() {
+      try {
+        const s = await api.getSettings();
+        const vacation = await api.getVacationStatus();
+        if (!mounted) return;
+        let premiumSlots: PremiumLocalSlot[] | undefined;
+        if (remindersUiVisible && !vacation.active) {
+          premiumSlots = await loadPremiumSlotsOnce();
+        }
         if (mounted) {
           startReminders({
             ...toReminderConfig(s),
@@ -185,7 +264,10 @@ export function AppExtras() {
 
     void apply();
     const onVisible = () => { if (!document.hidden) void apply(); };
-    const onChanged = () => void apply();
+    const onChanged = () => {
+      premiumSlotsPromiseRef.current = null;
+      void apply();
+    };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("energyos:settings-changed", onChanged);
     return () => {
@@ -194,7 +276,7 @@ export function AppExtras() {
       window.removeEventListener("energyos:settings-changed", onChanged);
       stopReminders();
     };
-  }, [user, loading]);
+  }, [userId, loading, remindersUiVisible]);
 
   const dismissLeagueToast = useCallback(() => {
     setLeagueToast(null);

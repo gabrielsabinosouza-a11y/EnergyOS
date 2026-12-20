@@ -6,7 +6,7 @@ import { endVacation } from "@/lib/db/vacation";
 import { assertObject, ValidationError } from "@/lib/db/validation";
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = assertObject(await readJsonBody(request));

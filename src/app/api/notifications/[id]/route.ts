@@ -14,7 +14,7 @@ function parseId(value: string): number {
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteContext) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const id = parseId((await params).id);
@@ -24,7 +24,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
 }
 
 export async function DELETE(request: NextRequest, { params }: RouteContext) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const id = parseId((await params).id);

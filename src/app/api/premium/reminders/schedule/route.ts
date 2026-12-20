@@ -18,7 +18,7 @@ import { getSettings } from "@/lib/db/settings";
  * times with this copy and reports engagement against the same delivery keys.
  */
 export async function GET(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);

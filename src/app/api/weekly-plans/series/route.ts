@@ -6,7 +6,7 @@ import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
 import { ensureWeeklyPlanSeriesSchema, listWeeklyPlanSeries, createWeeklyPlanSeries } from "@/lib/db/weekly-plans-series";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await ensureWeeklyPlanSeriesSchema();
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await markCalendarDirty(profileId);

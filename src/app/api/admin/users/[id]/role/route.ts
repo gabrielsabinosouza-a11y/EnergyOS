@@ -9,7 +9,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const owner = await requireOwner(request);
     const { id } = await params;
     const body = await readJsonBody(request);

@@ -46,17 +46,36 @@ interface SlotRow {
   reminder_type: SlotType;
   slot_index: number;
   enabled: boolean;
-  slot_time: string;
+  slot_time: string | null;
   suggested_time: string | null;
 }
 
+interface PremiumReminderSettingsRow {
+  premium_reminders_enabled: boolean | null;
+  reminder_quiet_start: string | null;
+  reminder_quiet_end: string | null;
+  reminder_daily_cap: number | null;
+}
+
+function safeHHMM(value: string | null | undefined, fallback: string): string {
+  if (!value) return fallback;
+  const trimmed = value.trim().slice(0, 5);
+  return minutesOfDay(trimmed) === null ? fallback : trimmed;
+}
+
+function safeDailyCap(value: unknown): number {
+  if (value === null || value === undefined || value === "") return DEFAULT_DAILY_CAP;
+  return clampDailyCap(value);
+}
+
 function mapSlot(row: SlotRow): PremiumReminderSlot {
+  const slotTime = safeHHMM(row.slot_time, "08:00");
   return {
-    reminderType: row.reminder_type,
+    reminderType: SLOT_TYPES.includes(row.reminder_type) ? row.reminder_type : "focus",
     slotIndex: row.slot_index === 2 ? 2 : 1,
-    enabled: row.enabled,
-    time: row.slot_time.slice(0, 5),
-    suggestedTime: row.suggested_time ? row.suggested_time.slice(0, 5) : null,
+    enabled: row.enabled !== false,
+    time: slotTime,
+    suggestedTime: row.suggested_time ? safeHHMM(row.suggested_time, slotTime) : null,
   };
 }
 
@@ -97,42 +116,54 @@ export async function ensureDefaultSlots(
 
 export async function getPremiumReminderSettings(profileId: string): Promise<PremiumReminderSettings> {
   parseProfileId(profileId);
-  const settings = await pool.query<{
-    premium_reminders_enabled: boolean;
-    reminder_quiet_start: string;
-    reminder_quiet_end: string;
-    reminder_daily_cap: number;
-  }>(
-    `select premium_reminders_enabled,
-            to_char(reminder_quiet_start, 'HH24:MI') as reminder_quiet_start,
-            to_char(reminder_quiet_end, 'HH24:MI') as reminder_quiet_end,
-            reminder_daily_cap
+  const settings = await pool.query<PremiumReminderSettingsRow>(
+    `select coalesce(premium_reminders_enabled, false) as premium_reminders_enabled,
+            coalesce(to_char(reminder_quiet_start, 'HH24:MI'), '22:30') as reminder_quiet_start,
+            coalesce(to_char(reminder_quiet_end, 'HH24:MI'), '05:00') as reminder_quiet_end,
+            coalesce(reminder_daily_cap, 8) as reminder_daily_cap
      from user_settings where profile_id = $1`,
     [profileId],
   );
-  const row = settings.rows[0];
-  const slots = await pool.query<SlotRow>(
-    `select reminder_type, slot_index, enabled, to_char(slot_time, 'HH24:MI') as slot_time,
-            to_char(suggested_time, 'HH24:MI') as suggested_time
-     from premium_reminder_slots
-     where profile_id = $1
-     order by reminder_type, slot_index`,
-    [profileId],
-  );
-  const push = await pool.query<{ count: string }>(
-    `select count(*)::text as count from push_subscriptions where profile_id = $1 and disabled_at is null`,
-    [profileId],
-  );
-  const vacation = await getVacationStatus(profileId);
+  // Missing settings rows (or rows with NULL values from older migrations)
+  // must never break the reminders API: degrade to safe defaults instead.
+  const row = settings.rows[0] ?? null;
+
+  const [slotRows, pushRows, vacationMode, isPremium] = await Promise.all([
+    pool
+      .query<SlotRow>(
+        `select reminder_type, slot_index, enabled, to_char(slot_time, 'HH24:MI') as slot_time,
+                to_char(suggested_time, 'HH24:MI') as suggested_time
+         from premium_reminder_slots
+         where profile_id = $1
+         order by reminder_type, slot_index`,
+        [profileId],
+      )
+      .then((result) => result.rows)
+      .catch(() => [] as SlotRow[]),
+    pool
+      .query<{ count: string }>(
+        `select count(*)::text as count from push_subscriptions where profile_id = $1 and disabled_at is null`,
+        [profileId],
+      )
+      .then((result) => result.rows)
+      .catch(() => [] as Array<{ count: string }>),
+    row
+      ? getVacationStatus(profileId)
+          .then((vacation) => vacation.state === "active")
+          .catch(() => false)
+      : Promise.resolve(false),
+    isPremiumUser(profileId).catch(() => false),
+  ]);
+
   return {
-    enabled: row?.premium_reminders_enabled ?? false,
-    quietStart: row?.reminder_quiet_start ?? DEFAULT_QUIET_START,
-    quietEnd: row?.reminder_quiet_end ?? DEFAULT_QUIET_END,
-    dailyCap: clampDailyCap(row?.reminder_daily_cap ?? DEFAULT_DAILY_CAP),
-    vacationMode: vacation.state === "active",
-    slots: slots.rows.map(mapSlot),
-    pushActive: Number(push.rows[0]?.count ?? 0) > 0,
-    isPremium: await isPremiumUser(profileId),
+    enabled: row?.premium_reminders_enabled === true,
+    quietStart: safeHHMM(row?.reminder_quiet_start, DEFAULT_QUIET_START),
+    quietEnd: safeHHMM(row?.reminder_quiet_end, DEFAULT_QUIET_END),
+    dailyCap: safeDailyCap(row?.reminder_daily_cap),
+    vacationMode,
+    slots: slotRows.map(mapSlot),
+    pushActive: Number(pushRows[0]?.count ?? 0) > 0,
+    isPremium,
   };
 }
 

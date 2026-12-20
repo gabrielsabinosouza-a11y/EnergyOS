@@ -15,7 +15,7 @@ const DAY = 24 * HOUR;
 // env; header "x-cron-secret" or "Authorization: Bearer <secret>") so an
 // external scheduler can trigger it without a Firebase session.
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     let authorized = false;
     try {
       await requireAdmin(request);

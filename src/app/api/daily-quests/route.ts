@@ -9,7 +9,7 @@ import {
 import { dailyResetAtIso, todayIso } from "@/lib/db/dates";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const today = todayIso();

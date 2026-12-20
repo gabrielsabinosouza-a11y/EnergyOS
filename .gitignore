@@ -59,6 +59,7 @@ aider/
 !migrations/2026-12-13-premium-avatar-frames.sql
 !migrations/2026-12-13-premium-frame-entitlements.sql
 !migrations/2026-12-16-vacation-mode.sql
+!migrations/2026-12-19-premium-smart-reminders.sql
 *.dump
 *.backup
 *.bak

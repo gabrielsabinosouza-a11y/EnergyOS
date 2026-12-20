@@ -14,7 +14,7 @@ export function setSessionCookie() {
   document.cookie = `${COOKIE}=1; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
 }
 
-export function getPostAuthRedirect(fallback = "/dashboard") {
+function sanitizeNextPath(fallback: string): string {
   const destination = new URLSearchParams(window.location.search).get("next");
   if (!destination?.startsWith("/") || destination.startsWith("//") || destination.includes("\\")) {
     return fallback;
@@ -29,19 +29,27 @@ export function getPostAuthRedirect(fallback = "/dashboard") {
   }
 }
 
+export function getPostAuthRedirect(fallback = "/dashboard") {
+  return sanitizeNextPath(fallback);
+}
+
 function clearSessionCookie() {
   document.cookie = `${COOKIE}=; path=/; max-age=0`;
 }
 
+export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
+
 interface AuthContextValue {
   user: FirebaseUser | null;
   loading: boolean;
+  status: AuthStatus;
   logout: (options?: { redirectTo?: string }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue>({
   user: null,
   loading: true,
+  status: "loading",
   logout: async () => {},
 });
 
@@ -74,7 +82,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<FirebaseUser | null>(() => makeDevStubUser());
   const devStub = useRef<FirebaseUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  // The dev stub is already an authenticated user on first render, so there is
+  // nothing to wait for — start out of the loading state in that case.
+  const [loading, setLoading] = useState(() => user === null);
   // Mirror of `user` kept outside the render cycle so `logout` can await the
   // actual null-user transition (see logout below).
   const userRef = useRef<FirebaseUser | null>(null);
@@ -84,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Dev stub active — skip Firebase entirely.
       devStub.current = user;
       userRef.current = user;
-      setLoading(false);
+      setSessionCookie();
       return;
     }
     if (!auth) {
@@ -92,16 +102,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error(
         "[Auth Error] Firebase auth is not configured. Please check NEXT_PUBLIC_FIREBASE_* environment variables. See .env.example for required variables."
       );
+      clearSessionCookie();
       const t = setTimeout(() => setLoading(false), 0);
       return () => clearTimeout(t);
     }
     const firebaseAuth = auth;
     return onAuthStateChanged(firebaseAuth, (u) => {
       userRef.current = u;
-      setUser(u);
-      setLoading(false);
-      if (u) setSessionCookie();
-      else clearSessionCookie();
+      try {
+        setUser(u);
+        if (u) setSessionCookie();
+        else clearSessionCookie();
+      } finally {
+        setLoading(false);
+      }
     });
   }, []);
 
@@ -139,8 +153,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.replace(redirectTo);
   };
 
+  const status: AuthStatus = loading ? "loading" : user ? "authenticated" : "unauthenticated";
+
   return (
-    <AuthContext.Provider value={{ user, loading, logout }}>
+    <AuthContext.Provider value={{ user, loading, status, logout }}>
       {children}
     </AuthContext.Provider>
   );
@@ -156,21 +172,21 @@ export function useAuthRedirect(options?: { ifGuest?: string; ifAuthed?: string 
   const router = useRouter();
   const ifGuest = options?.ifGuest;
   const ifAuthed = options?.ifAuthed;
-  const { user, loading } = authValue;
+  const { status } = authValue;
 
   useEffect(() => {
-    if (loading) return;
-    if (!user && ifGuest) {
+    if (status === "loading") return;
+    if (status === "unauthenticated" && ifGuest) {
       const target = ifGuest === "/"
         ? `/login?next=${encodeURIComponent(`${window.location.pathname}${window.location.search}${window.location.hash}`)}`
         : ifGuest;
       router.replace(target);
       return;
     }
-    if (user && ifAuthed) {
-      router.replace(ifAuthed);
+    if (status === "authenticated" && ifAuthed) {
+      router.replace(sanitizeNextPath(ifAuthed));
     }
-  }, [user, loading, router, ifGuest, ifAuthed]);
+  }, [status, router, ifGuest, ifAuthed]);
 
   return authValue;
 }

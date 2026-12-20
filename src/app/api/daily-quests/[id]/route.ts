@@ -5,7 +5,7 @@ import { handleRoute, jsonOk } from "@/lib/http";
 import { claimQuestReward } from "@/lib/db/daily-quests";
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const { id } = await params;

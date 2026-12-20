@@ -16,7 +16,7 @@ type KanbanStatus = "todo" | "doing" | "done";
 type KanbanPriority = "low" | "medium" | "high";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
 
     const [tasks, labels] = await Promise.all([
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
 
     await ensureUserBootstrap(profileId);

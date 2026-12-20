@@ -7,7 +7,7 @@ import { assertObject, parseTitle, ValidationError } from "@/lib/db/validation";
 import type { UpdateFeaturedAchievementsInput } from "@/lib/profile-highlights";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId, displayName, email } = await requireAuth(request);
     await ensureUserBootstrap(profileId, displayName === null ? undefined : displayName, email === null ? undefined : email);
     return jsonOk({ user: await upsertAndGetProfile(profileId, displayName === null ? undefined : displayName, email === null ? undefined : email) });
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId, displayName, email } = await requireAuth(request);
     const body = assertObject(await readJsonBody(request));
     await upsertAndGetProfile(profileId, displayName === null ? undefined : displayName, email === null ? undefined : email);

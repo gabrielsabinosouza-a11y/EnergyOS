@@ -7,7 +7,7 @@ import { listWeeklyPlans, createWeeklyPlan } from "@/lib/db/weekly-plans";
 import { ensureWeeklyPlanSeriesSchema, listWeeklyPlanOccurrences, listWeeklyPlanOccurrencesRange, listUnscheduledPlanItems } from "@/lib/db/weekly-plans-series";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await ensureWeeklyPlanSeriesSchema();
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
     });
 }
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await markCalendarDirty(profileId);

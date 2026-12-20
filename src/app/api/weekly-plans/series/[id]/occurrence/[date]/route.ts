@@ -6,7 +6,7 @@ import { ensureWeeklyPlanSeriesSchema, setOccurrenceCompleted } from "@/lib/db/w
 
 /** PATCH /api/weekly-plans/series/:id/occurrence/:date — toggle completion */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string; date: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await ensureWeeklyPlanSeriesSchema();

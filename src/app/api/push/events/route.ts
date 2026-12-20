@@ -11,7 +11,7 @@ const EVENTS: EngagementEvent[] = ["opened", "clicked", "dismissed"];
  * opened / clicked / dismissed here.
  */
 export async function POST(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     const body = await readJsonBody(request);

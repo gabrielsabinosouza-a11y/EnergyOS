@@ -9,7 +9,7 @@ import { addDaysIso, todayIso } from "@/lib/db/dates";
 import { parseNumber } from "@/lib/db/validation";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const daysParam = request.nextUrl.searchParams.get("days");

@@ -25,6 +25,8 @@ export interface FrameAsset {
   frameScale?: number;
   /** Store-card-only scale to normalize art density against seasonal previews. */
   previewScale?: number;
+  /** True for frames included with Premium instead of purchased with coins. */
+  premium?: boolean;
 }
 
 export const FRAME_ASSETS: Record<string, FrameAsset> = {
@@ -42,9 +44,12 @@ export const FRAME_ASSETS: Record<string, FrameAsset> = {
   frame_luna: { imageUrl: "/decorations/frame_luna.svg", rarity: "common", photoScale:  0.90, overscale: 1.10 },
   frame_prisma: { imageUrl: "/decorations/frame_prisma.svg", rarity: "rare", photoScale:  0.90, overscale: 1.10 },
   frame_eclipse: { imageUrl: "/decorations/frame_eclipse.svg", rarity: "legendary", photoScale:  0.90, overscale: 1.12 },
-  frame_sunset: { imageUrl: "/decorations/EVENTS/PREMIUM/sun.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70 },
-  frame_palm: { imageUrl: "/decorations/EVENTS/PREMIUM/palm_tree.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70 },
-  frame_hotel: { imageUrl: "/decorations/EVENTS/PREMIUM/hote_synthwave.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70 },
+  frame_sunset: { imageUrl: "/decorations/EVENTs/PREMIUM/sun.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70 },
+  frame_palm: { imageUrl: "/decorations/EVENTs/PREMIUM/palm_tree.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70 },
+  frame_hotel: { imageUrl: "/decorations/EVENTs/PREMIUM/hote_synthwave.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70 },
+  frame_premium_palm: { imageUrl: "/decorations/EVENTs/PREMIUM/palm_tree.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70, premium: true },
+  frame_premium_sunset: { imageUrl: "/decorations/EVENTs/PREMIUM/sun.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70, premium: true },
+  frame_premium_hotel: { imageUrl: "/decorations/EVENTs/PREMIUM/hote_synthwave.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70, premium: true },
   // Seasonal frames — generated from the shared catalog so DB ids and art
   // paths stay in sync. Missing art falls back to the rarity ring via onError.
   ...Object.fromEntries(

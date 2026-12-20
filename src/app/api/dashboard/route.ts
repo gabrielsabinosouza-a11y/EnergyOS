@@ -4,7 +4,7 @@ import { handleRoute, jsonOk, routeContext } from "@/lib/http";
 import { buildDashboardSnapshot } from "@/lib/db/dashboard";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId, displayName, email, role } = await requireAuth(request);
     const snapshot = await buildDashboardSnapshot(profileId, displayName === null ? undefined : displayName, email === null ? undefined : email, role);
     return jsonOk(snapshot);

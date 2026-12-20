@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api-client';
+import { useAuth } from './auth-context';
 import ptBR from '@/messages/pt-BR.json';
 import es from '@/messages/es.json';
 import en from '@/messages/en.json';
@@ -34,7 +35,7 @@ const LanguageContext = createContext<LanguageContextValue>({
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>('pt-BR');
   const [isLoading, setIsLoading] = useState(true);
-  const authSynced = useRef(false);
+  const { status: authStatus } = useAuth();
   const languageRef = useRef<Language>('pt-BR');
 
   useEffect(() => {
@@ -71,22 +72,13 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Sincroniza com a preferência da conta quando o usuário autentica (e a
-  // cada re-login). Local vence se já existir; senão adota a da conta.
+  // cada re-login). Visitantes não fazem nenhuma chamada de API: seguem com a
+  // preferência local. Local vence se já existir; senão adota a da conta.
   useEffect(() => {
+    if (authStatus !== 'authenticated') return;
     let cancelled = false;
     const sync = async () => {
       try {
-        const { auth } = await import('@/lib/firebase');
-        if (!auth) return;
-        const { onAuthStateChanged } = await import('firebase/auth');
-        await new Promise<void>((resolve) => {
-          const unsubscribe = onAuthStateChanged(auth, (user) => {
-            unsubscribe();
-            resolve();
-          });
-        });
-        if (cancelled) return;
-        authSynced.current = true;
         const settings = await api.getSettings();
         if (cancelled) return;
         const accountLang = settings.language;
@@ -108,14 +100,14 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } catch {
-        // Visitante ou falha de rede: segue com a preferência local.
+        // Falha de rede: segue com a preferência local.
       }
     };
     void sync();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authStatus]);
 
   const setLanguage = useCallback(async (lang: Language) => {
     if (!isValidLanguage(lang)) return;
@@ -132,10 +124,12 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         // localStorage might be full
       }
 
-      // Persist to the account (visitors have no account; keep their local
-      // choice). Any other failure rolls the UI back so the visible language
-      // always matches what was actually saved.
-      await api.saveSettings({ language: lang });
+      // Persist to the account only for authenticated users (visitors keep
+      // their local choice and never hit the API). Any other failure rolls
+      // the UI back so the visible language always matches what was saved.
+      if (authStatus === 'authenticated') {
+        await api.saveSettings({ language: lang });
+      }
     } catch (error) {
       const status = (error as { status?: number }).status;
       if (status === 401) return; // visitor: local preference is still valid
@@ -148,7 +142,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       }
       throw error;
     }
-  }, []);
+  }, [authStatus]);
 
   const t = useCallback(
     (key: string, fallback?: string): string => {

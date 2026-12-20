@@ -14,7 +14,7 @@ import {
 const SLOT_TYPES: SlotType[] = ["focus", "checkin", "sleep"];
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);
@@ -45,7 +45,7 @@ export async function PUT(request: NextRequest) {
 
 /** One-tap actions: "reduce notifications" and "accept suggested time". */
 export async function PATCH(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     const body = await readJsonBody(request);

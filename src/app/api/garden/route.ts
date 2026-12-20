@@ -5,7 +5,7 @@ import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { getGardenEntries, importGardenEntries, type ImportGardenEntry } from "@/lib/db/focus";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const entries = await getGardenEntries(profileId);
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);

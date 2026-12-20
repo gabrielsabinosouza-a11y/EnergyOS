@@ -19,7 +19,7 @@ const KEY_GROUPS: { label: string; keys: string[] }[] = [
 ];
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     // Role-based gate (DB-backed) instead of a hardcoded email address.
     await requireAdmin(request);
 

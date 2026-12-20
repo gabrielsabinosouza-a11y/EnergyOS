@@ -4,7 +4,7 @@ import { handleRoute, jsonOk, badRequest } from "@/lib/http";
 import { getAdminStats } from "@/lib/db/admin";
 
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     await requireAdmin(request);
     const daysParam = Number(request.nextUrl.searchParams.get("days"));
     const days = Number.isFinite(daysParam) ? daysParam : 30;

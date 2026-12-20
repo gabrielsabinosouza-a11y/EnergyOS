@@ -8,7 +8,7 @@ import { getPendingJoinRequestCounts } from "@/lib/db/focus-rooms";
 // rooms the current user hosts. Surfaced on the salas list view so a host can
 // spot an approval request without entering the room screen.
 export async function GET(request: NextRequest) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     return jsonOk({ rooms: await getPendingJoinRequestCounts(profileId) });

@@ -6,7 +6,7 @@ import { ensureWeeklyPlanSeriesSchema, updateOccurrenceOverride } from "@/lib/db
 
 /** PATCH /api/weekly-plans/series/:id/occurrence/:date/override — edit single occurrence */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string; date: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     await ensureWeeklyPlanSeriesSchema();

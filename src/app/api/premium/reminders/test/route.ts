@@ -14,7 +14,7 @@ const SLOT_TYPES: SlotType[] = ["focus", "checkin", "sleep"];
  * shields, focus minutes, last sleep) without delivering it.
  */
 export async function POST(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);

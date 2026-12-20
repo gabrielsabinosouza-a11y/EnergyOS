@@ -6,7 +6,7 @@ import { reorderHabits } from "@/lib/db/daily-tasks";
 import { assertObject, ValidationError } from "@/lib/db/validation";
 
 export async function PUT(request: NextRequest) {
-  return handleRoute(async (ctx) => {
+  return handleRoute(request, async (ctx) => {
     const { profileId } = await requireAuth(request);
     ctx.profileId = profileId;
     await ensureUserBootstrap(profileId);

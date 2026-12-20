@@ -1088,7 +1088,7 @@ export default function LojaPage() {
   const [cardError, setCardError] = useState<{ id: string; message: string } | null>(null);
   const [justPurchased, setJustPurchased] = useState<string | null>(null);
   const [xpCelebration, setXpCelebration] = useState<{ expiresAt: string; extended: boolean } | null>(null);
-  const [boostTick, setBoostTick] = useState(0);
+  const [boostNow, setBoostNow] = useState(0);
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const xpBoostUseLockRef = useRef(false);
   const reduced = useReducedMotion();
@@ -1121,13 +1121,38 @@ export default function LojaPage() {
     setTimeout(() => setJustPurchased((cur) => (cur === id ? null : cur)), 1400);
   }
 
-  async function fetchStore() {
+  async function loadStore() {
     try {
-      const [data, boost, shieldDesignData] = await Promise.all([
+      // Each endpoint is independent: a failure in an optional panel must
+      // never block the store itself, and every outcome must end loading.
+      const [storeResult, boostResult, shieldResult] = await Promise.allSettled([
         api.getStore(),
-        api.getXpBoost().catch(() => ({ quantity: 0, itemType: "xp_boost_2x", boost: null, maxSlots: undefined })),
-        api.getStreakShieldDesigns().catch(() => ({ designs: [], owned: [], equipped: null })),
+        api.getXpBoost(),
+        api.getStreakShieldDesigns(),
       ]);
+
+      if (storeResult.status === "rejected") {
+        setError(t("store.errors.load", "Não foi possível carregar a loja."));
+        return;
+      }
+
+      const data = storeResult.value;
+      const boost = boostResult.status === "fulfilled"
+        ? boostResult.value
+        : { quantity: 0, itemType: "xp_boost_2x", boost: null as ActiveXPBoost | null, maxSlots: undefined as number | undefined };
+      const shieldDesignData = shieldResult.status === "fulfilled"
+        ? shieldResult.value
+        : { designs: [], owned: [], equipped: null };
+
+      const partialFailures: string[] = [];
+      if (boostResult.status === "rejected") {
+        partialFailures.push(t("store.errors.xpBoostLoad", "Não foi possível carregar a poção de XP."));
+      }
+      if (shieldResult.status === "rejected") {
+        partialFailures.push(t("store.errors.shieldLoad", "Não foi possível carregar os escudos."));
+      }
+      setError(partialFailures.join(" "));
+
       setStore({
         ...data,
         xpBoostQuantity: boost.quantity,
@@ -1147,9 +1172,16 @@ export default function LojaPage() {
     }
   }
 
+  function retryFetchStore() {
+    setLoading(true);
+    setError("");
+    void loadStore();
+  }
+
   useEffect(() => {
     if (!user) return;
-    fetchStore();
+    const timer = window.setTimeout(() => { void loadStore(); }, 0);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
 
@@ -1196,18 +1228,20 @@ export default function LojaPage() {
       xpBoostUseLockRef.current = false;
       setStore((s) => (s?.xpBoost ? { ...s, xpBoost: null } : s));
     }, Math.max(0, remainingMs));
-    const interval = setInterval(() => setBoostTick((n) => n + 1), 1000);
+    const tick = () => setBoostNow(Date.now());
+    const initialTick = setTimeout(tick, 0);
+    const interval = setInterval(tick, 1000);
 
     return () => {
       clearTimeout(timeout);
+      clearTimeout(initialTick);
       clearInterval(interval);
     };
   }, [store?.xpBoost?.expiresAt]);
 
-  const boostRemaining = useMemo(() => {
-    if (!store?.xpBoost?.expiresAt) return 0;
-    return Math.max(0, Math.floor((new Date(store.xpBoost.expiresAt).getTime() - Date.now()) / 1000));
-  }, [store?.xpBoost?.expiresAt, boostTick]);
+  const boostRemaining = !store?.xpBoost?.expiresAt || boostNow === 0
+    ? 0
+    : Math.max(0, Math.floor((new Date(store.xpBoost.expiresAt).getTime() - boostNow) / 1000));
 
   // ── Edição Limitada: which season the section shows ──
   // Hooks must run before the loading early-return below. Active season wins.
@@ -1313,12 +1347,37 @@ export default function LojaPage() {
     }
   }, [store]);
 
-  if (authLoading || loading || !store) {
+  if (authLoading || loading) {
     return (
       <AppShell>
         <div className="flex min-h-screen items-center justify-center">
           <Loader2 size={28} className="animate-spin text-[var(--accent)]" />
         </div>
+      </AppShell>
+    );
+  }
+
+  if (!store) {
+    return (
+      <AppShell>
+        <main className="min-h-screen px-5 py-10 sm:px-8 lg:px-12">
+          <div className="mx-auto max-w-3xl">
+            <Header eyebrow={t("store.eyebrow", "PERSONALIZAÇÃO")} title={t("store.title", "Loja")} />
+            <div className="glass-card flex flex-col items-center gap-4 border border-[var(--red)]/20 px-6 py-10 text-center">
+              <AlertCircle size={24} className="text-[var(--red)]" />
+              <p role="alert" className="text-sm text-[var(--red)]">
+                {error || t("store.errors.load", "Não foi possível carregar a loja.")}
+              </p>
+              <button
+                type="button"
+                onClick={retryFetchStore}
+                className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-4 py-2 text-sm font-medium text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/20"
+              >
+                {t("common.retry", "Tentar novamente")}
+              </button>
+            </div>
+          </div>
+        </main>
       </AppShell>
     );
   }

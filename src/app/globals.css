@@ -3529,6 +3529,148 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
   .premium-badge__shine { animation: none; display: none; }
 }
 
+/* ── Premium header menu ────────────────────────────────────────── */
+@property --pm-led-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes pm-led-rotate { to { --pm-led-angle: 360deg; } }
+
+/* Glass panel with a slowly travelling LED ring (violet → blue → cyan),
+   same masked-border technique as .chat-led-border. */
+.premium-menu-panel {
+  position: relative;
+  isolation: isolate;
+  border-radius: 22px;
+}
+.premium-menu-panel::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: -1px;
+  padding: 1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: .6;
+  background: conic-gradient(from var(--pm-led-angle),
+    transparent 0deg,
+    rgba(124,58,237,.14) 35deg,
+    rgba(99,102,241,.85) 80deg,
+    rgba(34,211,238,.95) 118deg,
+    rgba(113,212,255,.22) 152deg,
+    transparent 198deg,
+    transparent 360deg);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: pm-led-rotate 9s linear infinite;
+}
+.premium-menu-panel:hover::before { opacity: .9; }
+.premium-menu-panel > .premium-menu-content { position: relative; z-index: 1; }
+
+/* Faint violet/cyan mesh behind the panel content. */
+.premium-menu-mesh {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(58% 42% at 12% -4%, rgba(124,58,237,.17), transparent 70%),
+    radial-gradient(52% 38% at 96% 6%, rgba(34,211,238,.13), transparent 70%);
+}
+
+/* Menu row: [44px icon tile] [flexible text] [status chip + chevron].
+   --pm-row-accent tints tile, hover glow and focus ring per row. */
+.premium-menu-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.premium-menu-row:hover {
+  background: color-mix(in srgb, var(--pm-row-accent, var(--accent)) 7%, transparent);
+  border-color: color-mix(in srgb, var(--pm-row-accent, var(--accent)) 26%, transparent);
+  box-shadow: 0 8px 22px -12px color-mix(in srgb, var(--pm-row-accent, var(--accent)) 60%, transparent);
+}
+.premium-menu-row:active { transform: translateY(1px); }
+.premium-menu-row[aria-disabled="true"] { cursor: default; }
+.premium-menu-row[aria-disabled="true"]:hover {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.premium-menu-row:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--bg-primary),
+    0 0 0 4px var(--pm-row-accent, var(--accent)),
+    0 8px 22px -12px color-mix(in srgb, var(--pm-row-accent, var(--accent)) 60%, transparent);
+}
+
+.premium-menu-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--pm-row-accent, var(--accent)) 34%, transparent);
+  background:
+    radial-gradient(120% 120% at 30% 0%, color-mix(in srgb, var(--pm-row-accent, var(--accent)) 22%, transparent), transparent 70%),
+    linear-gradient(145deg, color-mix(in srgb, var(--pm-row-accent, var(--accent)) 12%, transparent), color-mix(in srgb, var(--bg-surface) 84%, transparent));
+  color: var(--pm-row-accent, var(--accent));
+  box-shadow:
+    0 9px 22px -11px color-mix(in srgb, var(--pm-row-accent, var(--accent)) 65%, transparent),
+    inset 0 1px 0 rgba(255,255,255,.14);
+}
+
+/* Small status chip on the right of a row. --pm-chip-accent sets the tone. */
+.premium-menu-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 9.5rem;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--pm-chip-accent, var(--text-muted)) 32%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pm-chip-accent, var(--text-muted)) 11%, transparent);
+  color: var(--pm-chip-accent, var(--text-muted));
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.premium-menu-chip svg { flex-shrink: 0; }
+
+/* Expandable detail region, aligned with the text column (12px padding +
+   44px tile + 12px gap = 68px). */
+.premium-menu-details { padding: 0 12px 12px 68px; }
+@media (max-width: 380px) {
+  .premium-menu-details { padding-left: 64px; }
+}
+
+.premium-menu-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--pm-row-accent, var(--text-muted));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .premium-menu-panel::before { animation: none; }
+  .premium-menu-row { transition: none; }
+  .premium-menu-row:active { transform: none; }
+}
+
 /* EnergyOS Prime design tokens */
 :root {
   /* Tema Premium "Synthwave" (herdeiro do antigo Prime — mesmo slot de tema):

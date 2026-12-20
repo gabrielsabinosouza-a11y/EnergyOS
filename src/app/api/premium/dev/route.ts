@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
   if (process.env.NODE_ENV === "production" || process.env.DEV_PREMIUM_TOOLS !== "true") {
     return jsonOk({ error: "Indisponível." }, 404);
   }
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);

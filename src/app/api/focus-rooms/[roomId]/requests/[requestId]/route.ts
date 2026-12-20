@@ -5,7 +5,7 @@ import { handleRoute, jsonOk, readJsonBody, badRequest } from "@/lib/http";
 import { respondToJoinRequest } from "@/lib/db/focus-rooms";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ roomId: string; requestId: string }> }) {
-  return handleRoute(async () => {
+  return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);

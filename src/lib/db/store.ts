@@ -6,7 +6,7 @@ import { SHIELD_COST } from "@/lib/streak-shields";
 import { getEntitlements } from "@/lib/db/subscriptions";
 import { resolveOwnedAuras } from "@/lib/premium-auras";
 import { PREMIUM_AURA_TYPES } from "@/lib/energy-assets";
-import { isPremiumFrameId } from "@/lib/premium-frames";
+import { isPremiumFrameId, PREMIUM_FRAME_IDS, PREMIUM_FRAME_IMAGE_URLS } from "@/lib/premium-frames";
 import { isAllowedCloudinaryImageUrl } from "@/lib/cloudinary-sign";
 import {
   SEASONAL_AURAS,
@@ -484,6 +484,26 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
     isSeasonal: !!row.season_id,
     isPremiumOnly: isPremiumFrameId(row.id),
   }));
+  // Add Premium frames for Premium users -- these are included with subscription, not purchased with coins.
+  // Only synthesize rows missing from the catalog to avoid duplicating seeded frames.
+  const existingItemIds = new Set(items.map((item) => item.id));
+  const premiumFrameItems = isPremium
+    ? PREMIUM_FRAME_IDS.filter((frameId) => !existingItemIds.has(frameId)).map((frameId): StoreItem => ({
+        id: frameId,
+        name: frameId.replace(/^frame_/, "").replace(/([A-Z])/g, " $1").trim(),
+        description: `Premium frame: ${frameId}`,
+        imageUrl: PREMIUM_FRAME_IMAGE_URLS[frameId] ?? `/decorations/EVENTs/PREMIUM/${frameId.replace("frame_", ".png")}`,
+        price: 0,
+        rarity: "legendary",
+        sortOrder: 1000,
+        seasonId: null,
+        isSeasonal: false,
+        isPremiumOnly: true,
+        owned: true,
+        equipped: equippedDecorationId === frameId,
+      }))
+    : [];
+
 
   // Server-authoritative season info for the countdown — the client never
   // computes the purchasable window itself.
@@ -513,7 +533,7 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
     : null;
 
   return {
-    items: visibleItems,
+    items: [...visibleItems, ...premiumFrameItems],
     balance: Number(coins.rows[0]?.coins ?? 0),
     banner: {
       hasCustomBanner: profile?.has_custom_banner ?? false,
