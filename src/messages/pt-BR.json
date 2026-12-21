@@ -1357,7 +1357,10 @@
       "notConfigured": "O Google Calendar não está disponível no momento.",
       "requiresPremium": "A sincronização com o Google Calendar é exclusiva do Premium.",
       "loadError": "Não foi possível carregar o status do Google Calendar.",
-      "unavailable": "O Google Calendar está temporariamente indisponível. Tente novamente mais tarde."
+      "unavailable": "O Google Calendar está temporariamente indisponível. Tente novamente mais tarde.",
+      "unavailableChip": "Indisponível",
+      "pausedNote": "Sincronização pausada.",
+      "manage": "Gerenciar"
     }
   }
 }

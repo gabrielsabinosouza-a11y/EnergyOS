@@ -1357,7 +1357,10 @@
       "notConfigured": "Google Calendar is not available right now.",
       "requiresPremium": "Google Calendar Sync requires Premium.",
       "loadError": "Could not load Google Calendar status.",
-      "unavailable": "Google Calendar is temporarily unavailable. Please try again later."
+      "unavailable": "Google Calendar is temporarily unavailable. Please try again later.",
+      "unavailableChip": "Unavailable",
+      "pausedNote": "Sync is paused.",
+      "manage": "Manage"
     }
   }
 }

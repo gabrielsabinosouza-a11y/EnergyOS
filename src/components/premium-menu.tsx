@@ -151,7 +151,10 @@ export function PremiumMenu({
   const restoreFocusRef = useRef(false);
 
   // ---------- Calendar sync (Google Calendar) ----------
+  // Fetch only when the dropdown opens; subsequent opens refresh silently
+  // (stale data stays visible while the request is in flight).
   useEffect(() => {
+    if (!open) return;
     let active = true;
     api.getCalendarSyncStatus()
       .then((status) => {
@@ -166,7 +169,7 @@ export function PremiumMenu({
     return () => {
       active = false;
     };
-  }, []);
+  }, [open]);
 
   const refreshCalendar = useCallback(async () => {
     try {
@@ -181,7 +184,14 @@ export function PremiumMenu({
     setCalendarBusy("connect");
     try {
       const { url } = await api.getCalendarConnectUrl();
-      window.location.assign(url);
+      // In the Tauri shell, window.location.assign is blocked for external
+      // URLs — hand off to the system browser via the shell plugin instead.
+      if (typeof window !== "undefined" && "__TAURI__" in window) {
+        const { open } = await import("@tauri-apps/plugin-shell");
+        await open(url);
+      } else {
+        window.location.assign(url);
+      }
     } catch {
       setCalendarNotice({
         ok: false,
@@ -492,7 +502,15 @@ export function PremiumMenu({
     }
     const status = calendarStatus;
     if (!status.premium) {
-      return <p className="py-1 text-xs leading-5 text-[var(--text-muted)]">{t("premiumMenu.calendar.requiresPremium", "Google Calendar Sync requires Premium.")}</p>;
+      return (
+        <div className="space-y-3 py-1">
+          <p className="text-xs leading-5 text-[var(--text-muted)]">{t("premiumMenu.calendar.requiresPremium", "Google Calendar Sync requires Premium.")}</p>
+          <Link href="/premium" onClick={closeMenu} className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 px-3 py-2 text-xs font-bold text-white transition hover:scale-[1.02]">
+            <PremiumIcon size={13} alt="" />
+            {t("vacationHeader.getPremium", "Explore Premium")}
+          </Link>
+        </div>
+      );
     }
     if (!status.configured) {
       return <p className="py-1 text-xs leading-5 text-[var(--text-muted)]">{t("premiumMenu.calendar.notConfigured", "Google Calendar is not available right now.")}</p>;
@@ -526,13 +544,16 @@ export function PremiumMenu({
             {interpolate(t("premiumMenu.calendar.lastSynced", "Last synced {when}"), { when: relativeTime(lastSyncAt) })}
           </p>
         )}
+        {!status.enabled && !status.needsReconnect && (
+          <p className="text-[11px] text-[var(--text-faint)]">{t("premiumMenu.calendar.pausedNote", "Sync is paused.")}</p>
+        )}
         {status.needsReconnect && (
           <p className="flex items-center gap-1.5 text-xs text-amber-300" role="alert">
             <AlertCircle size={13} />
-            {t("premiumMenu.calendar.reconnect", "Your Google connection expired or was revoked. Reconnect your account to resume sync.")}
+            {t("premiumQuickPanel.calendarSync.reconnect", "Your Google connection expired or was revoked. Reconnect your account to resume sync.")}
           </p>
         )}
-        {status.lastSyncError && (
+        {status.lastSyncError && !status.needsReconnect && (
           <p className="flex items-center gap-1.5 text-xs text-rose-300" role="alert">
             <AlertCircle size={13} />
             {status.lastSyncError}
@@ -544,15 +565,27 @@ export function PremiumMenu({
           </p>
         )}
         <div className="flex flex-wrap gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => { void actCalendar("sync"); }}
-            disabled={calendarBusy !== null || !status.enabled || status.needsReconnect}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[.05] px-3 py-2 text-xs font-semibold text-[var(--text)] transition hover:bg-white/[.09] disabled:opacity-50"
-          >
-            {calendarBusy === "sync" ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-            {t("premiumMenu.calendar.sync", "Sync now")}
-          </button>
+          {status.needsReconnect ? (
+            <button
+              type="button"
+              onClick={() => { void connectCalendar(); }}
+              disabled={calendarBusy !== null}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 px-3 py-2 text-xs font-bold text-white transition hover:scale-[1.02] disabled:opacity-50"
+            >
+              {calendarBusy === "connect" ? <Loader2 size={13} className="animate-spin" /> : <CalendarSync size={13} />}
+              {t("premiumQuickPanel.reconnectCalendar", "Reconnect Google")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => { void actCalendar("sync"); }}
+              disabled={calendarBusy !== null || !status.enabled}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[.05] px-3 py-2 text-xs font-semibold text-[var(--text)] transition hover:bg-white/[.09] disabled:opacity-50"
+            >
+              {calendarBusy === "sync" ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+              {t("premiumMenu.calendar.sync", "Sync now")}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => { void actCalendar(status.enabled ? "pause" : "resume"); }}
@@ -571,6 +604,14 @@ export function PremiumMenu({
             {calendarBusy === "disconnect" ? <Loader2 size={13} className="animate-spin" /> : <Unplug size={13} />}
             {t("premiumMenu.calendar.disconnect", "Disconnect")}
           </button>
+          <Link
+            href="/configuracoes#integrations"
+            onClick={closeMenu}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[.05] px-3 py-2 text-xs font-semibold text-[var(--text)] transition hover:bg-white/[.09]"
+          >
+            <Settings size={13} />
+            {t("premiumMenu.calendar.manage", "Manage")}
+          </Link>
         </div>
       </div>
     );
@@ -587,7 +628,7 @@ export function PremiumMenu({
     const status = calendarStatus;
     if (!status.premium) return { accent: CHIP_PREMIUM, icon: <Lock size={10} />, label: t("premiumMenu.headerTitle", "Premium") };
     if (!status.configured) {
-      return { accent: CHIP_INFO, label: t("premiumMenu.calendar.comingSoon", "Coming soon") };
+      return { accent: CHIP_WARN, label: t("premiumMenu.calendar.unavailableChip", "Unavailable") };
     }
     if (!status.connected) return { accent: CHIP_MUTED, label: t("premiumMenu.calendar.notConnected", "Not connected") };
     if (status.needsReconnect) return { accent: CHIP_WARN, label: t("premiumMenu.calendar.reconnect", "Reconnect required") };

@@ -9,7 +9,17 @@ import {
   runSync,
   setSyncEnabled,
   isGoogleOAuthConfigured,
+  missingGoogleOAuthVariables,
 } from "@/lib/calendar-sync";
+
+let loggedMissingGoogleConfig = false;
+
+function logMissingGoogleConfigOnce() {
+  if (loggedMissingGoogleConfig) return;
+  loggedMissingGoogleConfig = true;
+  const missing = missingGoogleOAuthVariables();
+  if (missing.length) console.error("[calendar-status] Google Calendar not configured; missing:", missing.join(", "));
+}
 
 function statusPayload(conn: Awaited<ReturnType<typeof getConnection>>, canSync: boolean) {
   return {
@@ -31,6 +41,7 @@ export async function GET(request: NextRequest) {
     await ensureUserBootstrap(profileId);
     const ent = await getEntitlements(profileId);
     const conn = await getConnection(profileId);
+    if (!isGoogleOAuthConfigured()) logMissingGoogleConfigOnce();
     return jsonOk(statusPayload(conn, ent.canSyncGoogleCalendar));
   });
 }
