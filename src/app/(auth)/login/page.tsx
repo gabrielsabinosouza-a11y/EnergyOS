@@ -332,6 +332,13 @@ export default function LoginPage() {
                   </>
                 )}
               </p>
+
+              <p className="mt-5 text-center text-[11px] leading-relaxed text-[var(--text-faint)]">
+                Ao continuar, você concorda com os{" "}
+                <Link href="/terms" className="rounded-sm underline-offset-2 hover:text-[var(--accent)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">Termos de Uso</Link>{" "}
+                e a{" "}
+                <Link href="/privacy" className="rounded-sm underline-offset-2 hover:text-[var(--accent)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">Política de Privacidade</Link>.
+              </p>
             </motion.div>
           )}
         </AnimatePresence>

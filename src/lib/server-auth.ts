@@ -180,6 +180,7 @@ async function ensureOwnerRoleThrottled(email: string | null, emailVerified: boo
 
 /** Garante isolamento por usuário: todo endpoint resolve o perfil pelo token, nunca por parâmetro do cliente. */
 export async function requireAuth(request: NextRequest): Promise<AuthenticatedRequest> {
+  /** Garante isolamento por usuário: todo endpoint resolve o perfil pelo token, nunca por parâmetro do cliente. */
   validateAuthEnv();
 
   const devProfileId = devBypassProfileId(request);

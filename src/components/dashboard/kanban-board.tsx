@@ -397,7 +397,7 @@ function SortableCard({
   labels: KanbanLabel[];
   disabled: boolean;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: task.id,
     data: { status: task.status, task },
     disabled,
@@ -406,13 +406,14 @@ function SortableCard({
   const style = {
     transform: CSS.Transform.toString(transform),
     transition: transition ?? "transform 180ms cubic-bezier(.2,.8,.2,1)",
-    opacity: isDragging ? 0.22 : 1,
-    zIndex: isDragging ? 1 : 0,
+    opacity: isDragging ? 0.3 : 1,
+    zIndex: isDragging ? 1000 : isOver ? 10 : 0,
     touchAction: "none" as const,
   };
 
-  const stopDragFromControl = (event: React.SyntheticEvent<HTMLElement>) => {
-    if (event.target instanceof HTMLElement && event.target.closest("button, a, input, select, textarea, [contenteditable='true']")) {
+  const handlePointerDownCapture = (event: React.PointerEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("button, a, input, select, textarea, [contenteditable='true'], [role='button']")) {
       event.stopPropagation();
     }
   };
@@ -423,14 +424,15 @@ function SortableCard({
       style={style}
       {...attributes}
       {...listeners}
-      onPointerDownCapture={stopDragFromControl}
-      onKeyDownCapture={stopDragFromControl}
-      aria-label={`${task.title}. Arraste para mover; use Espaço e as setas para reposicionar.`}
-      className={`group relative mb-2 flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] p-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ${
+      onPointerDownCapture={handlePointerDownCapture}
+      aria-label={`${task.title}. Arraste para mover entre colunas; use Espaço e as setas para reposicionar.`}
+      className={`group relative mb-2 flex items-start gap-2 rounded-xl border p-3 transition-all duration-200 ${
         isDragging
-          ? "cursor-grabbing border-cyan-200/50 shadow-[0_8px_28px_rgba(34,211,238,.18)]"
-          : "cursor-grab hover:border-[var(--border-strong)]"
-      }`}
+          ? "border-cyan-300/60 bg-cyan-300/[.08] shadow-[0_12px_32px_rgba(34,211,238,.25),inset_0_0_20px_rgba(34,211,238,.08)] cursor-grabbing z-[1000]"
+          : isOver
+            ? "border-cyan-200/40 bg-cyan-200/[.04] shadow-[0_0_20px_rgba(34,211,238,.12)]"
+            : "border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] hover:border-[var(--border-strong)] hover:shadow-[0_4px_16px_rgba(0,0,0,.1)]"
+      } cursor-grab active:cursor-grabbing`}
     >
       <TaskCardContent task={task} labels={labels} />
 
@@ -438,9 +440,11 @@ function SortableCard({
         <button
           type="button"
           onClick={(e) => {
+            e.preventDefault();
             e.stopPropagation();
             onEdit(task);
           }}
+          onPointerDown={(e) => e.stopPropagation()}
           className="tap grid h-8 w-8 place-items-center rounded-lg text-[var(--text-faint)] transition-colors hover:bg-white/[.06] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200"
           title="Editar"
           aria-label={`Editar tarefa: ${task.title}`}
@@ -450,9 +454,11 @@ function SortableCard({
         <button
           type="button"
           onClick={(e) => {
+            e.preventDefault();
             e.stopPropagation();
             onDelete(task.id);
           }}
+          onPointerDown={(e) => e.stopPropagation()}
           className="tap grid h-8 w-8 place-items-center rounded-lg text-[var(--text-faint)] transition-colors hover:bg-red-400/[.08] hover:text-red-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300"
           title="Excluir"
           aria-label={`Excluir tarefa: ${task.title}`}
@@ -473,12 +479,23 @@ interface ColumnProps {
   isDropTarget?: boolean;
   placeholderIndex?: number | null;
   disabled?: boolean;
-  onMove?: (id: number, newStatus: KanbanStatus, newPosition: number) => Promise<void> | void;
-  onUpdate?: (id: number, task: Partial<Omit<KanbanTask, "id" | "profileId" | "category" | "createdAt" | "updatedAt">>) => Promise<void> | void;
+
+  onMove?: (
+    id: number,
+    newStatus: KanbanStatus,
+    newPosition: number
+  ) => Promise<void> | void;
+
+  onUpdate?: (
+    id: number,
+    task: Partial<Omit<KanbanTask, "id" | "profileId" | "category" | "createdAt" | "updatedAt">>
+  ) => Promise<void> | void;
+
   onAddTask: (status: KanbanStatus) => void;
   onDelete: (id: number) => void;
   onEdit: (task: KanbanTask) => void;
 }
+
 
 function Column({
   status,
@@ -487,7 +504,6 @@ function Column({
   tasks,
   labels,
   isDropTarget = false,
-  placeholderIndex = null,
   disabled = false,
   onAddTask,
   onDelete,
@@ -505,11 +521,13 @@ function Column({
     <div
       ref={setNodeRef}
       style={{
-        borderColor: isOver || isDropTarget ? color : undefined,
-        boxShadow: isOver || isDropTarget ? `0 0 24px ${color}1c` : undefined,
+        borderColor: isOver ? color : undefined,
+        boxShadow: isOver ? `0 0 24px ${color}1c, inset 0 0 16px ${color}08` : undefined,
       }}
-      className={`rounded-xl border bg-[var(--bg-tertiary)] p-3 transition-[border-color,box-shadow,background-color] duration-200 ${
-        isOver || isDropTarget ? "bg-white/[.025]" : "border-[var(--border-subtle)]"
+      className={`rounded-xl border bg-[var(--bg-tertiary)] p-3 transition-all duration-200 ${
+        isOver
+          ? `bg-white/[.04]`
+          : "border-[var(--border-subtle)]"
       }`}
       data-status={status}
     >
@@ -571,12 +589,24 @@ function Column({
           ) : (
             <div>
               {placeholderIndex === 0 && (
-                <div aria-hidden="true" className="mb-2 h-16 rounded-xl border border-dashed border-cyan-200/60 bg-cyan-200/[.055] shadow-[inset_0_0_20px_rgba(34,211,238,.06)]" />
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  aria-hidden="true"
+                  className="mb-2 h-16 rounded-xl border-2 border-dashed border-cyan-300/50 bg-cyan-300/[.08] shadow-[inset_0_0_20px_rgba(34,211,238,.08)]"
+                />
               )}
               {tasks.map((task, index) => (
                 <div key={task.id}>
                   {placeholderIndex === index + 1 && (
-                    <div aria-hidden="true" className="mb-2 h-16 rounded-xl border border-dashed border-cyan-200/60 bg-cyan-200/[.055] shadow-[inset_0_0_20px_rgba(34,211,238,.06)]" />
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.95 }}
+                      aria-hidden="true"
+                      className="mb-2 h-16 rounded-xl border-2 border-dashed border-cyan-300/50 bg-cyan-300/[.08] shadow-[inset_0_0_20px_rgba(34,211,238,.08)]"
+                    />
                   )}
                 <SortableCard
                   task={task}
@@ -1209,7 +1239,6 @@ export function KanbanBoard({
   const [editingTask, setEditingTask] = useState<KanbanTask | null>(null);
   // Column whose "+" opened the creation modal (null = closed).
   const [createStatus, setCreateStatus] = useState<KanbanStatus | null>(null);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const { t } = useLanguage();
 
   const COLUMNS: { status: KanbanStatus; label: string; color: string }[] = [
@@ -1217,6 +1246,18 @@ export function KanbanBoard({
     { status: "doing", label: t("dashboard.kanbanDoing", "Fazendo"), color: "#ffb86b" },
     { status: "done", label: t("dashboard.kanbanDone", "Feito"), color: "#6bffb8" },
   ];
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+        delay: 0,
+        tolerance: 5,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   const handleAddTask = useCallback((status: KanbanStatus) => {
     setCreateStatus(status);
@@ -1318,14 +1359,15 @@ export function KanbanBoard({
               color={col.color}
               tasks={col.tasks}
               labels={labels}
-              onMove={handleMove}
               onAddTask={handleAddTask}
-              onUpdate={handleUpdate}
               onDelete={onDelete}
               onEdit={handleEdit}
             />
           ))}
         </div>
+        <DragOverlay>
+          {null}
+        </DragOverlay>
       </DndContext>
 
       <AnimatePresence>
