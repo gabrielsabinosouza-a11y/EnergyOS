@@ -30,7 +30,9 @@ export async function GET(request: NextRequest) {
 
   const oauthError = requestUrl.searchParams.get("error");
   if (oauthError) return back(oauthError === "access_denied" ? "error:cancelled" : "error:oauth_failed");
-  const code = requestUrl.searchParams.get("code");
+  // URLSearchParams trata "+" como espaço (form-encoding), mas códigos OAuth
+  // do Google podem conter "+" literal — restaurar para não corromper o code.
+  const code = requestUrl.searchParams.get("code")?.replace(/ /g, "+") ?? null;
   if (!code) return back("error:missing_params");
 
   try {
