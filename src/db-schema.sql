@@ -1470,43 +1470,64 @@ ALTER TABLE weekly_plans ADD COLUMN IF NOT EXISTS reminder_offset_min int;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS start_time time;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS end_time time;
 
+-- Google Calendar sync (Premium) — espelha migrations/2026-12-07-google-calendar-sync.sql.
+-- Schema usado pelo motor em src/lib/calendar-sync.ts: profile_id como PK,
+-- tokens AES-256-GCM em *_enc, calendar_event_map (energyOS ↔ Google) e
+-- external_calendar_events (cache read-only de eventos do Google).
+
 CREATE TABLE IF NOT EXISTS calendar_connections (
-  id bigserial PRIMARY KEY,
-  profile_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  provider text NOT NULL CHECK (provider IN ('google', 'microsoft', 'apple')),
-  access_token text NOT NULL,
-  refresh_token text,
-  token_expires_at timestamptz NOT NULL,
+  profile_id text PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+  google_email text,
+  refresh_token_enc text NOT NULL,
+  access_token_enc text,
+  access_token_expires_at timestamptz,
   calendar_id text,
   sync_token text,
-  is_active boolean NOT NULL DEFAULT true,
-  connected_at timestamptz NOT NULL DEFAULT now(),
-  last_synced_at timestamptz,
-  UNIQUE (profile_id, provider)
+  sync_enabled boolean NOT NULL DEFAULT true,
+  sync_dirty boolean NOT NULL DEFAULT false,
+  last_sync_at timestamptz,
+  last_sync_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS calendar_connections_profile_idx ON calendar_connections(profile_id);
-
-CREATE TABLE IF NOT EXISTS external_events (
-  id bigserial PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS calendar_event_map (
   profile_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  connection_id bigint NOT NULL REFERENCES calendar_connections(id) ON DELETE CASCADE,
-  external_id text NOT NULL,
+  energyos_kind text NOT NULL,
+  energyos_id text NOT NULL,
+  google_event_id text NOT NULL,
+  google_ical_uid text,
+  direction text NOT NULL DEFAULT 'push' CHECK (direction IN ('push','pull','both')),
+  status text NOT NULL DEFAULT 'synced' CHECK (status IN ('synced','pending','error','deleted')),
+  last_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (profile_id, energyos_kind, energyos_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS calendar_event_map_gcal_uidx
+  ON calendar_event_map (profile_id, google_event_id);
+CREATE INDEX IF NOT EXISTS calendar_event_map_status_idx
+  ON calendar_event_map (profile_id, status) WHERE status <> 'synced';
+
+CREATE TABLE IF NOT EXISTS external_calendar_events (
+  profile_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  google_event_id text NOT NULL,
+  calendar_id text,
   title text NOT NULL,
   description text,
-  start_time timestamptz NOT NULL,
-  end_time timestamptz NOT NULL,
-  all_day boolean NOT NULL DEFAULT false,
-  location text,
-  recurrence text,
-  last_modified timestamptz,
-  is_readonly boolean NOT NULL DEFAULT false,
+  start_at timestamptz,
+  end_at timestamptz,
+  is_all_day boolean NOT NULL DEFAULT false,
+  recurrence text[],
+  html_link text,
+  status text NOT NULL DEFAULT 'confirmed',
+  raw jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (profile_id, external_id)
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (profile_id, google_event_id)
 );
-
-CREATE INDEX IF NOT EXISTS external_events_profile_time_idx ON external_events(profile_id, start_time, end_time);
-CREATE INDEX IF NOT EXISTS external_events_connection_idx ON external_events(connection_id);
+CREATE INDEX IF NOT EXISTS external_calendar_events_range_idx
+  ON external_calendar_events (profile_id, start_at);
 
 -- ── Category unification: backfill legacy text columns → categories(id) ────
 -- Bancos existentes ainda não possuem a coluna category_id (instalações novas
