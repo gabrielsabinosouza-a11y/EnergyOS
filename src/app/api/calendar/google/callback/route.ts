@@ -39,6 +39,23 @@ export async function GET(request: NextRequest) {
     const entitlements = await getEntitlements(profileId);
     if (!entitlements.canSyncGoogleCalendar) return back("error:premium_required");
 
+    // Google auth codes são single-use e expiram rápido. Se o callback for
+    // invocado de novo (refresh, retry, duplo redirect) depois de uma conexão
+    // recente, evita um exchange_failed espúrio reportando "connected".
+    const recent = await getConnection(profileId);
+    const recentlyConnected = recent?.updated_at
+      && Date.now() - new Date(recent.updated_at).getTime() < 3 * 60_000;
+    if (recentlyConnected) {
+      console.log(`[calendar-callback] duplicate callback ignored (connected ${recent!.updated_at})`);
+      return back("connected");
+    }
+
+    // Diagnóstico seguro: nunca logar o código completo, segredos ou tokens.
+    const { redirectUri } = googleOAuthConfig();
+    console.log(
+      `[calendar-callback] exchanging code len=${code.length} prefix=${code.slice(0, 6)}… ` +
+      `redirect_uri=${redirectUri} origin=${requestUrl.origin} profile=${profileId.slice(0, 8)}…`,
+    );
     const tokens = await exchangeCode(code);
     const existing = await getConnection(profileId);
     if (googleAccountChanged(existing?.google_email, tokens.email, Boolean(existing))) return back("error:account_mismatch");

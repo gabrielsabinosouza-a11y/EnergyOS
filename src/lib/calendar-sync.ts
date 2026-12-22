@@ -73,6 +73,7 @@ export interface CalendarConnection {
   sync_dirty: boolean;
   last_sync_at: string | null;
   last_sync_error: string | null;
+  updated_at?: string | null;
 }
 
 export function googleOAuthConfig() {
