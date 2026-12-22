@@ -404,7 +404,7 @@ export function CircularStreakCalendar({
         className="relative"
         style={{ width: DIAL_SIZE, height: DIAL_SIZE }}
         role="group"
-        aria-label={`Calendário de sequência — ${format(new Date(Date.UTC(year, month, 1)), "MMMM 'de' yyyy", { locale: ptBR })}`}
+        aria-label={`Calendário de sequência — ${format(new Date(year, month, 1), "MMMM 'de' yyyy", { locale: ptBR })}`}
       >
         {/* ── Anel externo: dias (faixa 181–225, centerline 203) ── */}
         <motion.div {...fade(0)} className="absolute inset-0">
@@ -557,7 +557,7 @@ export function CircularStreakCalendar({
           <ChevronLeft size={16} />
         </button>
         <span className="min-w-44 text-center text-[11px] font-medium uppercase tracking-[0.2em] text-[var(--text-faint)]">
-          {format(new Date(Date.UTC(year, month, 1)), "MMMM 'de' yyyy", { locale: ptBR })}
+          {format(new Date(year, month, 1), "MMMM 'de' yyyy", { locale: ptBR })}
         </span>
         <button
           type="button"

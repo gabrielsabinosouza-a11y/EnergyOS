@@ -3536,7 +3536,8 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
 /* Glass panel with a slowly travelling LED ring (violet → blue → cyan),
    same masked-border technique as .chat-led-border. */
 .premium-menu-panel {
-  position: relative;
+  /* No position here: Tailwind's fixed/md:absolute utilities must win.
+     An unlayered `position` would override them and take layout space. */
   isolation: isolate;
   border-radius: 22px;
 }

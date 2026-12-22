@@ -13,6 +13,11 @@ import type { DashboardSnapshotResponse } from "@/lib/db/dashboard";
 import { api } from "@/lib/api-client";
 import { todayIso, weekStartIso } from "@/lib/db/dates";
 import { DailyQuestsProvider, useDailyQuests } from "@/lib/quest-store";
+
+// Dev-only: mirrors api-client's bypass header so raw /api/dashboard fetches
+// authenticate via DEV_PROFILE_ID when NEXT_PUBLIC_DEV_AUTH_BYPASS=true.
+const DEV_AUTH_BYPASS_HEADERS =
+  process.env.NEXT_PUBLIC_DEV_AUTH_BYPASS === "true" ? { "x-dev-auth-bypass": "1" } : {};
 import { GoalsCard } from "@/components/dashboard/goals-card";
 import type { GoalDraft } from "@/components/dashboard/goals-modals";
 import { KanbanBoard } from "@/components/dashboard/kanban-board";
@@ -209,7 +214,7 @@ function DashboardContent() {
     try {
       const token = await user?.getIdToken();
       const res = await fetch("/api/dashboard", {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: { ...DEV_AUTH_BYPASS_HEADERS, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       });
       if (!res.ok) throw new Error();
       const data = (await res.json()) as DashboardSnapshotResponse;
@@ -228,7 +233,7 @@ function DashboardContent() {
     user.getIdToken().then((token) => {
       if (cancelled) return;
       Promise.allSettled([
-        fetch("/api/dashboard", { headers: { Authorization: `Bearer ${token}` } })
+        fetch("/api/dashboard", { headers: { ...DEV_AUTH_BYPASS_HEADERS, Authorization: `Bearer ${token}` } })
           .then((r) => r.ok ? r.json() : Promise.reject())
           .then((data) => { if (!cancelled) { setSnapshot(data); } })
           .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, metrics: t("dashboard.errorLoadMetrics", "Nao foi possivel carregar as medias.") })); }),
