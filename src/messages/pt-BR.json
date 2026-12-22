@@ -751,6 +751,12 @@
     "timeOptional": "Hora (opcional)",
     "quickAddPlaceholder": "Adicionar tarefa ou evento...",
     "goalDeadlineBadge": "PRAZO DA META",
+    "goalProgress": "Progresso de",
+    "goalCompleted": "Meta concluída!",
+    "goalReopened": "Meta reaberta.",
+    "goalToggleError": "Não foi possível atualizar a meta.",
+    "noActiveGoals": "Nenhuma meta ativa.",
+    "noDoneItems": "Nenhum item concluído ainda.",
     "openInGoogleCalendar": "Abrir no Google Calendar",
     "allDay": "Dia inteiro",
     "noEntriesSuffix": "Adicione um marco, evento ou tarefa abaixo.",
@@ -760,6 +766,7 @@
     "filter": {
       "done": "Feitas",
       "pending": "Ativas",
+      "goals": "Metas",
       "all": "Todas"
     },
     "filterItems": "Filtrar itens",

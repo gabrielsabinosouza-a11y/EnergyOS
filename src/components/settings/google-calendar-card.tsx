@@ -59,7 +59,14 @@ export function GoogleCalendarCard() {
     setBusy("connect");
     try {
       const { url } = await api.getCalendarConnectUrl();
-      window.location.assign(url);
+      // Tauri shell: window.location.assign is blocked for external URLs —
+      // hand off to the system browser via the shell plugin (same as premium-menu).
+      if (typeof window !== "undefined" && "__TAURI__" in window) {
+        const { open } = await import("@tauri-apps/plugin-shell");
+        await open(url);
+      } else {
+        window.location.assign(url);
+      }
     } catch {
       setNotice({ ok: false, text: t("premiumQuickPanel.calendarSync.unavailable", "Google Calendar is temporarily unavailable. Please try again later.") });
       setBusy(null);

@@ -751,6 +751,12 @@
     "timeOptional": "Time (optional)",
     "quickAddPlaceholder": "Add task or event...",
     "goalDeadlineBadge": "GOAL DEADLINE",
+    "goalProgress": "Progress of",
+    "goalCompleted": "Goal completed!",
+    "goalReopened": "Goal reopened.",
+    "goalToggleError": "Could not update the goal.",
+    "noActiveGoals": "No active goals.",
+    "noDoneItems": "No completed items yet.",
     "openInGoogleCalendar": "Open in Google Calendar",
     "allDay": "All day",
     "noEntriesSuffix": "Add a milestone, event or task below.",
@@ -760,6 +766,7 @@
     "filter": {
       "done": "Done",
       "pending": "Active",
+      "goals": "Goals",
       "all": "All"
     },
     "filterItems": "Filter items",

@@ -46,10 +46,15 @@ export async function GET(request: NextRequest) {
       ? null
       : existing?.refresh_token_enc ?? null;
     await upsertConnection(profileId, tokens, reusableRefreshToken);
-    void runSync(profileId).catch(() => {});
+    void runSync(profileId).catch((error) => {
+      console.error(`[calendar-callback] initial sync failed: ${String(error).slice(0, 200)}`);
+    });
     return back("connected");
-  } catch {
-    console.error("[calendar-callback] OAuth token exchange or connection setup failed.");
+  } catch (error) {
+    // Log seguro: mensagens de exchangeCode/upsertConnection trazem só códigos
+    // de erro do Google e nomes de constraint — nunca tokens ou segredos.
+    const detail = String(error instanceof Error ? error.message : error).slice(0, 200);
+    console.error(`[calendar-callback] OAuth token exchange or connection setup failed: ${detail}`);
     return back("error:exchange_failed");
   }
 }

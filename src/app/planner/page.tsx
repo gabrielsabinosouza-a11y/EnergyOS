@@ -2,8 +2,9 @@
 import { MonthlyWeeksOverview } from "@/components/planning/MonthlyWeeksOverview";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { WeeklyPlan, WeeklyPlanItem, Category, PlanRepeatType } from "@/types";
+import type { WeeklyPlan, WeeklyPlanItem, Category, Goal, PlanRepeatType } from "@/types";
 import { api } from "@/lib/api-client";
+import type { GoalLogAction } from "@/lib/db/goal-logs";
 import {
   addDays,
   addMonths,
@@ -131,6 +132,11 @@ function monthGridRange(month: { start: string; end: string }) {
   return { start: weekRange(month.start).start, end: weekRange(month.end).end };
 }
 
+/** Mesma regra do card "Metas Ativas": concluída quando o progresso alcança o alvo. */
+function isGoalDone(goal: Goal): boolean {
+  return goal.targetValue > 0 && goal.currentValue >= goal.targetValue;
+}
+
 export default function PlanningPage() {
   const { user } = useAuthRedirect({ ifGuest: "/" });
   const { t } = useLanguage();
@@ -142,7 +148,8 @@ export default function PlanningPage() {
   const tasksRef = useRef(tasks);
   const mutationVersion = useRef(0);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [goalDeadlines, setGoalDeadlines] = useState<Array<{ date: string; title: string }>>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const goalsRef = useRef(goals);
   const [goalDeadlinesError, setGoalDeadlinesError] = useState<string | null>(null);
   const [plansError, setPlansError] = useState<string | null>(null);
   const [googleEvents, setGoogleEvents] = useState<GoogleCalendarEvent[]>([]);
@@ -171,6 +178,11 @@ export default function PlanningPage() {
     const next = updater(tasksRef.current);
     tasksRef.current = next;
     setTasks(next);
+  }, []);
+  const updateGoalState = useCallback((updater: (current: Goal[]) => Goal[]) => {
+    const next = updater(goalsRef.current);
+    goalsRef.current = next;
+    setGoals(next);
   }, []);
   const announce = useCallback((message: string, error = false) => setFeedback({ message, error }), []);
   const month = useMemo(() => monthRange(planningDate), [planningDate]);
@@ -249,13 +261,15 @@ export default function PlanningPage() {
     if (!user || (view !== "month" && view !== "year")) return;
     let current = true;
     api.getGoals()
-      .then((goals) => {
+      .then((bundles) => {
         if (!current) return;
-        setGoalDeadlines(
-          goals.flatMap(({ goal }) => goal.deadline && !goal.completedAt
-            ? [{ date: goal.deadline, title: goal.title }]
-            : []),
-        );
+        // Mesma fonte do card "Metas Ativas" do Dashboard (/api/goals): guarda
+        // as metas completas para o painel do dia e para os marcadores do ano.
+        const loadedGoals = Array.isArray(bundles)
+          ? bundles.flatMap((bundle) => (bundle?.goal ? [bundle.goal] : []))
+          : [];
+        goalsRef.current = loadedGoals;
+        setGoals(loadedGoals);
         setGoalDeadlinesError(null);
       })
       .catch(() => {
@@ -263,6 +277,15 @@ export default function PlanningPage() {
       });
     return () => { current = false; };
   }, [user, view]);
+
+  // Prazos ativos derivados da mesma lista de metas (atualiza ao concluir/reabrir).
+  const goalDeadlines = useMemo(
+    () =>
+      goals.flatMap((goal) =>
+        goal.deadline && !isGoalDone(goal) ? [{ date: goal.deadline, title: goal.title }] : [],
+      ),
+    [goals],
+  );
 
   // Auto-schedule reminders for all plans
   useEffect(() => {
@@ -692,6 +715,67 @@ export default function PlanningPage() {
     }
   }, [announce, togglePlan]);
 
+  /**
+   * Check-off direto de meta no painel do planejador. Persiste pelo mesmo
+   * endpoint dos cards "Metas Ativas" (POST /api/goal-logs) e mantém o estado
+   * otimista local — o servidor devolve o progresso real derivado dos logs.
+   */
+  const toggleGoalCompleted = useCallback(async (goal: Goal) => {
+    const goalId = goal.id;
+    const previous = goalsRef.current.find((item) => item.id === goalId) ?? goal;
+    const done = isGoalDone(previous);
+    const action: GoalLogAction = done ? "reset" : "set";
+    const optimisticValue = done ? 0 : previous.targetValue;
+
+    updateGoalState((current) =>
+      current.map((item) =>
+        item.id === goalId
+          ? {
+              ...item,
+              currentValue: optimisticValue,
+              completedAt: optimisticValue >= item.targetValue
+                ? item.completedAt ?? new Date().toISOString()
+                : null,
+            }
+          : item,
+      ),
+    );
+
+    try {
+      const result = await api.postGoalLog({
+        goalId,
+        action,
+        ...(done ? {} : { amount: previous.targetValue }),
+      });
+      if (result.goal) {
+        updateGoalState((current) =>
+          current.map((item) => (item.id === goalId ? { ...item, ...result.goal } : item)),
+        );
+      }
+      if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
+        setRewardModal({
+          xp: result.xpAwarded,
+          baseXp: result.xpAwarded,
+          coins: result.coinsAwarded,
+        });
+        announce(`+${result.xpAwarded} XP ${t("planner.rewardAnd", "e")} +${result.coinsAwarded} ${t("planner.coins", "moedas")}!`);
+        window.dispatchEvent(new Event("energyos:achievements-changed"));
+      } else if (done) {
+        announce(t("planner.goalReopened", "Meta reaberta."));
+      } else {
+        announce(t("planner.goalCompleted", "Meta concluída!"));
+      }
+    } catch (error) {
+      updateGoalState((current) =>
+        current.map((item) => (item.id === goalId ? previous : item)),
+      );
+      announce(
+        error instanceof Error ? error.message : t("planner.goalToggleError", "Não foi possível atualizar a meta."),
+        true,
+      );
+    }
+  }, [announce, t, updateGoalState]);
+
   const requestDelete = useCallback((plan: WeeklyPlanItem) => {
     setDeleteTarget(plan);
     setDeleteError(null);
@@ -883,9 +967,12 @@ export default function PlanningPage() {
                   plans={yearTasks}
                   googleEvents={googleEvents}
                   milestones={goalDeadlines}
+                  goals={goals}
+                  goalDeadlinesError={goalDeadlinesError}
                   selectedDate={selectedDate}
                   onSelectDate={setSelectedDate}
                   onToggleCompleted={handleToggleCompleted}
+                  onToggleGoal={toggleGoalCompleted}
                   onEditPlan={openEdit}
                   onDeletePlan={requestDelete}
                   onQuickAdd={quickAddPlan}

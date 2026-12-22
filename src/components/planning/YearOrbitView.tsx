@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useReducedMotion } from "framer-motion";
 import { ChevronLeft, ChevronRight, LocateFixed, Orbit, Zap } from "lucide-react";
-import type { WeeklyPlanItem } from "@/types";
+import type { Goal, WeeklyPlanItem } from "@/types";
 import {
   addDays,
   isoKey,
@@ -33,11 +33,16 @@ interface YearOrbitViewProps {
   year: number;
   plans: WeeklyPlanItem[];
   googleEvents?: GoogleCalendarEvent[];
-  /** Goal deadlines shown as read-only milestone nodes/items. */
+  /** Goal deadlines shown as milestone nodes on the orbit. */
   milestones?: OrbitMilestone[];
+  /** Full goal list from /api/goals — same data as Dashboard's "Metas Ativas". */
+  goals?: Goal[];
+  goalDeadlinesError?: string | null;
   selectedDate: string;
   onSelectDate: (date: string) => void;
   onToggleCompleted?: (plan: WeeklyPlanItem, completed: boolean) => Promise<void>;
+  /** Toggle a goal directly from the day panel (same endpoint as the Dashboard). */
+  onToggleGoal?: (goal: Goal) => Promise<void> | void;
   onEditPlan?: (plan: WeeklyPlanItem) => void;
   onDeletePlan?: (plan: WeeklyPlanItem) => void;
   onQuickAdd?: (input: { date: string; title: string; startTime?: string | null; chip: OrbitChip }) => Promise<void>;
@@ -158,9 +163,12 @@ export function YearOrbitView({
   plans,
   googleEvents,
   milestones = [],
+  goals = [],
+  goalDeadlinesError = null,
   selectedDate,
   onSelectDate,
   onToggleCompleted,
+  onToggleGoal,
   onEditPlan,
   onDeletePlan,
   onQuickAdd,
@@ -226,7 +234,6 @@ export function YearOrbitView({
   );
 
   const dayPlans = useMemo(() => plans.filter((p) => p.planDate === selectedDate), [plans, selectedDate]);
-  const dayMilestones = useMemo(() => milestones.filter((m) => m.date === selectedDate), [milestones, selectedDate]);
   const dayGoogle = useMemo(
     () => (googleEvents ?? []).filter((ev) => isoToPlanDate(ev.startAt) === selectedDate),
     [googleEvents, selectedDate],
@@ -1210,10 +1217,12 @@ export function YearOrbitView({
         <YearOrbitPanel
           date={selectedDate}
           items={dayPlans}
-          milestones={dayMilestones}
+          goals={goals}
+          goalsError={goalDeadlinesError}
           googleItems={dayGoogle}
           onSelectDate={onSelectDate}
           onToggleCompleted={onToggleCompleted}
+          onToggleGoal={onToggleGoal}
           onEditPlan={onEditPlan}
           onDeletePlan={onDeletePlan}
           onQuickAdd={onQuickAdd}

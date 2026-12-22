@@ -3335,6 +3335,32 @@ html.season-layer-hidden .season-snow { animation-play-state: paused; }
 .orb-task:hover .orb-task-del { opacity: 1; }
 .orb-task-del:hover { color: #fb7185; background: rgba(251, 113, 133, 0.12); }
 
+/* Goal rows synced with Dashboard "Metas Ativas" */
+.orb-goal { align-items: flex-start; }
+.orb-goal-body { cursor: default; gap: 3px; }
+.orb-goal.done {
+  border-color: rgba(107, 255, 184, 0.28);
+  background: rgba(107, 255, 184, 0.05);
+}
+.orb-goal .orb-check:disabled { cursor: wait; opacity: 0.7; }
+.orb-goal-deadline { letter-spacing: 0.08em; }
+.orb-goal-deadline.overdue { color: #fb7185; }
+.orb-goal-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.orb-goal-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
 /* Add form */
 .orb-add-form {
   display: flex;

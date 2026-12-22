@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildAuthUrl, googleAccountChanged, GOOGLE_CALENDAR_SCOPES, isGoogleOAuthConfigured, missingGoogleOAuthVariables, stableGoogleEventId } from "./calendar-sync";
+import { buildAuthUrl, googleAccountChanged, GOOGLE_CALENDAR_SCOPES, isGoogleOAuthConfigured, missingGoogleOAuthVariables, planOccurrenceKey, stableGoogleEventId } from "./calendar-sync";
 
 test("OAuth configuration requires all secrets and validates the encryption key shape", () => {
   const names = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI", "GOOGLE_TOKEN_ENC_KEY", "GOOGLE_OAUTH_STATE_SECRET"] as const;
@@ -58,4 +58,25 @@ test("push event IDs are stable and Google account switching requires disconnect
   assert.equal(googleAccountChanged("old@example.com", undefined), true);
   assert.equal(googleAccountChanged(null, "new@example.com"), false);
   assert.equal(googleAccountChanged(null, "new@example.com", true), true);
+});
+
+test("planOccurrenceKey is unique per series occurrence date and stable", () => {
+  const base = { id: 7, seriesId: 3, planDate: "2026-12-25" } as Parameters<typeof planOccurrenceKey>[0];
+  // Séries sem occurrence row compartilham seriesId — a data desempata.
+  assert.equal(planOccurrenceKey(base), "3:2026-12-25");
+  assert.notEqual(
+    planOccurrenceKey({ ...base, planDate: "2026-12-26" }),
+    planOccurrenceKey(base),
+  );
+  assert.notEqual(
+    planOccurrenceKey({ ...base, seriesId: 4 }),
+    planOccurrenceKey(base),
+  );
+  // Planos avulsos (seriesId null) caem no id legado.
+  assert.equal(
+    planOccurrenceKey({ ...base, seriesId: null, id: 42 }),
+    "42",
+  );
+  // Sem planDate cai no id legado (esses itens são filtrados antes do push).
+  assert.equal(planOccurrenceKey({ ...base, planDate: undefined }), "7");
 });

@@ -1,4 +1,5 @@
 import pool from "./db";
+import type { PoolClient } from "pg";
 import { createHash } from "crypto";
 import { parseProfileId } from "./db/validation";
 import { encryptSecret, decryptSecret } from "@/lib/calendar-crypto";
@@ -25,6 +26,32 @@ const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
 const GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke";
 const CALENDAR_API = "https://www.googleapis.com/calendar/v3";
 const USERINFO_API = "https://openidconnect.googleapis.com/v1/userinfo";
+
+/** fetch com retry exponencial para 429 (rate limit) — honesto Retry-After. */
+async function calendarFetch(input: string, init?: RequestInit): Promise<Response> {
+  let res = await fetch(input, init);
+  for (let attempt = 0; attempt < 2 && res.status === 429; attempt++) {
+    const retryAfter = Number(res.headers.get("retry-after"));
+    const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(retryAfter * 1000, 10_000)
+      : 1000 * 2 ** attempt;
+    await new Promise((r) => setTimeout(r, delayMs));
+    res = await fetch(input, init);
+  }
+  return res;
+}
+
+/** Executa tasks com concorrência limitada (Google Calendar API v3 não tem batch). */
+async function mapWithConcurrency<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let index = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (index < items.length) {
+      const item = items[index++];
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
 
 /** Read own primary events and manage events in the app-created calendar. */
 export const GOOGLE_CALENDAR_SCOPES = [
@@ -98,7 +125,7 @@ export async function exchangeCode(code: string): Promise<{
 }> {
   const { clientId, clientSecret, redirectUri } = googleOAuthConfig();
   if (!clientId || !clientSecret || !redirectUri) throw new Error("Google OAuth não configurado.");
-  const res = await fetch(GOOGLE_TOKEN, {
+  const res = await calendarFetch(GOOGLE_TOKEN, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -110,10 +137,13 @@ export async function exchangeCode(code: string): Promise<{
     }),
   });
   const data = (await res.json()) as {
-    access_token?: string; refresh_token?: string; expires_in?: number; error?: string;
+    access_token?: string; refresh_token?: string; expires_in?: number;
+    error?: string; error_description?: string;
   };
   if (!res.ok || !data.access_token) {
-    throw new Error(`Falha na troca do código Google: ${data.error ?? res.status}`);
+    // error_description do Google não contém segredos — seguro para log.
+    const detail = data.error_description ? ` (${data.error_description.slice(0, 120)})` : "";
+    throw new Error(`Falha na troca do código Google: ${data.error ?? res.status}${detail}`);
   }
   let email: string | undefined;
   try {
@@ -243,7 +273,7 @@ async function validAccessToken(conn: CalendarConnection): Promise<string> {
   if (stillValid) return decryptSecret(conn.access_token_enc!);
   if (!clientId || !clientSecret) throw new Error("Google OAuth não configurado.");
   const refreshToken = decryptSecret(conn.refresh_token_enc);
-  const res = await fetch(GOOGLE_TOKEN, {
+  const res = await calendarFetch(GOOGLE_TOKEN, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -271,7 +301,7 @@ async function validAccessToken(conn: CalendarConnection): Promise<string> {
 
 async function ensureEnergyOSCalendar(conn: CalendarConnection, accessToken: string): Promise<string> {
   if (conn.calendar_id) return conn.calendar_id;
-  const res = await fetch(`${CALENDAR_API}/calendars`, {
+  const res = await calendarFetch(`${CALENDAR_API}/calendars`, {
     method: "POST",
     headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
     body: JSON.stringify({ summary: "energyOS", description: "Eventos criados pelo energyOS" }),
@@ -327,17 +357,62 @@ export function stableGoogleEventId(profileId: string, itemId: string | number):
   return createHash("sha256").update(`${profileId}:${itemId}`).digest("hex").slice(0, 40);
 }
 
+/**
+ * Chave estável por ocorrência de plano. Itens de série sem linha em
+ * weekly_plan_occurrences recebem id = seriesId (ver mapRangeOccurrenceItem),
+ * então várias ocorrências futuras compartilhariam o mesmo id e colapsariam
+ * em um único evento. seriesId:planDate é único por data e estável entre syncs.
+ */
+export function planOccurrenceKey(item: WeeklyPlanItem): string {
+  return item.seriesId != null && item.planDate
+    ? `${item.seriesId}:${item.planDate}`
+    : String(item.id);
+}
+
 function desiredEventBody(item: WeeklyPlanItem, profileId: string) {
   const times = planToEventTime(item);
   const completed = !!item.completedAt;
   return {
-    id: stableGoogleEventId(profileId, item.id),
+    id: stableGoogleEventId(profileId, planOccurrenceKey(item)),
     summary: `${completed ? "✓ " : ""}${item.title}`,
     description: item.note ?? undefined,
     ...times,
-    extendedProperties: { private: { energyos_item: `${item.id}`, energyos_completed: completed ? "1" : "0" } },
+    extendedProperties: { private: { energyos_item: planOccurrenceKey(item), energyos_completed: completed ? "1" : "0" } },
     reminders: { useDefault: false, overrides: [] },
   };
+}
+
+async function createGoogleEvent(
+  accessToken: string,
+  calendarId: string,
+  body: Record<string, unknown>,
+  eventId: string,
+): Promise<GoogleEvent> {
+  let res = await calendarFetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 409) {
+    res = await calendarFetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}`, {
+      method: "PATCH",
+      headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+  if (!res.ok) throw new Error(`events.insert ${res.status}`);
+  return (await res.json()) as GoogleEvent;
+}
+
+async function recordSyncedMapping(profileId: string, occurrenceKey: string, ev: GoogleEvent): Promise<void> {
+  await pool.query(
+    `insert into calendar_event_map (profile_id, energyos_kind, energyos_id, google_event_id, google_ical_uid, direction, status, updated_at)
+     values ($1, 'weekly_plan', $2, $3, $4, 'push', 'synced', now())
+     on conflict (profile_id, energyos_kind, energyos_id)
+     do update set google_event_id = excluded.google_event_id, google_ical_uid = excluded.google_ical_uid,
+                   status = 'synced', last_error = null, updated_at = now()`,
+    [profileId, occurrenceKey, ev.id, ev.iCalUID ?? null],
+  );
 }
 
 async function pushReconcile(conn: CalendarConnection, accessToken: string, calendarId: string): Promise<void> {
@@ -351,7 +426,7 @@ async function pushReconcile(conn: CalendarConnection, accessToken: string, cale
   const desired = new Map<string, WeeklyPlanItem>();
   for (const item of items) {
     if (!item.planDate) continue; // sem data → não vira evento no Google
-    desired.set(`weekly_plan:${item.id}`, item);
+    desired.set(`weekly_plan:${planOccurrenceKey(item)}`, item);
   }
 
   const mapRes = await pool.query<{ energyos_id: string; google_event_id: string; status: string }>(
@@ -361,54 +436,38 @@ async function pushReconcile(conn: CalendarConnection, accessToken: string, cale
   );
   const mapped = new Map(mapRes.rows.map((r) => [`weekly_plan:${r.energyos_id}`, r]));
 
-  // Criar/atualizar.
-  for (const [key, item] of desired) {
+  // Criar/atualizar — concorrência limitada (API v3 não tem batch; sequencial
+  // faria centenas de chamadas uma a uma em contas com muitos planos).
+  await mapWithConcurrency([...desired.entries()], 6, async ([key, item]) => {
     const existing = mapped.get(key);
     const body = desiredEventBody(item, conn.profile_id);
+    const occurrenceKey = planOccurrenceKey(item);
     try {
       if (!existing || existing.status === "deleted" || existing.google_event_id.startsWith("pending-")) {
-        const eventId = stableGoogleEventId(conn.profile_id, item.id);
-        let res = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-          body: JSON.stringify(body),
-        });
-        if (res.status === 409) {
-          res = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}`, {
-            method: "PATCH",
-            headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
-            body: JSON.stringify(body),
-          });
-        }
-        if (!res.ok) throw new Error(`events.insert ${res.status}`);
-        const ev = (await res.json()) as GoogleEvent;
-        await pool.query(
-          `insert into calendar_event_map (profile_id, energyos_kind, energyos_id, google_event_id, google_ical_uid, direction, status, updated_at)
-           values ($1, 'weekly_plan', $2, $3, $4, 'push', 'synced', now())
-           on conflict (profile_id, energyos_kind, energyos_id)
-           do update set google_event_id = excluded.google_event_id, google_ical_uid = excluded.google_ical_uid,
-                         status = 'synced', last_error = null, updated_at = now()`,
-          [conn.profile_id, String(item.id), ev.id, ev.iCalUID ?? null],
-        );
+        const eventId = stableGoogleEventId(conn.profile_id, occurrenceKey);
+        const ev = await createGoogleEvent(accessToken, calendarId, body, eventId);
+        await recordSyncedMapping(conn.profile_id, occurrenceKey, ev);
       } else {
-        const res = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(existing.google_event_id)}`, {
+        const res = await calendarFetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(existing.google_event_id)}`, {
           method: "PATCH",
           headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
           body: JSON.stringify(body),
         });
         if (res.status === 404 || res.status === 410) {
-          // Evento sumiu no Google → recria.
+          // Evento sumiu no Google → recria na hora (não espera o próximo sync).
           await pool.query(`update calendar_event_map set status = 'deleted', updated_at = now()
             where profile_id = $1 and energyos_kind = 'weekly_plan' and energyos_id = $2`,
-            [conn.profile_id, String(item.id)]);
-          continue;
+            [conn.profile_id, occurrenceKey]);
+          const ev = await createGoogleEvent(accessToken, calendarId, body, stableGoogleEventId(conn.profile_id, occurrenceKey));
+          await recordSyncedMapping(conn.profile_id, occurrenceKey, ev);
+        } else {
+          if (!res.ok) throw new Error(`events.patch ${res.status}`);
+          await pool.query(
+            `update calendar_event_map set status = 'synced', last_error = null, updated_at = now()
+             where profile_id = $1 and energyos_kind = 'weekly_plan' and energyos_id = $2`,
+            [conn.profile_id, occurrenceKey],
+          );
         }
-        if (!res.ok) throw new Error(`events.patch ${res.status}`);
-        await pool.query(
-          `update calendar_event_map set status = 'synced', last_error = null, updated_at = now()
-           where profile_id = $1 and energyos_kind = 'weekly_plan' and energyos_id = $2`,
-          [conn.profile_id, String(item.id)],
-        );
       }
     } catch (error) {
       await pool.query(
@@ -416,16 +475,16 @@ async function pushReconcile(conn: CalendarConnection, accessToken: string, cale
          values ($1, 'weekly_plan', $2, $3, 'push', 'error', $4, now())
          on conflict (profile_id, energyos_kind, energyos_id)
          do update set status = 'error', last_error = excluded.last_error, updated_at = now()`,
-        [conn.profile_id, String(item.id), existing?.google_event_id ?? `pending-${item.id}`, String(error).slice(0, 300)],
+        [conn.profile_id, occurrenceKey, existing?.google_event_id ?? `pending-${occurrenceKey}`, String(error).slice(0, 300)],
       ).catch(() => {});
     }
-  }
+  });
 
   // Deletar o que não existe mais no energyOS.
-  for (const [key, row] of mapped) {
-    if (desired.has(key) || row.status === "deleted") continue;
+  const toDelete = [...mapped.entries()].filter(([key, row]) => !desired.has(key) && row.status !== "deleted");
+  await mapWithConcurrency(toDelete, 6, async ([key, row]) => {
     try {
-      const res = await fetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(row.google_event_id)}`, {
+      const res = await calendarFetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(row.google_event_id)}`, {
         method: "DELETE",
         headers: { authorization: `Bearer ${accessToken}` },
       });
@@ -442,7 +501,7 @@ async function pushReconcile(conn: CalendarConnection, accessToken: string, cale
         [conn.profile_id, key.slice("weekly_plan:".length), String(error).slice(0, 200)],
       ).catch(() => {});
     }
-  }
+  });
 }
 
 async function pullEvents(
@@ -460,7 +519,7 @@ async function pullEvents(
     params.set("timeMax", new Date(Date.now() + 366 * 86400_000).toISOString());
   }
   if (pageToken) params.set("pageToken", pageToken);
-  const res = await fetch(`${CALENDAR_API}/calendars/primary/events?${params}`, {
+  const res = await calendarFetch(`${CALENDAR_API}/calendars/primary/events?${params}`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
   if (res.status === 410 && initialSyncToken) {
@@ -539,6 +598,28 @@ export async function runSync(profileId: string, opts?: { force?: boolean }): Pr
     return { ok: false, error: "premium_required" };
   }
   if (!conn.sync_enabled && !opts?.force) return { ok: false, error: "paused" };
+
+  // Mutex por perfil: syncs concorrentes (ex.: GET /api/calendar/events em
+  // abas paralelas) não devem rodar push/pull ao mesmo tempo.
+  let lockClient: PoolClient;
+  try {
+    lockClient = await pool.connect();
+  } catch (error) {
+    console.error(`[calendar-sync] profile=${profileId} sync_failed: ${String(error).slice(0, 200)}`);
+    return { ok: false, error: "sync_failed" };
+  }
+  let locked = false;
+  try {
+    const lockRes = await lockClient.query<{ pg_try_advisory_lock: boolean }>(
+      `select pg_try_advisory_lock(hashtext($1))`,
+      [`calendar-sync:${profileId}`],
+    );
+    locked = lockRes.rows[0]?.pg_try_advisory_lock === true;
+    if (!locked) return { ok: false, error: "sync_in_progress" };
+  } catch {
+    // Se o advisory lock falhar, seguimos sem ele — melhor que bloquear o sync.
+  }
+
   try {
     const accessToken = await validAccessToken(conn);
     const calendarId = await ensureEnergyOSCalendar(conn, accessToken);
@@ -554,11 +635,18 @@ export async function runSync(profileId: string, opts?: { force?: boolean }): Pr
     return { ok: true };
   } catch (error) {
     const code = isReconnectRequired(error) ? "reconnect_required" : "sync_failed";
+    const message = String(error instanceof Error ? error.message : error).slice(0, 200);
+    console.error(`[calendar-sync] profile=${profileId} ${code}: ${message}`);
     await pool.query(
       `update calendar_connections set last_sync_error = $2, updated_at = now() where profile_id = $1`,
       [profileId, code],
     ).catch(() => {});
     return { ok: false, error: code };
+  } finally {
+    if (locked) {
+      await lockClient.query(`select pg_advisory_unlock(hashtext($1))`, [`calendar-sync:${profileId}`]).catch(() => {});
+    }
+    lockClient.release();
   }
 }
 
