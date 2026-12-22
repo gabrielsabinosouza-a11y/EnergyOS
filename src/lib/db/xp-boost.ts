@@ -153,6 +153,10 @@ export async function purchaseXpBoost(
         console.error("[xp-boost] Failed to rollback purchase transaction:", rollbackError);
       }
     }
+    const pgError = error as { code?: string; constraint?: string };
+    if (pgError?.code === "23514" && pgError?.constraint === "user_potions_quantity_check") {
+      throw new ConflictError("Você já possui o máximo de poções.");
+    }
     throw error;
   } finally {
     client.release();
