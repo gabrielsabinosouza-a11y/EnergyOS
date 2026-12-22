@@ -64,7 +64,6 @@
     0 0 70px color-mix(in srgb, var(--accent) 10%, transparent),
     inset 0 1px 0 rgb(255 255 255 / 12%),
     inset 0 -1px 0 color-mix(in srgb, var(--accent) 12%, transparent);
-  transform-style: preserve-3d;
 }
 
 .panel::after {
@@ -107,7 +106,6 @@
   box-shadow: 8px 0 26px rgb(0 0 0 / 16%), inset -1px 0 rgb(255 255 255 / 3%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   backdrop-filter: blur(18px) saturate(140%);
-  transform: translateZ(18px);
 }
 
 .expandButton,
@@ -159,7 +157,7 @@
 }
 
 .railContact:hover {
-  transform: translateY(-2px) translateZ(8px);
+  transform: translateY(-2px);
   border-color: var(--border-strong);
   background: var(--bg-surface-hover);
 }
@@ -227,14 +225,14 @@
   backdrop-filter: blur(22px) saturate(145%);
   opacity: 0;
   pointer-events: none;
-  transform: translateX(-8px) translateZ(24px);
+  transform: translateX(-8px);
   transition: opacity .16s ease, transform .18s ease;
 }
 
 .expandedContactsOpen {
   opacity: 1;
   pointer-events: auto;
-  transform: translateX(0) translateZ(24px);
+  transform: translateX(0);
 }
 
 .listHeader,
@@ -298,7 +296,7 @@
 }
 
 .friendRow:hover {
-  transform: translateY(-1px) translateZ(5px);
+  transform: translateY(-1px);
   border-color: var(--border-subtle);
   background: var(--bg-surface-hover);
   box-shadow: 0 6px 18px rgb(0 0 0 / 16%);

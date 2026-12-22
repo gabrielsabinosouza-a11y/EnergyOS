@@ -14,7 +14,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ChevronRight, Menu, MessageCircle, UsersRound, X } from "lucide-react";
 import { AvatarWithFrame } from "@/components/avatar";
 import { DirectMessageConversation } from "@/components/chat/direct-message-conversation";
@@ -138,10 +138,6 @@ export function SocialChatProvider({ children }: { children: ReactNode }) {
   const focusReturnRef = useRef<HTMLElement | null>(null);
   const historyEntryRef = useRef(false);
   const reduced = useReducedMotion() ?? false;
-  const tiltX = useMotionValue(0);
-  const tiltY = useMotionValue(0);
-  const springX = useSpring(tiltX, { stiffness: 220, damping: 28 });
-  const springY = useSpring(tiltY, { stiffness: 220, damping: 28 });
 
   const setFriends: Dispatch<SetStateAction<FriendSummary[]>> = useCallback((update) => {
     setFriendsState((current) => typeof update === "function" ? update(current) : update);
@@ -180,7 +176,7 @@ export function SocialChatProvider({ children }: { children: ReactNode }) {
     setSelectedFriend(null);
     setExpanded(false);
     setOpen(true);
-  }, [setContactsError, setOpen, startHistoryEntry]);
+  }, [setOpen, startHistoryEntry]);
 
   const openConversation = useCallback((friend: FriendSummary, trigger?: HTMLElement | null) => {
     if (!openRef.current) {
@@ -300,18 +296,6 @@ export function SocialChatProvider({ children }: { children: ReactNode }) {
     }
   }, [setFriends]);
 
-  const handlePointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    if (reduced || event.pointerType !== "mouse") return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    tiltY.set(((event.clientX - rect.left) / rect.width - 0.5) * 6);
-    tiltX.set(-((event.clientY - rect.top) / rect.height - 0.5) * 6);
-  }, [reduced, tiltX, tiltY]);
-
-  const resetTilt = useCallback(() => {
-    tiltX.set(0);
-    tiltY.set(0);
-  }, [tiltX, tiltY]);
-
   const sortedFriends = [...friends].sort((a, b) => (
     Number(isActive(b, now)) - Number(isActive(a, now)) ||
     Number(b.unreadCount > 0) - Number(a.unreadCount > 0) ||
@@ -360,21 +344,14 @@ export function SocialChatProvider({ children }: { children: ReactNode }) {
                 tabIndex={-1}
                 className={`${styles.panel} panel`}
                 data-chat-selected={selectedFriend ? "true" : "false"}
-                style={{
-                  transformPerspective: 1100,
-                  rotateX: springX,
-                  rotateY: springY,
-                }}
-                initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94, rotateX: 2, y: 18 }}
-                animate={{ opacity: 1, scale: 1, rotateX: 0, rotateY: 0, y: 0 }}
+                initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 18 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={reduced
                   ? { opacity: 0, transition: { duration: 0.12 } }
-                  : { opacity: 0, scale: 0.97, rotateX: -1, y: 12, transition: { duration: 0.16, ease: "easeOut" } }}
+                  : { opacity: 0, scale: 0.97, y: 12, transition: { duration: 0.16, ease: "easeOut" } }}
                 transition={reduced
                   ? { duration: 0.12 }
                   : { type: "spring", stiffness: 220, damping: 26, mass: 0.85 }}
-                onPointerMove={handlePointerMove}
-                onPointerLeave={resetTilt}
                 onMouseDown={(event) => event.stopPropagation()}
               >
                 <div className={styles.topHighlight} aria-hidden />
