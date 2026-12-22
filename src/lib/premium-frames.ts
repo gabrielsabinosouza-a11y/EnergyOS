@@ -1,3 +1,13 @@
+/**
+ * Single source of truth for Premium avatar frames.
+ *
+ * Every id listed here is automatically upgraded by `resolveFrameAsset` in
+ * components/avatar.tsx to the Premium overlay treatment: the frame renders
+ * on top of the profile photo, fits the avatar circle 1:1, and gets the
+ * Premium neon glow/halo across the whole app. To add a new Premium frame,
+ * add its id + image URL here (and seed it in avatar_decorations); no
+ * per-component changes are needed.
+ */
 export const PREMIUM_FRAME_IDS = [
   "frame_hotel",
   "frame_palm",

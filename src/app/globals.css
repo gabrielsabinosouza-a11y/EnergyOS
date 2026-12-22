@@ -124,6 +124,31 @@
   50% { transform: scale(1.03); }
 }
 
+/* Premium avatar frames: neon halo glow that breathes while the frame art
+   stays layered on top of the profile photo. */
+.avatar-frame-premium {
+  filter: drop-shadow(0 0 2px rgba(255, 107, 214, 0.55)) drop-shadow(0 0 5px rgba(34, 211, 238, 0.35));
+  animation: avatar-premium-frame-glow 3.8s ease-in-out infinite;
+}
+
+.avatar-premium-halo {
+  animation: avatar-premium-halo-pulse 4.2s ease-in-out infinite;
+}
+
+@keyframes avatar-premium-frame-glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 1.5px rgba(255, 107, 214, 0.5)) drop-shadow(0 0 4px rgba(34, 211, 238, 0.3));
+  }
+  50% {
+    filter: drop-shadow(0 0 3px rgba(255, 107, 214, 0.85)) drop-shadow(0 0 8px rgba(34, 211, 238, 0.6));
+  }
+}
+
+@keyframes avatar-premium-halo-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.9; }
+}
+
 @media (hover: none) {
   .avatar-uploader .avatar-uploader-control {
     background: transparent;
@@ -138,7 +163,9 @@
   .avatar-uploader,
   .avatar-uploader-control,
   .avatar-uploader-progress-ring,
-  .avatar-uploader .animate-spin {
+  .avatar-uploader .animate-spin,
+  .avatar-frame-premium,
+  .avatar-premium-halo {
     animation: none !important;
     transition: none !important;
   }

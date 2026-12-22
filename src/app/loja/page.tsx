@@ -51,7 +51,7 @@ import {
   type EnergyType,
 } from "@/lib/energy-assets";
 import type { StoreItem, DecorationRarity, ActiveXPBoost } from "@/types";
-import { FRAME_ASSETS } from "@/components/avatar";
+import { AvatarWithFrame, FRAME_ASSETS, resolveFrameAsset } from "@/components/avatar";
 import { isPremiumFrameId, PREMIUM_FRAME_IDS } from "@/lib/premium-frames";
 import { AuraStageImage } from "@/components/aura-stage-image";
 import { XP_BOOST_ITEM, XP_BOOST_MAX_HELD, XP_BOOST_DURATION_MS, isXpBoostActive } from "@/lib/xp-boost";
@@ -231,6 +231,7 @@ function FramePreview({
   className = "",
   frameScale = 1,
   previewScale = 1,
+  premium = false,
 }: {
   imageUrl: string;
   rarity: StoreRarity;
@@ -240,6 +241,8 @@ function FramePreview({
   frameScale?: number;
   /** Card-only scale for assets with more artwork inside their square canvas. */
   previewScale?: number;
+  /** Premium frames get the same neon glow treatment as equipped avatars. */
+  premium?: boolean;
 }) {
   const [errored, setErrored] = useState(false);
   if (!imageUrl || errored) {
@@ -255,7 +258,7 @@ function FramePreview({
       alt=""
       draggable={false}
       onError={() => setErrored(true)}
-      className={`select-none max-w-none ${className}`}
+      className={`select-none max-w-none ${premium ? "avatar-frame-premium" : ""} ${className}`}
       style={{ width: renderSize, height: renderSize, objectFit: "contain" }}
     />
   );
@@ -384,7 +387,7 @@ function StoreItemCard({
           >
             <BreathingGlow color={c.glow} size={96} />
             <div className="relative z-10 flex items-center justify-center rounded-full bg-white/[0.06] ring-1 ring-white/10" style={{ width: 64, height: 64 }}>
-              <FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={64} frameScale={FRAME_ASSETS[item.id]?.frameScale} previewScale={FRAME_ASSETS[item.id]?.previewScale} className="relative" />
+              <FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={64} frameScale={FRAME_ASSETS[item.id]?.frameScale} previewScale={FRAME_ASSETS[item.id]?.previewScale} premium={item.isPremiumOnly} className="relative" />
             </div>
             {justPurchased && (
               <motion.div
@@ -461,6 +464,7 @@ function StoreItemCard({
                     size={48}
                     frameScale={FRAME_ASSETS[item.id]?.frameScale}
                     previewScale={FRAME_ASSETS[item.id]?.previewScale}
+                    premium={item.isPremiumOnly}
                   />
                 }
               />
@@ -501,9 +505,9 @@ function DecorationModal({
   const { t } = useLanguage();
   const isProcessing = processing === item.id;
   const avatarSize = 88;
-  const frameAsset = FRAME_ASSETS[item.id];
-  const overscale = frameAsset?.overscale ?? 1.15;
-  const frameScale = frameAsset?.frameScale ?? 1;
+  const frameAsset = resolveFrameAsset(item.id);
+  const overscale = frameAsset?.overlay ? 1 : (frameAsset?.overscale ?? 1.15);
+  const frameScale = frameAsset?.overlay ? 1 : (frameAsset?.frameScale ?? 1);
   const ringSize = Math.round(avatarSize * overscale * frameScale);
 
   return (
@@ -521,36 +525,12 @@ function DecorationModal({
 
         <div className="mb-5 flex flex-col items-center text-center">
           <div className="relative mb-4 flex items-center justify-center" style={{ width: ringSize, height: ringSize }}>
-            <FramePreview
-              imageUrl={item.imageUrl}
-              rarity={rarityOf(item.rarity)}
-              size={ringSize}
-              frameScale={frameScale}
-              className="pointer-events-none absolute select-none z-0"
+            <AvatarWithFrame
+              photoUrl={user.photoURL ?? undefined}
+              name={user.displayName ?? undefined}
+              size={avatarSize}
+              equippedDecorationId={item.id}
             />
-            <div className="relative z-10 flex items-center justify-center">
-              {user.photoURL ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={user.photoURL}
-                  alt="Avatar"
-                  className="rounded-full object-cover"
-                  style={{ width: avatarSize, height: avatarSize }}
-                />
-              ) : (
-                <div
-                  className="flex items-center justify-center rounded-full bg-white/10 font-display text-2xl text-white/60"
-                  style={{ width: avatarSize, height: avatarSize }}
-                >
-                  {(user.displayName ?? "U")
-                    .split(" ")
-                    .map((w: string) => w[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase()}
-                </div>
-              )}
-            </div>
           </div>
 
           <h3 className="font-display text-lg text-[var(--text)]">{item.name}</h3>
@@ -615,7 +595,7 @@ function DecorationModal({
                 itemName={item.name}
                 balance={balance}
                 disabled={!!processing}
-                preview={<FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={48} frameScale={frameScale} />}
+                preview={<FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={48} frameScale={frameScale} premium={item.isPremiumOnly} />}
               />
             </div>
           )}
@@ -992,7 +972,7 @@ function SeasonalFrameCard({
           >
             <BreathingGlow color={c.glow} size={96} />
             <div className="relative z-10 flex items-center justify-center rounded-full bg-white/[0.06] ring-1 ring-white/10" style={{ width: 64, height: 64 }}>
-              <FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={64} frameScale={FRAME_ASSETS[item.id]?.frameScale} className="relative" />
+              <FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={64} frameScale={FRAME_ASSETS[item.id]?.frameScale} premium={item.isPremiumOnly} className="relative" />
             </div>
             {justPurchased && (
               <motion.div
@@ -1050,7 +1030,7 @@ function SeasonalFrameCard({
                 itemName={item.name}
                 balance={balance}
                 disabled={!!processing}
-                preview={<FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={48} frameScale={FRAME_ASSETS[item.id]?.frameScale} />}
+                preview={<FramePreview imageUrl={item.imageUrl} rarity={rarityOf(item.rarity)} size={48} frameScale={FRAME_ASSETS[item.id]?.frameScale} premium={item.isPremiumOnly} />}
               />
             )}
           </div>

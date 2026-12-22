@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Camera, Loader2 } from "lucide-react";
 import type { DecorationRarity } from "@/types";
 import { SEASONAL_FRAMES } from "@/config/seasons";
+import { isPremiumFrameId, PREMIUM_FRAME_IDS, PREMIUM_FRAME_IMAGE_URLS } from "@/lib/premium-frames";
 
 // Known frame decorations (mirrors avatar_decorations seed in db-schema.sql).
 // Used to resolve an equipped frame id into its asset + rarity for rendering;
@@ -27,9 +28,12 @@ export interface FrameAsset {
   previewScale?: number;
   /** True for frames included with Premium instead of purchased with coins. */
   premium?: boolean;
+  /** Render the frame ON TOP of the profile photo (the photo sits behind the
+   *  frame overlay). Premium frames always enable this automatically. */
+  overlay?: boolean;
 }
 
-export const FRAME_ASSETS: Record<string, FrameAsset> = {
+const BASE_FRAME_ASSETS: Record<string, FrameAsset> = {
   // overscale is tuned so the frame's transparent inner hole (~0.90 of the
   // canvas for the SVG rings, ~0.85 for the seasonal PNGs) lands just under
   // the photo circle — the frame hugs the photo instead of floating around it.
@@ -67,6 +71,50 @@ export const FRAME_ASSETS: Record<string, FrameAsset> = {
     ]),
   ),
 };
+
+/**
+ * Every frame id listed in PREMIUM_FRAME_IDS is automatically upgraded to the
+ * Premium overlay treatment — even if it was not added to BASE_FRAME_ASSETS
+ * yet. Adding a new Premium frame only requires an id in premium-frames.ts.
+ */
+export const FRAME_ASSETS: Record<string, FrameAsset> = (() => {
+  const assets: Record<string, FrameAsset> = { ...BASE_FRAME_ASSETS };
+  for (const id of PREMIUM_FRAME_IDS) {
+    const existing = assets[id];
+    assets[id] = {
+      ...(existing ?? {}),
+      imageUrl: existing?.imageUrl ?? PREMIUM_FRAME_IMAGE_URLS[id],
+      rarity: existing?.rarity ?? "legendary",
+      premium: true,
+      overlay: true,
+      overscale: 1,
+    };
+  }
+  return assets;
+})();
+
+/**
+ * Resolve a frame id into its render asset. Premium frames share one fixed
+ * rule: the frame is composited as an overlay on top of the profile photo and
+ * sized 1:1 with the avatar circle (overscale 1), so its ring and inner art
+ * sit over the photo instead of being hidden behind it.
+ */
+export function resolveFrameAsset(id?: string | null): FrameAsset | undefined {
+  if (!id) return undefined;
+  const declared = FRAME_ASSETS[id];
+  const premium = declared?.premium === true || isPremiumFrameId(id);
+  if (!declared && !premium) return undefined;
+  const imageUrl = declared?.imageUrl ?? PREMIUM_FRAME_IMAGE_URLS[id];
+  if (!imageUrl) return undefined;
+  const base: FrameAsset = declared ?? { imageUrl, rarity: "legendary" };
+  if (!premium) return base;
+  return {
+    ...base,
+    premium: true,
+    overlay: true,
+    overscale: 1,
+  };
+}
 
 const RARITY_BORDER: Record<DecorationRarity, string> = {
   common: "#71d4ff",
@@ -120,8 +168,9 @@ export function frameOverscan(size: number, frame?: FrameAsset) {
 
 /**
  * Shared avatar: circular photo (or initials) with an optional equipped
- * decoration frame positioned behind it. The frame asset wraps the photo — the
- * photo sits in the center and the frame extends outward around it.
+ * decoration frame. Regular frames sit behind the photo and extend around it;
+ * Premium frames render as an overlay ON TOP of the photo, sized 1:1 with the
+ * avatar circle, so the frame art and inner decorations are fully visible.
  */
 export function Avatar({
   photoUrl,
@@ -139,33 +188,40 @@ export function Avatar({
     .slice(0, 2)
     .toUpperCase();
 
-  const frame = equippedDecorationId ? FRAME_ASSETS[equippedDecorationId] : undefined;
+  const frame = resolveFrameAsset(equippedDecorationId);
   const [frameErrored, setFrameErrored] = useState(false);
+  const frameIsOverlay = frame?.overlay === true;
 
   // The frame canvas is drawn larger than the photo and centered behind it,
   // so the decorative borders extend around the photo while the photo
-  // sits centered on top of it.
+  // sits centered on top of it. Premium overlay frames use overscale 1.
   const { size: frameSize, offset: frameOffset } = frameOverscan(size, frame);
+  const frameImage = frame && !frameErrored ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={frame.imageUrl}
+      alt=""
+      draggable={false}
+      onError={() => setFrameErrored(true)}
+      data-frame-layer={frameIsOverlay ? "overlay" : "behind"}
+      data-premium-frame={frame.premium ? "true" : undefined}
+      className={`pointer-events-none absolute select-none max-w-none ${
+        frameIsOverlay ? "z-20" : "z-0"
+      } ${frame.premium ? "avatar-frame-premium" : ""}`}
+      style={{ width: frameSize, height: frameSize, left: -frameOffset, top: -frameOffset }}
+    />
+  ) : null;
 
   return (
     <div
       className={`relative shrink-0 ${className}`}
+      data-premium-frame={frame?.premium ? "true" : undefined}
       style={{ width: size, height: size, aspectRatio: "1 / 1", flex: "0 0 auto" }}
     >
-      {/* Equipped frame background — sized larger than the photo, centered behind */}
-      {frame && !frameErrored && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={frame.imageUrl}
-          alt=""
-          draggable={false}
-          onError={() => setFrameErrored(true)}
-          className="pointer-events-none absolute select-none z-0 max-w-none"
-          style={{ width: frameSize, height: frameSize, left: -frameOffset, top: -frameOffset }}
-        />
-      )}
+      {/* Regular equipped frames render behind the photo */}
+      {!frameIsOverlay && frameImage}
 
-      {/* Circular photo/initials, on top of the frame */}
+      {/* Circular photo/initials — sits below Premium overlay frames */}
       <div
         className="relative rounded-full overflow-hidden flex items-center justify-center bg-[var(--accent-bg)] font-bold text-[var(--accent)] z-10"
         style={{
@@ -183,6 +239,9 @@ export function Avatar({
         )}
         {overlay}
       </div>
+
+      {/* Premium frames override the profile photo as an overlay */}
+      {frameIsOverlay && frameImage}
 
       {frame && frameErrored && <DecorationRing rarity={frame.rarity} size={size} />}
     </div>
@@ -217,8 +276,15 @@ export function AvatarWithFrame({
   initials,
   overlay,
 }: AvatarWithFrameProps) {
-  const frame = equippedDecorationId ? FRAME_ASSETS[equippedDecorationId] : undefined;
-  const halo = glowColor ?? (frame ? RARITY_GLOW[frame.rarity] : undefined);
+  const frame = resolveFrameAsset(equippedDecorationId);
+  const isPremiumFrame = frame?.premium === true;
+  const halo = glowColor
+    ? `radial-gradient(circle at 50% 45%, ${glowColor} 0%, transparent 72%)`
+    : isPremiumFrame
+      ? "radial-gradient(circle at 50% 46%, rgba(255,107,214,.44) 0%, rgba(124,58,237,.34) 38%, rgba(34,211,238,.30) 64%, transparent 78%)"
+      : frame
+        ? `radial-gradient(circle at 50% 45%, ${RARITY_GLOW[frame.rarity]} 0%, transparent 72%)`
+        : undefined;
 
   return (
     <div
@@ -234,10 +300,10 @@ export function AvatarWithFrame({
       {halo && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-full opacity-70"
+          className={`pointer-events-none absolute inset-0 rounded-full opacity-70 ${isPremiumFrame ? "avatar-premium-halo" : ""}`}
           style={{
             transform: "scale(1.16)",
-            background: `radial-gradient(circle at 50% 45%, ${halo} 0%, transparent 72%)`,
+            background: halo,
             filter: "blur(6px)",
           }}
         />
