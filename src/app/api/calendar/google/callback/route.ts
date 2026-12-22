@@ -7,6 +7,7 @@ import { parseProfileId } from "@/lib/db/validation";
 
 /** OAuth return: validate the browser-bound state before exchanging the code. */
 export async function GET(request: NextRequest) {
+  console.log(`[calendar-callback] hit ${Date.now()}`);
   const requestUrl = new URL(request.url);
   const callbackOrigin = googleOAuthConfig().redirectUri
     ? new URL(googleOAuthConfig().redirectUri!).origin
@@ -75,7 +76,10 @@ export async function GET(request: NextRequest) {
     const detail = String(error instanceof Error ? error.message : error).slice(0, 200);
     console.error(`[calendar-callback] OAuth token exchange or connection setup failed: ${detail}`);
     // Superfície o código de erro do Google no redirect para diagnóstico.
-    const googleError = (error as { googleError?: string } | null)?.googleError;
-    return back(googleError ? `error:exchange_${googleError}` : "error:exchange_failed");
+    // exchangeCode marca o erro com `googleError`; fallback: extrai o token
+    // <error> da mensagem "Falha na troca do código Google: <error> (...)".
+    const googleError = (error as { googleError?: string } | null)?.googleError
+      ?? /troca do código Google: ([a-z0-9_]+)/i.exec(detail)?.[1];
+    return back(googleError ? `error:${googleError}` : "error:exchange_failed");
   }
 }

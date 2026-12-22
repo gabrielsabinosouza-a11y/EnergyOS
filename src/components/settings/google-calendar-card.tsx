@@ -32,7 +32,7 @@ const RESULT_MESSAGES: Record<string, { ok: boolean; text: string }> = {
 function resultMessage(result: string | null): { ok: boolean; text: string } | null {
   if (!result) return null;
   return RESULT_MESSAGES[result]
-    ?? (result.startsWith("error:exchange_")
+    ?? (result.startsWith("error:")
       ? { ok: false, text: "Não foi possível concluir a conexão com o Google." }
       : null);
 }
