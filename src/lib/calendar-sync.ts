@@ -118,6 +118,7 @@ export function buildAuthUrl(state: string): string | null {
   return `${GOOGLE_AUTH}?${params}`;
 }
 
+
 export async function exchangeCode(code: string): Promise<{
   accessToken: string;
   refreshToken?: string;
@@ -144,11 +145,14 @@ export async function exchangeCode(code: string): Promise<{
   if (!res.ok || !data.access_token) {
     // error_description do Google não contém segredos — seguro para log.
     const detail = data.error_description ? ` (${data.error_description.slice(0, 120)})` : "";
-    const err = new Error(`Falha na troca do código Google: ${data.error ?? res.status}${detail}`) as Error & { googleError?: string };
+    const err = new Error(
+      `Falha na troca do código Google: ${data.error ?? res.status}${detail}`,
+    ) as Error & { googleError?: string };
     // Código de erro seguro (snake_case) para a UI/log — nunca tokens.
-    err.googleError = typeof data.error === "string" && /^[a-z0-9_]+$/i.test(data.error)
-      ? data.error
-      : `http_${res.status}`;
+    err.googleError =
+      typeof data.error === "string" && /^[a-z0-9_]+$/i.test(data.error)
+        ? data.error
+        : `http_${res.status}`;
     throw err;
   }
   let email: string | undefined;
@@ -165,6 +169,7 @@ export async function exchangeCode(code: string): Promise<{
     email,
   };
 }
+
 
 export async function upsertConnection(
   profileId: string,
@@ -241,6 +246,28 @@ export async function disconnectCalendar(profileId: string): Promise<void> {
   if (conn?.refresh_token_enc) {
     try {
       const token = decryptSecret(conn.refresh_token_enc);
+      // Apaga o calendário "energyOS" criado pelo app ANTES do revoke —
+      // depois de revogado o refresh token não serve mais para autenticar.
+      if (conn.calendar_id) {
+        const { clientId, clientSecret } = googleOAuthConfig();
+        if (clientId && clientSecret) {
+          const tr = await calendarFetch(GOOGLE_TOKEN, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              client_id: clientId, client_secret: clientSecret,
+              refresh_token: token, grant_type: "refresh_token",
+            }),
+          });
+          const td = (await tr.json()) as { access_token?: string };
+          if (td.access_token) {
+            await calendarFetch(`${CALENDAR_API}/calendars/${encodeURIComponent(conn.calendar_id)}`, {
+              method: "DELETE",
+              headers: { authorization: `Bearer ${td.access_token}` },
+            }).catch(() => {});
+          }
+        }
+      }
       await fetch(GOOGLE_REVOKE, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -306,7 +333,24 @@ async function validAccessToken(conn: CalendarConnection): Promise<string> {
 }
 
 async function ensureEnergyOSCalendar(conn: CalendarConnection, accessToken: string): Promise<string> {
-  if (conn.calendar_id) return conn.calendar_id;
+  if (conn.calendar_id) {
+    // Calendário pode ter sido apagado no Google — verifica antes de usar.
+    const check = await calendarFetch(`${CALENDAR_API}/calendars/${encodeURIComponent(conn.calendar_id)}`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    if (check.ok) return conn.calendar_id;
+    if (check.status !== 404 && check.status !== 410) throw new Error(`calendars.get ${check.status}`);
+    // Reset: mappings apontam para eventos do calendário morto.
+    await pool.query(
+      `update calendar_connections set calendar_id = null, updated_at = now() where profile_id = $1`,
+      [conn.profile_id],
+    );
+    await pool.query(
+      `update calendar_event_map set status = 'deleted', updated_at = now() where profile_id = $1`,
+      [conn.profile_id],
+    );
+    conn.calendar_id = null;
+  }
   const res = await calendarFetch(`${CALENDAR_API}/calendars`, {
     method: "POST",
     headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
@@ -428,7 +472,7 @@ async function pushReconcile(conn: CalendarConnection, accessToken: string, cale
   const [y, m, d] = today.split("-").map(Number);
   const toDate = new Date(Date.UTC(y, m - 1, d + 370));
   const to = toDate.toISOString().slice(0, 10);
-  const items = await listWeeklyPlanOccurrencesRange(conn.profile_id, from < today ? from : today, to);
+  const items = await listWeeklyPlanOccurrencesRange(conn.profile_id, from, to);
   const desired = new Map<string, WeeklyPlanItem>();
   for (const item of items) {
     if (!item.planDate) continue; // sem data → não vira evento no Google
@@ -450,8 +494,7 @@ async function pushReconcile(conn: CalendarConnection, accessToken: string, cale
     const occurrenceKey = planOccurrenceKey(item);
     try {
       if (!existing || existing.status === "deleted" || existing.google_event_id.startsWith("pending-")) {
-        const eventId = stableGoogleEventId(conn.profile_id, occurrenceKey);
-        const ev = await createGoogleEvent(accessToken, calendarId, body, eventId);
+        const ev = await createGoogleEvent(accessToken, calendarId, body, stableGoogleEventId(conn.profile_id, occurrenceKey));
         await recordSyncedMapping(conn.profile_id, occurrenceKey, ev);
       } else {
         const res = await calendarFetch(`${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(existing.google_event_id)}`, {
@@ -518,11 +561,15 @@ async function pullEvents(
   initialSyncToken = conn.sync_token,
 ): Promise<string | null> {
   const params = new URLSearchParams({ maxResults: "2500", showDeleted: "true", singleEvents: "true" });
+  let windowStart: string | null = null;
+  let windowEnd: string | null = null;
   if (initialSyncToken) {
     params.set("syncToken", initialSyncToken);
   } else {
-    params.set("timeMin", new Date(Date.now() - 366 * 86400_000).toISOString());
-    params.set("timeMax", new Date(Date.now() + 366 * 86400_000).toISOString());
+    windowStart = new Date(Date.now() - 366 * 86400_000).toISOString();
+    windowEnd = new Date(Date.now() + 366 * 86400_000).toISOString();
+    params.set("timeMin", windowStart);
+    params.set("timeMax", windowEnd);
   }
   if (pageToken) params.set("pageToken", pageToken);
   const res = await calendarFetch(`${CALENDAR_API}/calendars/primary/events?${params}`, {
@@ -572,12 +619,15 @@ async function pullEvents(
       ],
     );
   }
-  // Full resync (sem syncToken): remove o que não veio mais.
+  // Full resync (sem syncToken): remove o que não veio mais — mas só dentro
+  // da janela consultada, senão eventos antigos do cache sumiriam para sempre.
   if (data.nextPageToken) return pullEvents(conn, accessToken, data.nextPageToken, seen, initialSyncToken);
   if (!initialSyncToken) {
     await pool.query(
-      `delete from external_calendar_events where profile_id = $1 and not (google_event_id = any($2::text[]))`,
-      [conn.profile_id, [...seen]],
+      `delete from external_calendar_events
+       where profile_id = $1 and not (google_event_id = any($2::text[]))
+         and (start_at is null or (start_at >= $3 and start_at <= $4))`,
+      [conn.profile_id, [...seen], windowStart, windowEnd],
     );
   }
   return data.nextSyncToken ?? initialSyncToken;

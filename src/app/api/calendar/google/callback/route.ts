@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
     // exchangeCode marca o erro com `googleError`; fallback: extrai o token
     // <error> da mensagem "Falha na troca do código Google: <error> (...)".
     const googleError = (error as { googleError?: string } | null)?.googleError
-      ?? /troca do código Google: ([a-z0-9_]+)/i.exec(detail)?.[1];
+      ?? /troca do código Google: ([a-z_][a-z0-9_]*)/i.exec(detail)?.[1];
     return back(googleError ? `error:${googleError}` : "error:exchange_failed");
   }
 }
