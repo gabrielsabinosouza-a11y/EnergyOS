@@ -6,14 +6,11 @@ import {
   DndContext,
   DragOverlay,
   closestCenter,
-  pointerWithin,
   PointerSensor,
   KeyboardSensor,
   useSensor,
   useSensors,
   useDroppable,
-  type DragEndEvent,
-  type CollisionDetection,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -29,19 +26,17 @@ import {
   Check,
   Kanban,
   Calendar,
-  Tag,
   User,
   AlertCircle,
   Trash2,
   Edit2,
-  Clock,
   ChevronDown,
   Image as ImageIcon,
   Upload,
   ExternalLink,
 } from "lucide-react";
 import type { Category, KanbanTask, KanbanStatus, KanbanLabel, KanbanPriority } from "@/types";
-import { categoryIcon, sortCategoriesForPicker } from "@/lib/categories";
+import { sortCategoriesForPicker } from "@/lib/categories";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui";
 import { optimizeTaskImage, validateTaskImage } from "@/lib/kanban-image-upload";
@@ -504,6 +499,7 @@ function Column({
   tasks,
   labels,
   isDropTarget = false,
+  placeholderIndex = null,
   disabled = false,
   onAddTask,
   onDelete,
@@ -655,7 +651,7 @@ function TaskDetailModal({ task, labels, categories, onClose, onSave, onDelete, 
   const [creatingLabel, setCreatingLabel] = useState(false);
   const setReferenceImage = useCallback((imageUrl: string | null, imagePath: string | null) => {
     setEditedTask((prev) => ({ ...prev, imageUrl: imageUrl ?? "", imagePath: imagePath ?? "" }));
-  }, []);
+  }, [setEditedTask]);
 
   const toggleLabel = useCallback((labelName: string) => {
     setEditedTask((prev) => ({
@@ -664,7 +660,7 @@ function TaskDetailModal({ task, labels, categories, onClose, onSave, onDelete, 
         ? prev.labels.filter((l) => l !== labelName)
         : [...prev.labels, labelName],
     }));
-  }, []);
+  }, [setEditedTask]);
 
   const handleCreateLabel = useCallback(
     async () => {
@@ -1241,11 +1237,14 @@ export function KanbanBoard({
   const [createStatus, setCreateStatus] = useState<KanbanStatus | null>(null);
   const { t } = useLanguage();
 
-  const COLUMNS: { status: KanbanStatus; label: string; color: string }[] = [
-    { status: "todo", label: t("dashboard.kanbanTodo", "A Fazer"), color: "#71d4ff" },
-    { status: "doing", label: t("dashboard.kanbanDoing", "Fazendo"), color: "#ffb86b" },
-    { status: "done", label: t("dashboard.kanbanDone", "Feito"), color: "#6bffb8" },
-  ];
+  const COLUMNS = useMemo<{ status: KanbanStatus; label: string; color: string }[]>(
+    () => [
+      { status: "todo", label: t("dashboard.kanbanTodo", "A Fazer"), color: "#71d4ff" },
+      { status: "doing", label: t("dashboard.kanbanDoing", "Fazendo"), color: "#ffb86b" },
+      { status: "done", label: t("dashboard.kanbanDone", "Feito"), color: "#6bffb8" },
+    ],
+    [t]
+  );
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {

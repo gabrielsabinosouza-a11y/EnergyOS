@@ -18,15 +18,15 @@ export const XP_LEVELS: { threshold: number; label: string }[] = [
   // Nível 1 começa em 0 XP.
   { threshold: 1000, label: "2" },
   { threshold: 10000, label: "3" },
-  { threshold: 50000, label: "MAX" },
+  { threshold: 30000, label: "MAX" },
 ];
 
 /**
  * Retorna o nível (1-4) de um usuário com base em seu total de XP:
  *  - XP < 1000                  -> Nível 1
  *  - 1000 <= XP < 10000         -> Nível 2
- *  - 10000 <= XP < 50000        -> Nível 3
- *  - XP >= 50000                -> Nível 4 (MAX)
+ *  - 10000 <= XP < 30000        -> Nível 3
+ *  - XP >= 30000                -> Nível 4 (MAX)
  */
 export function levelFromXP(totalXP: number): XPLevel {
   const xp = Number.isFinite(totalXP) ? Math.max(0, Math.floor(totalXP)) : 0;
