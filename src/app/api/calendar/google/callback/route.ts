@@ -74,6 +74,8 @@ export async function GET(request: NextRequest) {
     // de erro do Google e nomes de constraint — nunca tokens ou segredos.
     const detail = String(error instanceof Error ? error.message : error).slice(0, 200);
     console.error(`[calendar-callback] OAuth token exchange or connection setup failed: ${detail}`);
-    return back("error:exchange_failed");
+    // Superfície o código de erro do Google no redirect para diagnóstico.
+    const googleError = (error as { googleError?: string } | null)?.googleError;
+    return back(googleError ? `error:exchange_${googleError}` : "error:exchange_failed");
   }
 }

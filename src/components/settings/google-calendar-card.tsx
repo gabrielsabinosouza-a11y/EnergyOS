@@ -29,6 +29,14 @@ const RESULT_MESSAGES: Record<string, { ok: boolean; text: string }> = {
   "error:account_mismatch": { ok: false, text: "Não foi possível confirmar a mesma conta Google. Desconecte a conta atual antes de conectar outra." },
 };
 
+function resultMessage(result: string | null): { ok: boolean; text: string } | null {
+  if (!result) return null;
+  return RESULT_MESSAGES[result]
+    ?? (result.startsWith("error:exchange_")
+      ? { ok: false, text: "Não foi possível concluir a conexão com o Google." }
+      : null);
+}
+
 export function GoogleCalendarCard() {
   const { t } = useLanguage();
   const params = useSearchParams();
@@ -36,9 +44,7 @@ export function GoogleCalendarCard() {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(
-    calendarResult ? RESULT_MESSAGES[calendarResult] ?? null : null,
-  );
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(() => resultMessage(calendarResult));
 
   const load = useCallback(async () => {
     setLoadError(false);

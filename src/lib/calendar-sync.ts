@@ -144,7 +144,12 @@ export async function exchangeCode(code: string): Promise<{
   if (!res.ok || !data.access_token) {
     // error_description do Google não contém segredos — seguro para log.
     const detail = data.error_description ? ` (${data.error_description.slice(0, 120)})` : "";
-    throw new Error(`Falha na troca do código Google: ${data.error ?? res.status}${detail}`);
+    const err = new Error(`Falha na troca do código Google: ${data.error ?? res.status}${detail}`) as Error & { googleError?: string };
+    // Código de erro seguro (snake_case) para a UI/log — nunca tokens.
+    err.googleError = typeof data.error === "string" && /^[a-z0-9_]+$/i.test(data.error)
+      ? data.error
+      : `http_${res.status}`;
+    throw err;
   }
   let email: string | undefined;
   try {
