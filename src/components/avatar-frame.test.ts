@@ -3,15 +3,18 @@ import test from "node:test";
 import { FRAME_ASSETS, frameOverscan, resolveFrameAsset } from "./avatar";
 import { PREMIUM_FRAME_IDS } from "@/lib/premium-frames";
 
-test("every Premium frame is an overlay sized 1:1 with the avatar circle", () => {
+test("every Premium frame is an overlay matching the seasonal PNG frame geometry", () => {
+  // Premium frames were normalized to the Christmas-frame geometry (hole
+  // ~85.4%, outer edge at canvas), so they render with the same overscale
+  // (1.12) as the seasonal PNG frames instead of the old 1:1 override.
   for (const id of PREMIUM_FRAME_IDS) {
     const frame = resolveFrameAsset(id);
     assert.ok(frame, `${id} should resolve to a frame asset`);
     assert.equal(frame.premium, true, `${id} should be marked Premium`);
     assert.equal(frame.overlay, true, `${id} should override the profile photo as an overlay`);
-    assert.equal(frame.overscale, 1, `${id} should fit the avatar circle 1:1`);
+    assert.equal(frame.overscale, 1.12, `${id} should use the seasonal PNG overscale`);
     assert.ok(frame.imageUrl, `${id} should have an image URL`);
-    assert.deepEqual(frameOverscan(84, frame), { size: 84, offset: 0 });
+    assert.deepEqual(frameOverscan(84, frame), { size: 94, offset: 5 });
     assert.equal(FRAME_ASSETS[id]?.overlay, true, `${id} should be registered as an overlay frame`);
   }
 });
@@ -30,5 +33,5 @@ test("legacy premium-prefixed frame ids also use the overlay treatment", () => {
   assert.ok(frame);
   assert.equal(frame.premium, true);
   assert.equal(frame.overlay, true);
-  assert.equal(frame.overscale, 1);
+  assert.equal(frame.overscale, 1.12);
 });

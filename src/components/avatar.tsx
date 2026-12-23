@@ -48,12 +48,12 @@ const BASE_FRAME_ASSETS: Record<string, FrameAsset> = {
   frame_luna: { imageUrl: "/decorations/frame_luna.svg", rarity: "common", photoScale:  0.90, overscale: 1.10 },
   frame_prisma: { imageUrl: "/decorations/frame_prisma.svg", rarity: "rare", photoScale:  0.90, overscale: 1.10 },
   frame_eclipse: { imageUrl: "/decorations/frame_eclipse.svg", rarity: "legendary", photoScale:  0.90, overscale: 1.12 },
-  frame_sunset: { imageUrl: "/decorations/EVENTs/PREMIUM/sun.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70 },
-  frame_palm: { imageUrl: "/decorations/EVENTs/PREMIUM/palm_tree.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70 },
-  frame_hotel: { imageUrl: "/decorations/EVENTs/PREMIUM/hote_synthwave.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70 },
-  frame_premium_palm: { imageUrl: "/decorations/EVENTs/PREMIUM/palm_tree.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70, premium: true },
-  frame_premium_sunset: { imageUrl: "/decorations/EVENTs/PREMIUM/sun.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70, premium: true },
-  frame_premium_hotel: { imageUrl: "/decorations/EVENTs/PREMIUM/hote_synthwave.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, previewScale: 0.70, premium: true },
+  frame_sunset: { imageUrl: "/decorations/EVENTs/PREMIUM/sun.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12 },
+  frame_palm: { imageUrl: "/decorations/EVENTs/PREMIUM/palm_tree.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12 },
+  frame_hotel: { imageUrl: "/decorations/EVENTs/PREMIUM/hote_synthwave.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12 },
+  frame_premium_palm: { imageUrl: "/decorations/EVENTs/PREMIUM/palm_tree.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, premium: true },
+  frame_premium_sunset: { imageUrl: "/decorations/EVENTs/PREMIUM/sun.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, premium: true },
+  frame_premium_hotel: { imageUrl: "/decorations/EVENTs/PREMIUM/hote_synthwave.png", rarity: "legendary", photoScale: 0.90, overscale: 1.12, premium: true },
   // Seasonal frames — generated from the shared catalog so DB ids and art
   // paths stay in sync. Missing art falls back to the rarity ring via onError.
   ...Object.fromEntries(
@@ -87,7 +87,7 @@ export const FRAME_ASSETS: Record<string, FrameAsset> = (() => {
       rarity: existing?.rarity ?? "legendary",
       premium: true,
       overlay: true,
-      overscale: 1,
+      overscale: 1.12,
     };
   }
   return assets;
@@ -96,8 +96,8 @@ export const FRAME_ASSETS: Record<string, FrameAsset> = (() => {
 /**
  * Resolve a frame id into its render asset. Premium frames share one fixed
  * rule: the frame is composited as an overlay on top of the profile photo and
- * sized 1:1 with the avatar circle (overscale 1), so its ring and inner art
- * sit over the photo instead of being hidden behind it.
+ * uses the same overscale (1.12) as the seasonal PNG frames, so its ring hugs
+ * the photo circle with the same geometry as the Christmas frames.
  */
 export function resolveFrameAsset(id?: string | null): FrameAsset | undefined {
   if (!id) return undefined;
@@ -112,7 +112,7 @@ export function resolveFrameAsset(id?: string | null): FrameAsset | undefined {
     ...base,
     premium: true,
     overlay: true,
-    overscale: 1,
+    overscale: 1.12,
   };
 }
 
@@ -194,7 +194,7 @@ export function Avatar({
 
   // The frame canvas is drawn larger than the photo and centered behind it,
   // so the decorative borders extend around the photo while the photo
-  // sits centered on top of it. Premium overlay frames use overscale 1.
+  // sits centered on top of it. Premium overlay frames use overscale 1.12.
   const { size: frameSize, offset: frameOffset } = frameOverscan(size, frame);
   const frameImage = frame && !frameErrored ? (
     // eslint-disable-next-line @next/next/no-img-element
