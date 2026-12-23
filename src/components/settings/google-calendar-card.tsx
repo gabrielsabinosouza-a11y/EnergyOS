@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarSync, CheckCircle2, Loader2, Lock, RefreshCw, Unplug, AlertCircle, ExternalLink } from "lucide-react";
+import { CheckCircle2, Loader2, Lock, RefreshCw, Unplug, AlertCircle, ExternalLink } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { PremiumIcon } from "@/components/premium-icon";
+import { GoogleIcon } from "@/components/planning/google-events";
 import { useLanguage } from "@/lib/language-context";
 
 type Status = {
@@ -141,7 +142,7 @@ export function GoogleCalendarCard() {
 
   return (
     <div className="rounded-xl border border-white/[.07] bg-white/[.02] px-4 py-4">
-      <div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[.05]"><CalendarSync size={16} className="text-cyan-300" /></span>
+      <div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[.05]"><GoogleIcon size={18} /></span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-white">Google Calendar</p>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
@@ -159,7 +160,7 @@ export function GoogleCalendarCard() {
           <div className="mt-3 flex flex-wrap gap-2">
             {!status.connected || reconnectAction ? (
               <button type="button" onClick={connect} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 px-3.5 py-2 text-xs font-bold text-white transition hover:scale-[1.02] disabled:opacity-50">
-                {busy === "connect" ? <Loader2 size={13} className="animate-spin" /> : <CalendarSync size={13} />}{reconnectAction ? t("premiumQuickPanel.reconnectCalendar", "Reconnect Google") : t("premiumQuickPanel.connectCalendar", "Connect Google")}
+                {busy === "connect" ? <Loader2 size={13} className="animate-spin" /> : <GoogleIcon size={14} />}{reconnectAction ? t("premiumQuickPanel.reconnectCalendar", "Reconnect Google") : t("premiumQuickPanel.connectCalendar", "Connect Google")}
               </button>
             ) : (
               <>

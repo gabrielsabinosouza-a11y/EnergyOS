@@ -652,7 +652,8 @@ export default function PlanningPage() {
   // Google Calendar: eventos externos do período visível + estado do sync.
   useEffect(() => {
     if (!user || !dateReady) return;
-    void loadGoogleEvents();
+    const timeout = window.setTimeout(() => void loadGoogleEvents(), 0);
+    return () => window.clearTimeout(timeout);
   }, [dateReady, loadGoogleEvents, user]);
 
   const inRange = (start: string, end: string) => (plan: WeeklyPlanItem) =>

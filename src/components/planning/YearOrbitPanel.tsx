@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarSync, Check, Loader2, X } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
 import type { Goal, WeeklyPlanItem } from "@/types";
-import { googleEventPlanDate, googleEventPlanTime, type GoogleCalendarEvent } from "./google-events";
+import { GoogleIcon, googleEventPlanDate, googleEventPlanTime, type GoogleCalendarEvent } from "./google-events";
 import { dayOfYear, isoWeekNumber } from "@/lib/planning/year-orbit";
 import { parseIsoKey, todayIso } from "@/lib/planning/dates";
 import type { OrbitChip } from "@/lib/planning/year-orbit";
@@ -314,7 +314,7 @@ export function YearOrbitPanel({
               title={t("planner.openInGoogleCalendar", "Abrir no Google Calendar")}
             >
               {body}
-              <span className="orb-task-del" aria-hidden="true"><CalendarSync size={12} /></span>
+              <span className="orb-task-del" aria-hidden="true"><GoogleIcon size={12} /></span>
             </a>
           ) : (
             <div key={`google-${ev.id}`} className="orb-task milestone">{body}</div>

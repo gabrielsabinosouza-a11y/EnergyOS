@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  CalendarSync,
   Check,
   ChevronDown,
   ExternalLink,
@@ -18,6 +17,7 @@ import {
 } from "lucide-react";
 import { CoinIcon } from "@/components/coin-icon";
 import { PremiumIcon } from "@/components/premium-icon";
+import { GoogleIcon } from "@/components/planning/google-events";
 import { api } from "@/lib/api-client";
 import { XP_BOOST_COST } from "@/lib/xp-boost";
 import { addVacationDays, differenceInVacationDays, getDateKey, type VacationStatus } from "@/lib/vacation";
@@ -494,7 +494,7 @@ export function PremiumQuickPanel({
                 </div>
               </Card>
 
-              <Card icon={<CalendarSync size={15} />} title={message("calendar")}>
+              <Card icon={<GoogleIcon size={16} />} title={message("calendar")}>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs text-[var(--text-muted)]">
                     {calendar?.needsReconnect

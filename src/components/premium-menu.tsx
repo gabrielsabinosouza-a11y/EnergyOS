@@ -6,7 +6,6 @@ import {
   AlertCircle,
   ArrowUpRight,
   CalendarClock,
-  CalendarSync,
   ChevronDown,
   Loader2,
   Lock,
@@ -18,6 +17,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { GoogleIcon } from "@/components/planning/google-events";
 import { usePathname } from "next/navigation";
 import { api } from "@/lib/api-client";
 import { useLanguage } from "@/lib/language-context";
@@ -527,7 +527,7 @@ export function PremiumMenu({
             disabled={calendarBusy !== null}
             className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 px-3 py-2 text-xs font-bold text-white transition hover:scale-[1.02] disabled:opacity-50"
           >
-            {calendarBusy === "connect" ? <Loader2 size={13} className="animate-spin" /> : <CalendarSync size={13} />}
+            {calendarBusy === "connect" ? <Loader2 size={13} className="animate-spin" /> : <GoogleIcon size={14} />}
             {t("premiumMenu.calendar.connect", "Connect Google Calendar")}
           </button>
         </div>
@@ -581,7 +581,7 @@ export function PremiumMenu({
               disabled={calendarBusy !== null}
               className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 px-3 py-2 text-xs font-bold text-white transition hover:scale-[1.02] disabled:opacity-50"
             >
-              {calendarBusy === "connect" ? <Loader2 size={13} className="animate-spin" /> : <CalendarSync size={13} />}
+              {calendarBusy === "connect" ? <Loader2 size={13} className="animate-spin" /> : <GoogleIcon size={14} />}
               {t("premiumQuickPanel.reconnectCalendar", "Reconnect Google")}
             </button>
           ) : (
@@ -683,7 +683,7 @@ export function PremiumMenu({
     },
     {
       id: "calendar",
-      icon: <CalendarSync size={19} />,
+      icon: <GoogleIcon size={19} />,
       title: t("premiumMenu.calendar.title", "Sync with Google Calendar"),
       description: t("premiumMenu.calendar.rowDescription", "Tasks and focus sessions appear in your calendar."),
       note: calendarNote,
