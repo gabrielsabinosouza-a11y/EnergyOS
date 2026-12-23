@@ -61,6 +61,11 @@ export interface ProfileHeaderProps {
   savedMessage?: string;
   nameError?: string;
   bannerError?: string;
+  onStartEditBio?: () => void;
+    savedMessage?: string;
+    nameError?: string;
+    bannerError?: string;
+    bioError?: string;
 }
 
 export function ProfileHeader({
@@ -90,7 +95,9 @@ export function ProfileHeader({
   savedMessage,
   nameError,
   bannerError,
+  bioError
 }: ProfileHeaderProps) {
+  const isEditingBio = bioEditor !== undefined;
   const isEditingName = nameEditor !== undefined;
 
   return (
@@ -174,7 +181,28 @@ export function ProfileHeader({
                 )}
               </div>
               {username && <p className="mt-0.5 max-w-full truncate text-xs text-[var(--text-muted)]">@{username}</p>}
-              <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {formatMemberSince(createdAt)}</p>
+<p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {formatMemberSince(createdAt)}</p>
+              {isPremium && (
+                <div className="mt-2 flex items-start justify-center gap-2 sm:justify-start">
+                  {bioEditor ?? (
+                    <p className="max-w-full text-sm text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+                      {bio || (isOwner ? "Adicione uma bio ao seu perfil." : "")}
+                    </p>
+                  )}
+                  {isOwner && !isEditingBio && onStartEditBio && (
+                    <button
+                      type="button"
+                      onClick={onStartEditBio}
+                      className="icon-button small !h-6 !w-6 shrink-0"
+                      aria-label="Editar bio"
+                    >
+                      <Pencil size={11} />
+                    </button>
+                  )}
+                </div>
+              )}
+              {bioError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{bioError}</p>}
+              {savedMessage && <p className="mt-1 text-xs text-[var(--accent)]">{savedMessage}</p>}
               {savedMessage && <p className="mt-1 text-xs text-[var(--accent)]">{savedMessage}</p>}
               {nameError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{nameError}</p>}
               {bannerError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{bannerError}</p>}

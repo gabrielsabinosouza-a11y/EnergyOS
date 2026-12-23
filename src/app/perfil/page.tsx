@@ -217,6 +217,9 @@ export default function PerfilPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [nameError, setNameError] = useState("");
+  const [bio, setBio] = useState("");
+    const [savingBio, setSavingBio] = useState(false);
+    const [bioError, setBioError] = useState("");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [equippedDecorationId, setEquippedDecorationId] = useState<string | undefined>();
   const [dashboard, setDashboard] = useState<DashboardSnapshot | null>(null);
@@ -318,6 +321,33 @@ export default function PerfilPage() {
       setNameError(t("profile.errors.nameUpdate", "Não foi possível atualizar o nome."));
     } finally {
       setSaving(false);
+    }
+  }
+  function startEditBio() {
+    setBio(profileData?.bio ?? "");
+    setBioError("");
+    setEditingBio(true);
+  }
+
+  async function saveBio() {
+    const trimmed = bio.trim();
+    if (trimmed === (profileData?.bio ?? "")) { setEditingBio(false); return; }
+    if (trimmed.length > 100) {
+      setBioError(t("profile.errors.bioTooLong", "A bio pode ter no máximo 100 caracteres."));
+      return;
+    }
+    setSavingBio(true);
+    setBioError("");
+    try {
+      await api.updateBio(trimmed);
+      setProfileData((current) => current ? { ...current, bio: trimmed } : current);
+      setSaved(true);
+      setEditingBio(false);
+      setTimeout(() => setSaved(false), 2000);
+    } catch {
+      setBioError(t("profile.errors.bioUpdate", "Não foi possível atualizar a bio."));
+    } finally {
+      setSavingBio(false);
     }
   }
 
@@ -451,6 +481,33 @@ export default function PerfilPage() {
   const metrics = [
     { icon: "bed", color: "#71d4ff", label: t("profile.metrics.sleep", "Sono"), kind: "sleep" as const, unit: "h" },
   ];
+  const bioEditor = editingBio ? (
+    <div className="flex w-full flex-col items-center gap-1.5 sm:items-start">
+      <div className="flex w-full items-center gap-2">
+        <input
+          autoFocus
+          value={bio}
+          maxLength={100}
+          onChange={(event) => setBio(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") void saveBio();
+            if (event.key === "Escape") setEditingBio(false);
+          }}
+          placeholder={t("profile.bioPlaceholder", "Fale um pouco sobre você…")}
+          className="auth-input !py-1.5 !text-sm flex-1"
+        />
+        <button onClick={() => void saveBio()} disabled={savingBio} className="icon-button small">
+          {savingBio ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+        </button>
+        <button onClick={() => setEditingBio(false)} className="icon-button small">
+          <X size={13} />
+        </button>
+      </div>
+      <span className="self-end text-[10px] text-[var(--text-faint)]">{bio.length}/100</span>
+    </div>
+  ) : undefined;
+
+
   const nameEditor = editingName ? (
     <div className="flex items-center justify-center gap-2 sm:justify-start">
       <input
@@ -518,12 +575,15 @@ export default function PerfilPage() {
             savedMessage={saved ? t("profile.saved", "Salvo!") : undefined}
             nameError={nameError}
             bannerError={bannerError}
+            bio={profileData?.bio}
+            bioEditor={bioEditor}
+            bioError={bioError}
           />
           <ProfileStats
             currentStreak={streak}
             longestStreak={longestStreak}
             unlockedAchievements={unlocked.length}
-            totalAchievements={achievements.length}
+           totalAchievements={achievements.length}
             lifetimeFocusMinutes={lifetimeFocusMinutes}
             reduced={!!reduced}
           />
