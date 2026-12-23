@@ -10,7 +10,6 @@ import Svg, {
   Circle,
   Defs,
   LinearGradient,
-  Path,
   Stop,
 } from 'react-native-svg';
 import Reanimated, {
@@ -22,6 +21,9 @@ import Reanimated, {
 
 import { useTheme } from '@/hooks/use-theme';
 import { Text } from '@/shared/components';
+import { ENERGY_THEME_COLORS, type EnergyType } from '@energyos/energy-domain';
+import type { AuraStageName } from '@energyos/energy-domain/aura-images';
+import { EnergyArtwork } from '@/features/energy/energy-artwork';
 
 const VIEWBOX_SIZE = 260;
 const RING_RADIUS = 112;
@@ -40,6 +42,8 @@ type FocusTimerProps = {
   graceSecondsRemaining: number;
   extinguished: boolean;
   onDurationChange: (minutes: number) => void;
+  energyType: EnergyType;
+  energyStage: AuraStageName;
 };
 
 function formatCountdown(totalSeconds: number) {
@@ -58,6 +62,8 @@ export function FocusTimer({
   graceSecondsRemaining,
   extinguished,
   remainingSeconds,
+  energyType,
+  energyStage,
 }: FocusTimerProps) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -65,6 +71,8 @@ export function FocusTimer({
   const shake = useSharedValue(0);
   const fade = useSharedValue(0);
   const ringSize = Math.min(280, Math.max(200, width - 104));
+  const energyColor = ENERGY_THEME_COLORS[energyType];
+  const artworkSize = ringSize * 0.56;
   const idleProgress = Math.max(
     0.04,
     (durationMinutes - MIN_DURATION) / (MAX_DURATION - MIN_DURATION),
@@ -125,13 +133,8 @@ export function FocusTimer({
         <Svg height={ringSize} viewBox={`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`} width={ringSize}>
           <Defs>
             <LinearGradient id="focusRing" x1="0%" x2="100%" y1="0%" y2="100%">
-              <Stop offset="0%" stopColor={theme.purple} />
-              <Stop offset="100%" stopColor="#7924b5" />
-            </LinearGradient>
-            <LinearGradient id="focusFlame" x1="0%" x2="100%" y1="0%" y2="100%">
-              <Stop offset="0%" stopColor="#e2a8ff" />
-              <Stop offset="55%" stopColor="#aa52ef" />
-              <Stop offset="100%" stopColor="#7023bd" />
+              <Stop offset="0%" stopColor={energyColor} />
+              <Stop offset="100%" stopColor={theme.purple} />
             </LinearGradient>
           </Defs>
           <Circle
@@ -155,24 +158,14 @@ export function FocusTimer({
             strokeLinecap="round"
             strokeWidth={8}
           />
-          <Circle cx={markerX} cy={markerY} fill="#7924b5" r={9} stroke="#d7a4ff" strokeWidth={3} />
-          <Path
-            d="M130 55 C126 77 103 83 105 106 C87 121 91 145 109 155 C102 173 116 191 131 201 C126 183 144 178 148 161 C169 147 165 125 148 113 C158 93 148 75 136 68 C140 84 128 90 125 99 C119 82 137 72 130 55Z"
-            fill={extinguished ? '#77818d' : 'url(#focusFlame)'}
-            opacity={0.96}
-          />
-          <Path
-            d="M130 103 C122 116 112 122 116 137 C119 147 128 151 126 165 C139 156 151 145 144 132 C141 124 133 119 130 103Z"
-            fill={extinguished ? '#a7afb9' : '#f1d8ff'}
-            opacity={0.72}
-          />
+          <Circle cx={markerX} cy={markerY} fill={energyColor} r={9} stroke={theme.text} strokeWidth={3} />
         </Svg>
         <Animated.View
           pointerEvents="none"
           style={[
             styles.flameGlow,
             {
-              backgroundColor: '#9b43d8',
+              backgroundColor: energyColor,
               height: ringSize * 0.5,
               left: ringSize * 0.25,
               top: ringSize * 0.25,
@@ -181,21 +174,25 @@ export function FocusTimer({
             },
           ]}
         />
-        {extinguished ? (
-          <Reanimated.View
-            pointerEvents="none"
-            style={[
-              styles.deadEnergy,
-              {
-                height: ringSize * 0.3,
-                left: ringSize * 0.35,
-                top: ringSize * 0.35,
-                width: ringSize * 0.3,
-              },
-              extinguishedStyle,
-            ]}
+        <Reanimated.View
+          pointerEvents="none"
+          style={[
+            styles.energyArtwork,
+            {
+              height: artworkSize,
+              left: (ringSize - artworkSize) / 2,
+              top: (ringSize - artworkSize) / 2,
+              width: artworkSize,
+            },
+            extinguished && extinguishedStyle,
+          ]}>
+          <EnergyArtwork
+            accessibilityLabel={`${energyType}, ${energyStage}`}
+            auraId={energyType}
+            size={artworkSize}
+            stage={energyStage}
           />
-        ) : null}
+        </Reanimated.View>
       </View>
 
       <Text
@@ -259,10 +256,7 @@ const styles = StyleSheet.create({
     opacity: 0.12,
     position: 'absolute',
   },
-  deadEnergy: {
-    backgroundColor: '#7b8490',
-    borderRadius: 999,
-    opacity: 0.18,
+  energyArtwork: {
     position: 'absolute',
   },
   time: { fontSize: 42, fontVariant: ['tabular-nums'], lineHeight: 50, marginTop: 4 },

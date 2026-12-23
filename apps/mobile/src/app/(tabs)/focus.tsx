@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import {
   AppState,
   Modal,
@@ -32,6 +33,16 @@ import {
   GRACE_PERIOD_SECONDS,
   shouldGiveUpAfterAway,
 } from '@/shared/focus-session-state';
+import {
+  isEnergyType,
+  resolveDefaultEnergy,
+  type EnergyType,
+} from '@energyos/energy-domain';
+import { getGrowthStage } from '@energyos/energy-domain/focus-growth';
+import type { AuraStageName } from '@energyos/energy-domain/aura-images';
+import { AuraPickerModal } from '@/features/energy/aura-picker-modal';
+import { EnergyArtwork } from '@/features/energy/energy-artwork';
+import { getEnergyLabel } from '@/features/energy/artwork';
 
 type FocusSession = {
   id: number;
@@ -41,6 +52,7 @@ type FocusSession = {
   xpEarned: number;
   endReason?: 'completed' | 'gave_up';
   focusedSeconds?: number;
+  energyType?: EnergyType;
 };
 
 type FocusState = {
@@ -59,7 +71,7 @@ type FocusRoom = {
   participants?: { displayName?: string }[];
 };
 
-type ActiveFocusSession = Pick<FocusSession, 'id' | 'startedAt' | 'targetDurationMinutes'>;
+type ActiveFocusSession = Pick<FocusSession, 'id' | 'startedAt' | 'targetDurationMinutes' | 'energyType'>;
 type TimerStatus = 'idle' | 'running' | 'paused';
 type StoredTimer = {
   version: 1 | 2;
@@ -69,6 +81,13 @@ type StoredTimer = {
   awayStartedAtMs: number | null;
   pausedCount: number;
   status: Exclude<TimerStatus, 'idle'>;
+};
+type StoreAurasResponse = {
+  ownedAuras: string[];
+  seasonalAuraIds: string[];
+};
+type UserAuraSettings = {
+  lastSelectedAura?: string | null;
 };
 
 const TIMER_STORAGE_KEY = 'energyos_mobile_focus_session';
@@ -98,6 +117,7 @@ function isStoredTimer(value: unknown): value is StoredTimer {
     Number.isInteger(candidate.session.id) &&
     typeof candidate.session.startedAt === 'string' &&
     Number.isInteger(candidate.session.targetDurationMinutes) &&
+    (candidate.session.energyType === undefined || isEnergyType(candidate.session.energyType)) &&
     Number.isInteger(candidate.elapsedSeconds) &&
     (candidate.runningSinceMs === null || typeof candidate.runningSinceMs === 'number') &&
     (candidate.awayStartedAtMs === null || typeof candidate.awayStartedAtMs === 'number' || candidate.awayStartedAtMs === undefined) &&
@@ -108,6 +128,7 @@ function isStoredTimer(value: unknown): value is StoredTimer {
 
 export default function FocusScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const [focus, setFocus] = useState<FocusState | null>(null);
   const [rooms, setRooms] = useState<FocusRoom[]>([]);
   const [habits, setHabits] = useState<DailyHabit[]>([]);
@@ -119,6 +140,13 @@ export default function FocusScreen() {
   const [pausedCount, setPausedCount] = useState(0);
   const [awayStartedAtMs, setAwayStartedAtMs] = useState<number | null>(null);
   const [energyExtinguished, setEnergyExtinguished] = useState(false);
+  const [extinguishedEnergyType, setExtinguishedEnergyType] = useState<EnergyType | null>(null);
+  const [selectedEnergy, setSelectedEnergy] = useState<EnergyType>('flame');
+  const [ownedAuras, setOwnedAuras] = useState<EnergyType[]>([]);
+  const [seasonalAuraIds, setSeasonalAuraIds] = useState<string[]>([]);
+  const [auraLoading, setAuraLoading] = useState(true);
+  const [auraError, setAuraError] = useState('');
+  const [showAuraPicker, setShowAuraPicker] = useState(false);
   const [showGiveUpConfirm, setShowGiveUpConfirm] = useState(false);
   const [clockNow, setClockNow] = useState(Date.now);
   const [joinCode, setJoinCode] = useState('');
@@ -139,6 +167,7 @@ export default function FocusScreen() {
   const awayStartedAtRef = useRef<number | null>(null);
   const notificationIdRef = useRef<string | null>(null);
   const awayReturnPendingRef = useRef(false);
+  const selectedEnergyTouchedRef = useRef(false);
 
   const elapsedSeconds = Math.min(
     (activeSession?.targetDurationMinutes ?? durationMinutes) * 60,
@@ -150,6 +179,13 @@ export default function FocusScreen() {
   const totalSessionSeconds = (activeSession?.targetDurationMinutes ?? durationMinutes) * 60;
   const remainingSeconds = Math.max(0, totalSessionSeconds - elapsedSeconds);
   const elapsedProgress = totalSessionSeconds > 0 ? elapsedSeconds / totalSessionSeconds : 0;
+  const focusEnergy = activeSession?.energyType ??
+    (energyExtinguished && extinguishedEnergyType ? extinguishedEnergyType : selectedEnergy);
+  const energyStage: AuraStageName = energyExtinguished
+    ? 'die'
+    : timerStatus === 'idle'
+      ? 'full'
+      : getGrowthStage(elapsedSeconds * 1000, totalSessionSeconds * 1000);
   const gracePeriod = activeSession !== null &&
     focusPhaseAt(new Date(activeSession.startedAt).getTime(), clockNow) === 'grace_period';
   const graceSecondsRemaining = activeSession
@@ -191,10 +227,63 @@ export default function FocusScreen() {
     }
   }, []);
 
+  const loadAuras = useCallback(async () => {
+    setAuraLoading(true);
+    try {
+      const store = await api.get<StoreAurasResponse>('/api/store');
+      const owned = store.ownedAuras.filter(isEnergyType);
+      if (owned.length !== store.ownedAuras.length) {
+        console.warn('[focus] A energia desconhecida foi ignorada na resposta da loja.');
+      }
+      setOwnedAuras(owned);
+      setSeasonalAuraIds(store.seasonalAuraIds);
+
+      let nextEnergy = resolveDefaultEnergy(owned);
+      let settingsError = '';
+      try {
+        const settings = await api.get<UserAuraSettings>('/api/settings');
+        if (
+          isEnergyType(settings.lastSelectedAura) &&
+          owned.includes(settings.lastSelectedAura)
+        ) {
+          nextEnergy = settings.lastSelectedAura;
+        }
+      } catch (loadSettingsError) {
+        settingsError = errorText(loadSettingsError);
+        console.warn('[focus] Não foi possível carregar a energia salva:', loadSettingsError);
+      }
+      setSelectedEnergy((current) =>
+        selectedEnergyTouchedRef.current && owned.includes(current) ? current : nextEnergy,
+      );
+      setAuraError(settingsError);
+    } catch (loadError) {
+      setAuraError(errorText(loadError));
+    } finally {
+      setAuraLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    const request = setTimeout(() => void load(), 0);
+    const request = setTimeout(() => {
+      void load();
+      void loadAuras();
+    }, 0);
     return () => clearTimeout(request);
-  }, [load]);
+  }, [load, loadAuras]);
+
+  function selectEnergy(auraId: EnergyType) {
+    selectedEnergyTouchedRef.current = true;
+    setSelectedEnergy(auraId);
+    setShowAuraPicker(false);
+    setAuraError('');
+    void Haptics.selectionAsync().catch((hapticError: unknown) => {
+      console.warn('[focus] Não foi possível reproduzir o haptic de seleção:', hapticError);
+    });
+    void api.patch('/api/settings', { lastSelectedAura: auraId }).catch((saveError: unknown) => {
+      setAuraError(`A energia foi selecionada, mas não salva: ${errorText(saveError)}`);
+      console.warn('[focus] Não foi possível salvar a energia selecionada:', saveError);
+    });
+  }
 
   useEffect(() => {
     let active = true;
@@ -287,10 +376,14 @@ export default function FocusScreen() {
       } else {
         setNotice('Você consegue mais na próxima.');
         setEnergyExtinguished(true);
+        setExtinguishedEnergyType(activeSession.energyType ?? selectedEnergy);
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch((hapticError: unknown) => {
           console.warn('[focus] Não foi possível reproduzir o haptic de desistência:', hapticError);
         });
-        setTimeout(() => setEnergyExtinguished(false), 3500);
+        setTimeout(() => {
+          setEnergyExtinguished(false);
+          setExtinguishedEnergyType(null);
+        }, 3500);
       }
       // Quick ambient fade before the session state drops to idle.
       fadeOutAmbientQuick();
@@ -315,7 +408,7 @@ export default function FocusScreen() {
       finishPendingRef.current = false;
       setFocusSaving(false);
     }
-  }, [activeSession, elapsedSeconds, load, pausedCount, totalSessionSeconds]);
+  }, [activeSession, elapsedSeconds, load, pausedCount, selectedEnergy, totalSessionSeconds]);
 
   // Ambient sounds follow the session state; playback itself is reconciled
   // inside the ambient module (persisted mix + expo-audio looped players).
@@ -440,13 +533,17 @@ export default function FocusScreen() {
       const result = await api.post<{ session: FocusSession }>('/api/focus', {
         action: 'start',
         targetDurationMinutes: durationMinutes,
-        energyType: 'flame',
+        energyType: selectedEnergy,
       });
       const target = result.session.targetDurationMinutes;
+      const sessionEnergy = isEnergyType(result.session.energyType)
+        ? result.session.energyType
+        : selectedEnergy;
       setActiveSession({
         id: result.session.id,
         startedAt: result.session.startedAt,
         targetDurationMinutes: target,
+        energyType: sessionEnergy,
       });
       setDurationMinutes(target);
       setElapsedBeforeRun(0);
@@ -456,6 +553,7 @@ export default function FocusScreen() {
       setRunningSinceMs(Date.now());
       setTimerStatus('running');
       setEnergyExtinguished(false);
+      setExtinguishedEnergyType(null);
     } catch (startError) {
       setError(errorText(startError));
     } finally {
@@ -588,7 +686,7 @@ export default function FocusScreen() {
           colors={[theme.accent]}
           onRefresh={() => {
             setRefreshing(true);
-            void load();
+            void Promise.all([load(), loadAuras()]);
           }}
           refreshing={refreshing}
           tintColor={theme.accent}
@@ -633,6 +731,35 @@ export default function FocusScreen() {
         </View>
         <AmbientSoundBar />
 
+        {timerStatus === 'idle' ? (
+          <Pressable
+            accessibilityLabel={`Energia da sessão: ${getEnergyLabel(selectedEnergy)}. Alterar energia`}
+            accessibilityRole="button"
+            accessibilityState={{ busy: auraLoading, disabled: auraLoading || ownedAuras.length === 0 }}
+            disabled={auraLoading || ownedAuras.length === 0}
+            onPress={() => setShowAuraPicker(true)}
+            style={({ pressed }) => [
+              styles.energySelector,
+              { backgroundColor: theme.surfaceHover, borderColor: theme.border },
+              pressed && styles.buttonPressed,
+              (auraLoading || ownedAuras.length === 0) && styles.buttonDisabled,
+            ]}>
+            <EnergyArtwork auraId={selectedEnergy} size={48} stage="full" />
+            <View style={styles.energySelectorCopy}>
+              <Text color={theme.textMuted} variant="caption">ENERGIA DA SESSÃO</Text>
+              <Text variant="label">{getEnergyLabel(selectedEnergy)}</Text>
+            </View>
+            <Text color={theme.accent} variant="label">
+              {auraLoading ? '…' : 'Alterar'}
+            </Text>
+          </Pressable>
+        ) : null}
+        {auraError ? (
+          <Text accessibilityLiveRegion="polite" color={theme.orange} variant="caption">
+            {auraError}
+          </Text>
+        ) : null}
+
         <FocusTimer
           active={timerStatus !== 'idle'}
           durationMinutes={durationMinutes}
@@ -643,6 +770,8 @@ export default function FocusScreen() {
           graceSecondsRemaining={graceSecondsRemaining}
           extinguished={energyExtinguished}
           remainingSeconds={remainingSeconds}
+          energyType={focusEnergy}
+          energyStage={energyStage}
         />
 
         {timerStatus === 'idle' ? (
@@ -713,6 +842,19 @@ export default function FocusScreen() {
           </Text>
         ) : null}
       </Card>
+
+      <AuraPickerModal
+        current={selectedEnergy}
+        onClose={() => setShowAuraPicker(false)}
+        onOpenStore={() => {
+          setShowAuraPicker(false);
+          router.push('/more/store');
+        }}
+        onSelect={selectEnergy}
+        ownedAuras={ownedAuras}
+        seasonalAuraIds={seasonalAuraIds}
+        visible={showAuraPicker}
+      />
 
       <Modal
         animationType="fade"
@@ -881,6 +1023,16 @@ const styles = StyleSheet.create({
   heading: { gap: 10, paddingTop: 8 },
   focusCard: { gap: 12, overflow: 'hidden', padding: 18 },
   cardHeading: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  energySelector: {
+    alignItems: 'center',
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 12,
+    minHeight: 64,
+    paddingHorizontal: 10,
+  },
+  energySelectorCopy: { flex: 1, gap: 4 },
   rewardHint: { textAlign: 'center' },
   actions: { flexDirection: 'row', gap: 10 },
   actionSlot: { flex: 1 },

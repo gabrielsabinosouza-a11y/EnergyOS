@@ -4,6 +4,15 @@ import { RefreshControl, StyleSheet, View } from 'react-native';
 import { ApiError, api } from '@/shared/api';
 import { Button, Card, EmptyState, ErrorState, Screen, Text } from '@/shared/components';
 import { useTheme } from '@/hooks/use-theme';
+import {
+  AURA_DEFS,
+  AURA_RARITY_LABELS,
+  ENERGY_CONFIGS,
+  ENERGY_TYPES,
+  PREMIUM_AURA_TYPES,
+  type EnergyType,
+} from '@energyos/energy-domain';
+import { EnergyArtwork } from '@/features/energy/energy-artwork';
 
 type StoreItem = {
   id: string;
@@ -20,6 +29,7 @@ type StoreState = {
   balance: number;
   shieldCount: number;
   ownedAuras: string[];
+  seasonalAuraIds: string[];
 };
 
 function errorText(error: unknown) {
@@ -95,6 +105,30 @@ export default function StoreScreen() {
     }
   }
 
+  async function buyAura(auraId: EnergyType) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await api.post('/api/store/auras', { auraType: auraId });
+      setNotice(`${ENERGY_CONFIGS[auraId].label} foi adquirida.`);
+      await load();
+    } catch (purchaseError) {
+      setError(errorText(purchaseError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const visibleAuras = store
+    ? ENERGY_TYPES.filter((auraId) => {
+        const seasonal = ENERGY_CONFIGS[auraId].assets.full.startsWith('/assets/seasons/');
+        return !seasonal ||
+          store.seasonalAuraIds.includes(auraId) ||
+          store.ownedAuras.includes(auraId);
+      })
+    : [];
+
   return (
     <Screen
       refreshControl={
@@ -134,6 +168,39 @@ export default function StoreScreen() {
         </View>
         <Button disabled={busy} loading={busy} onPress={buyShield} title="Comprar" variant="secondary" />
       </Card>
+      <Text variant="sectionTitle">Energias</Text>
+      {!loading && store && visibleAuras.length === 0 ? (
+        <EmptyState description="Novas energias aparecerão aqui." title="Nenhuma energia disponível" />
+      ) : null}
+      {visibleAuras.map((auraId) => {
+        const config = ENERGY_CONFIGS[auraId];
+        const owned = store?.ownedAuras.includes(auraId) ?? false;
+        const premium = PREMIUM_AURA_TYPES.some((premiumAura) => premiumAura === auraId);
+        const seasonal = config.assets.full.startsWith('/assets/seasons/');
+        const price = AURA_DEFS[auraId].price;
+        return (
+          <Card key={auraId} style={styles.auraItem}>
+            <EnergyArtwork auraId={auraId} size={64} stage="full" />
+            <View style={styles.copy}>
+              <Text variant="label">{config.label}</Text>
+              <Text color={theme.textSecondary} variant="caption">
+                {AURA_RARITY_LABELS[AURA_DEFS[auraId].rarity]}
+                {seasonal ? ' · Edição sazonal' : ''}
+              </Text>
+              <Text color={config.accent} variant="caption">
+                {owned ? 'Na sua coleção' : premium ? 'Requer plano Premium' : `${price} moedas`}
+              </Text>
+            </View>
+            <Button
+              disabled={busy || owned || premium || price <= 0}
+              loading={busy && !owned && !premium && price > 0}
+              onPress={() => void buyAura(auraId)}
+              title={owned ? 'Adquirida' : premium ? 'Premium' : price <= 0 ? 'Disponível' : 'Comprar'}
+              variant={owned || premium || price <= 0 ? 'secondary' : 'primary'}
+            />
+          </Card>
+        );
+      })}
       <Text variant="sectionTitle">Decorações</Text>
       {!loading && store?.items.length === 0 ? <EmptyState description="Novos itens aparecerão aqui." title="Nenhum item disponível" /> : null}
       {store?.items.map((item) => (
@@ -159,5 +226,6 @@ const styles = StyleSheet.create({
   heading: { gap: 10, paddingTop: 8 },
   balance: { flexDirection: 'row', justifyContent: 'space-between' },
   item: { alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
+  auraItem: { alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
   copy: { flex: 1, gap: 5 },
 });
