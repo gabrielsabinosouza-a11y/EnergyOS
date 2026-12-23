@@ -496,7 +496,7 @@ async function listActiveTaskSources(
     sources.push({
       targetType,
       targetId: row.target_id,
-      targetName: row.target_name ?? (targetType === "friend" ? FRIEND_MAX : GROUP_FALLBACK_LABEL),
+      targetName: row.target_name ?? (targetType === "friend" ? FRIEND_FALLBACK_LABEL : GROUP_FALLBACK_LABEL),
     });
   }
   return sources;

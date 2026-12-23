@@ -16,7 +16,7 @@ import { DailyQuestsProvider, useDailyQuests } from "@/lib/quest-store";
 
 // Dev-only: mirrors api-client's bypass header so raw /api/dashboard fetches
 // authenticate via DEV_PROFILE_ID when NEXT_PUBLIC_DEV_AUTH_BYPASS=true.
-const DEV_AUTH_BYPASS_HEADERS =
+const DEV_AUTH_BYPASS_HEADERS: Record<string, string> =
   process.env.NEXT_PUBLIC_DEV_AUTH_BYPASS === "true" ? { "x-dev-auth-bypass": "1" } : {};
 import { GoalsCard } from "@/components/dashboard/goals-card";
 import type { GoalDraft } from "@/components/dashboard/goals-modals";
