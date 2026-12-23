@@ -53,9 +53,12 @@ export function isAllowedCloudinaryImageUrl(value: string): boolean {
   } catch {
     return false;
   }
-  return url.pathname.startsWith(
-    `/${cloudName}/image/upload/${CLOUDINARY_UPLOAD_FOLDER}/`,
+  // secure_url always carries a /v<timestamp>/ segment between "upload" and
+  // the folder (e.g. /<cloud>/image/upload/v1736…/energyos-uploads/<uid>/x.jpg).
+  const pattern = new RegExp(
+    `^/${cloudName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/image/upload/(?:v\\d+/)?${CLOUDINARY_UPLOAD_FOLDER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`,
   );
+  return pattern.test(url.pathname);
 }
 
 export function cloudinarySignature(

@@ -108,7 +108,7 @@ export function ProfileHeader({
         }}
       />
       {hasCustomBanner && (
-        <div className="relative">
+        <div className="group relative">
           <ProfileBanner imageUrl={bannerImageUrl} alt={`Banner de ${displayName}`} />
           {isOwner && onEditBanner && (
             <button
@@ -116,7 +116,9 @@ export function ProfileHeader({
               onClick={onEditBanner}
               disabled={bannerSaving}
               aria-label="Trocar banner"
-              className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white backdrop-blur-sm transition hover:bg-black/70 disabled:opacity-60"
+              className={`absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/50 text-white backdrop-blur-sm transition hover:bg-black/70 focus-visible:opacity-100 disabled:opacity-60 ${
+                bannerSaving ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+              }`}
             >
               {bannerSaving ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <Camera size={15} />}
             </button>

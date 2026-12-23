@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { normalizeSettingsTime } from "@/lib/settings-time";
+import { AppError } from "../errors";
 
-export class ValidationError extends Error {
+export class ValidationError extends AppError {
   constructor(message: string) {
-    super(message);
+    super(message, 400);
     this.name = "ValidationError";
     Object.setPrototypeOf(this, ValidationError.prototype);
   }
