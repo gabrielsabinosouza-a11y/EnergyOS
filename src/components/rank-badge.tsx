@@ -59,8 +59,6 @@ export function RankBadge({
 }: RankBadgeProps) {
   const reduced = useReducedMotion() ?? false;
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [celebrating, setCelebrating] = useState(false);
-  const [celebrationRank, setCelebrationRank] = useState<GetRankResult | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const shineRef = useRef<HTMLSpanElement>(null);
@@ -87,25 +85,25 @@ export function RankBadge({
   const isMax = displayTier >= 4;
   const nextRank = isMax ? null : rankByTier((displayTier + 1) as RankTier);
   const ariaLabel = `Rank: ${displayRank.name}, nível ${result.xpTier}${loading ? ", carregando" : ""}`;
+  const [celebration, setCelebration] = useState<{ from: RankTier; to: RankTier } | null>(null);
+  const celebratedTier = useRef<RankTier | null>(null);
 
   useEffect(() => {
     if (loading || !seenRankTier || displayTier <= seenRankTier) return;
-    const alreadySeen = seenRankTier >= displayTier;
-    if (!alreadySeen) {
-      setCelebrationRank(result);
-      setCelebrating(true);
-      onRankUp?.(seenRankTier, displayTier, displayRank);
-    }
-  }, [loading, seenRankTier, displayTier, result, displayRank, onRankUp]);
+    if (celebratedTier.current === displayTier) return; // already celebrated
+
+    celebratedTier.current = displayTier;
+    setCelebration({ from: seenRankTier, to: displayTier });
+    onRankUp?.(seenRankTier, displayTier, rankByTier(displayTier));
+  }, [loading, seenRankTier, displayTier, onRankUp]);
 
   async function handleCelebrationDismiss() {
-    setCelebrating(false);
-    setCelebrationRank(null);
-    if (markSeen) {
-      try { await markSeen(result.tier); } catch { /* best-effort */ }
+    const tier = celebration?.to;
+    setCelebration(null);
+    if (tier && markSeen) {
+      try { await markSeen(tier); } catch { /* best-effort */ }
     }
   }
-
 
   useEffect(() => {
     if (reduced || loading || !shineRef.current) return;
@@ -159,11 +157,12 @@ export function RankBadge({
   }
 
   return (
-    <div className="rank-badge-wrapper" style={{ position: "relative", display: "inline-block" }}>
+    <div ref={popoverRef} className="rank-badge-wrapper" style={{ position: "relative", display: "inline-block" }}>
       <button
         ref={btnRef}
         type="button"
         aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         aria-expanded={popoverOpen}
         aria-haspopup="true"
         id="rank-badge-button"
@@ -239,21 +238,24 @@ export function RankBadge({
       </button>
 
       {popoverOpen && !isMax && (
-        <RankPopover anchor={btnRef.current} result={result} rank={displayRank} onClose={() => setPopoverOpen(false)} />
+        <RankPopover result={result} onClose={() => setPopoverOpen(false)} />
       )}
       {popoverOpen && isMax && (
-        <RankMaxPopover anchor={btnRef.current} rank={displayRank} onClose={() => setPopoverOpen(false)} />
+        <RankMaxPopover rank={displayRank} onClose={() => setPopoverOpen(false)} />
       )}
-      {celebrating && celebrationRank && (
+      {celebration && (
         <RankUpCelebration
-          rank={celebrationRank.rank}
-          from={celebrationRank.xpTier}
+          rank={rankByTier(celebration.to)}
+          from={celebration.from}
           onDismiss={handleCelebrationDismiss}
         />
       )}
     </div>
   );
 }
+
+
+
 
 function RankBadgeSkeleton({ size, "aria-label": ariaLabel }: { size: RankBadgeSize; "aria-label": string }) {
   const cfg = SIZE_CONFIG[size];
@@ -275,14 +277,10 @@ function RankBadgeSkeleton({ size, "aria-label": ariaLabel }: { size: RankBadgeS
 }
 
 function RankPopover({
-  anchor,
   result,
-  rank,
   onClose,
 }: {
-  anchor: HTMLElement | null;
   result: GetRankResult;
-  rank: RankDef;
   onClose: () => void;
 }) {
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -292,16 +290,11 @@ function RankPopover({
       {met ? <Check size={12} /> : <X size={12} />}
     </span>
   );
-  const rect = anchor?.getBoundingClientRect();
   return (
     <div
       ref={popoverRef}
-      className="z-50 absolute mt-2 rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] p-3 shadow-2xl shadow-black/60 text-sm"
-      style={{
-        left: rect ? rect.left : 0,
-        top: rect ? rect.bottom + 8 : 0,
-        minWidth: "210px",
-      }}
+      className="z-50 absolute left-0 top-full mt-2 rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] p-3 shadow-2xl shadow-black/60 text-sm"
+      style={{ minWidth: "210px" }}
     >
       <div className="mb-2 flex items-center gap-2">
         <span className="font-bold text-[var(--text)]">Próximo: {result.nextRankName}</span>
@@ -331,25 +324,18 @@ function RankPopover({
 }
 
 function RankMaxPopover({
-  anchor,
   rank,
   onClose,
 }: {
-  anchor: HTMLElement | null;
   rank: RankDef;
   onClose: () => void;
 }) {
   const popoverRef = useRef<HTMLDivElement>(null);
-  const rect = anchor?.getBoundingClientRect();
   return (
     <div
       ref={popoverRef}
-      className="z-50 absolute mt-2 rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] p-3 shadow-2xl shadow-black/60 text-sm"
-      style={{
-        left: rect ? rect.left : 0,
-        top: rect ? rect.bottom + 8 : 0,
-        minWidth: "180px",
-      }}
+      className="z-50 absolute left-0 top-full mt-2 rounded-xl border border-[var(--border)] bg-[var(--bg-primary)] p-3 shadow-2xl shadow-black/60 text-sm"
+      style={{ minWidth: "180px" }}
     >
       <div className="mb-2 flex items-center gap-2">
         <Crown size={14} className="text-[var(--orange)]" />
