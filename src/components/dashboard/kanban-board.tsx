@@ -561,23 +561,21 @@ function Column({
       </div>
 
       {/* Collapsible body — hidden on mobile when collapsed, always shown on md+ */}
-      <div className={collapsed ? "hidden md:block" : ""}>
+      <div className={`${collapsed ? "hidden md:flex" : "flex"} h-full flex-col`}>
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <div className="min-h-[80px] rounded-lg">
+        <div className="flex min-h-[80px] flex-1 flex-col rounded-lg">
           {tasks.length === 0 && placeholderIndex === null ? (
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="flex flex-col items-center justify-center h-[80px] text-[var(--text-faint)]"
+              className="flex flex-1 items-center justify-center"
             >
-              <Plus size={20} className="mb-1 opacity-50" />
-              <span className="text-[10px]">Nenhuma tarefa ainda</span>
               <Button
                 type="button"
                 onClick={() => onAddTask(status)}
                 variant="ghost"
                 size="sm"
-                className="mt-1 h-8 text-[var(--text-muted)] hover:text-[var(--text)]"
+                className="h-8 text-[var(--text-muted)] hover:text-[var(--text)]"
               >
                 <Plus size={14} /> Adicionar tarefa
               </Button>
