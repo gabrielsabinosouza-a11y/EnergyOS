@@ -5,18 +5,27 @@ import { todayIso, formatLocalDate } from "@/lib/planning/dates";
 import type { WeeklyPlanItem } from "@/types";
 import { PlannerTimeGrid, type TimeGridDay } from "./PlannerTimeGrid";
 import { PlanRow } from "./PlanRow";
-import { isoToPlanTime, GoogleChip, type GoogleCalendarEvent } from "./google-events";
+import {
+  GoogleChip,
+  googleEventPlanDate,
+  googleEventPlanTime,
+  googleEventPlanEndTime,
+  type GoogleCalendarEvent,
+} from "./google-events";
 import { toMinutes } from "@/lib/planning/time";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useLanguage } from "@/lib/language-context";
 
 interface DayViewProps {
   date: string;
   plans: WeeklyPlanItem[];
   googleEvents?: GoogleCalendarEvent[];
+  canEditGoogleEvents?: boolean;
   onToggleCompleted: (plan: WeeklyPlanItem, completed: boolean) => void;
   onEditPlan: (plan: WeeklyPlanItem) => void;
   onDeletePlan: (plan: WeeklyPlanItem) => void;
+  onEditGoogleEvent?: (event: GoogleCalendarEvent) => void;
+  onDeleteGoogleEvent?: (event: GoogleCalendarEvent) => void;
   onPlanCreate: (date: string, minutes?: number) => void;
 }
 
@@ -24,9 +33,12 @@ export function DayView({
   date,
   plans,
   googleEvents,
+  canEditGoogleEvents = false,
   onToggleCompleted,
   onEditPlan,
   onDeletePlan,
+  onEditGoogleEvent,
+  onDeleteGoogleEvent,
   onPlanCreate,
 }: DayViewProps) {
   const { t } = useLanguage();
@@ -43,18 +55,18 @@ export function DayView({
     [plans],
   );
   const dayGoogle = useMemo(
-    () => (googleEvents ?? []).filter((ev) => {
-      const d = ev.startAt ? new Date(ev.startAt).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) : null;
-      return d === date;
-    }),
+    () => (googleEvents ?? []).filter((ev) => googleEventPlanDate(ev) === date),
     [googleEvents, date],
   );
   const timedGoogle = useMemo(
     () => dayGoogle
+      .filter((ev) => !ev.isAllDay)
       .map((ev) => {
-        const start = toMinutes(isoToPlanTime(ev.startAt));
-        const end = toMinutes(isoToPlanTime(ev.endAt)) ?? (start != null ? start + 60 : null);
-        if (start == null || end == null || end <= start) return null;
+        const start = toMinutes(googleEventPlanTime(ev));
+        const rawEnd = toMinutes(googleEventPlanEndTime(ev));
+        if (start == null) return null;
+        const end = rawEnd != null && rawEnd > start ? rawEnd : Math.min(start + 60, 24 * 60);
+        if (end <= start) return null;
         return { id: ev.id, title: ev.title, start, end };
       })
       .filter((x): x is { id: string; title: string; start: number; end: number } => x !== null),
@@ -85,11 +97,12 @@ export function DayView({
   const nextEvent = nextCandidates?.kind === "plan" ? nextCandidates.plan : null;
   const nextGoogle = nextCandidates?.kind === "google" ? nextCandidates.google : null;
   const completedCount = sorted.filter((plan) => Boolean(plan.completedAt)).length;
+  const hasItems = sorted.length > 0 || dayGoogle.length > 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-4 lg:flex-row">
       <section className="flex h-[42dvh] min-h-[280px] shrink-0 flex-col lg:h-auto lg:min-h-0 lg:flex-1" aria-label={`${t("planner.agendaOf", "Agenda de")} ${weekday}, ${dateLabel}`}>
-        {sorted.length === 0 ? (
+        {!hasItems ? (
           <button
             type="button"
             onClick={() => onPlanCreate(date)}
@@ -119,7 +132,7 @@ export function DayView({
               {dateLabel}
             </h2>
           </div>
-          {sorted.length > 0 ? (
+          {hasItems ? (
             <button
               type="button"
               onClick={() => onPlanCreate(date)}
@@ -170,7 +183,7 @@ export function DayView({
           <h3 id="day-plan-list-title" className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">
             {t("planner.allPlans", "Todos os planos")}
           </h3>
-          {sorted.length || dayGoogle.length ? (
+          {hasItems ? (
             <div className="flex min-w-0 flex-col gap-1.5">
               {sorted.map((plan) => (
                 <PlanRow
@@ -181,13 +194,46 @@ export function DayView({
                   onDelete={onDeletePlan}
                 />
               ))}
-              {dayGoogle.map((ev) => (
-                <div key={ev.id} className="flex items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-400/[.05] px-2.5 py-2">
-                  <GoogleChip />
-                  <span className="min-w-0 flex-1 truncate text-xs text-cyan-100">{ev.title}</span>
-                  <span className="shrink-0 font-mono text-[10px] text-cyan-300/70">{isoToPlanTime(ev.startAt) ?? ""}</span>
-                </div>
-              ))}
+              {dayGoogle.map((ev) => {
+                const time = ev.isAllDay ? t("planner.allDay", "Dia inteiro") : googleEventPlanTime(ev);
+                return (
+                  <div key={ev.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-400/[.05] px-2.5 py-2">
+                    <GoogleChip />
+                    <span className="min-w-0 flex-1 truncate text-xs text-cyan-100">{ev.title}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-cyan-300/70">{time ?? ""}</span>
+                    {canEditGoogleEvents && (onEditGoogleEvent || onDeleteGoogleEvent) ? (
+                      <span className="flex shrink-0 items-center gap-0.5">
+                        {onEditGoogleEvent ? (
+                          <button
+                            type="button"
+                            onClick={() => onEditGoogleEvent(ev)}
+                            aria-label={`${t("planner.edit", "Editar")} ${ev.title}`}
+                            title={t("planner.edit", "Editar")}
+                            className="grid h-7 w-7 place-items-center rounded-md text-cyan-200/80 transition hover:bg-cyan-300/15 hover:text-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                          >
+                            <Pencil size={12} aria-hidden />
+                          </button>
+                        ) : null}
+                        {onDeleteGoogleEvent ? (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteGoogleEvent(ev)}
+                            aria-label={`${t("planner.delete", "Excluir")} ${ev.title}`}
+                            title={t("planner.delete", "Excluir")}
+                            className="grid h-7 w-7 place-items-center rounded-md text-red-300/70 transition hover:bg-red-400/15 hover:text-red-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                          >
+                            <Trash2 size={12} aria-hidden />
+                          </button>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-[9px] uppercase tracking-wide text-cyan-300/70">
+                        {t("planner.readOnly", "somente leitura")}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <p className="rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-center text-xs text-[var(--text-faint)]">

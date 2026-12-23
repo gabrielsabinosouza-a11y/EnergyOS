@@ -9,6 +9,12 @@ import type { StreakInfo, TaskProgress } from "@/lib/db/tasks";
 import type { SonoData } from "@/lib/db/sono";
 import type { DailyFocusLeaderboardResponse } from "@/lib/daily-focus-leaderboard";
 import type { AppNotification } from "@/lib/db/notifications";
+import type {
+  CalendarSyncState,
+  GoogleCalendarEvent,
+  GoogleCalendarEventInput,
+  GoogleCalendarEventScope,
+} from "@/lib/google-calendar-types";
 
 export interface DashboardSnapshot {
   user: User;
@@ -438,15 +444,30 @@ export const api = {
   // Google Calendar sync (Premium)
   getCalendarEvents: (from: string, to: string) =>
     request<{
-      events: { id: string; title: string; description: string | null; startAt: string | null; endAt: string | null; isAllDay: boolean; htmlLink: string | null }[];
-      sync: { configured: boolean; connected: boolean; needsReconnect: boolean; email: string | null; enabled: boolean; premium: boolean; lastSyncAt: string | null; lastSyncError: string | null };
+      events: GoogleCalendarEvent[];
+      sync: CalendarSyncState;
     }>(`/api/calendar/events?from=${from}&to=${to}`),
   getCalendarSyncStatus: () =>
-    request<{ configured: boolean; connected: boolean; needsReconnect: boolean; email: string | null; enabled: boolean; premium: boolean; lastSyncAt: string | null; lastSyncError: string | null }>("/api/calendar/google/status"),
+    request<CalendarSyncState>("/api/calendar/google/status"),
   calendarSyncAction: (action: "sync" | "pause" | "resume" | "disconnect") =>
     request<{ ok: boolean; error?: string }>("/api/calendar/google/status", { method: "POST", body: JSON.stringify({ action }) }),
   getCalendarConnectUrl: () =>
     request<{ url: string }>("/api/calendar/google/connect", { method: "POST" }),
+  createCalendarEvent: (input: GoogleCalendarEventInput) =>
+    request<{ event: GoogleCalendarEvent }>("/api/calendar/events", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  updateCalendarEvent: (id: string, input: GoogleCalendarEventInput) =>
+    request<{ event: GoogleCalendarEvent }>(`/api/calendar/events/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
+  deleteCalendarEvent: (id: string, scope?: GoogleCalendarEventScope) =>
+    request<{ ok: true }>(`/api/calendar/events/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      body: JSON.stringify(scope ? { scope } : {}),
+    }),
 
   // Notifications
   getNotifications: (limit = 20, offset = 0) =>

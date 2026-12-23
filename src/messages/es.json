@@ -298,8 +298,16 @@
       "disconnected": "Google Calendar desconectado.",
       "loadError": "No se pudo cargar el estado de Google Calendar.",
       "retry": "Reintentar",
-      "notConfigured": "Google Calendar no está disponible ahora. Inténtalo más tarde."
-    }
+      "notConfigured": "Google Calendar no está disponible ahora. Inténtalo más tarde.",
+      "premiumDescription": "Sincroniza planes y tareas con tu Google Calendar y crea o edita eventos aquí — función Premium.",
+      "reconnectScope": "Tu acceso actual solo permite leer eventos. Reconecta para crear y editar eventos.",
+      "connectedAsPrefix": "Conectado como",
+      "googleAccount": "cuenta de Google",
+      "connectedDescription": "Puedes crear y editar eventos de Google Calendar en Planificación.",
+      "connectHint": "Conecta tu cuenta de Google para sincronizar planes y tareas y crear o editar eventos.",
+      "scopeNote": "energyOS crea un calendario dedicado llamado “energyOS” y lee y edita eventos de tu calendario principal que elijas gestionar aquí. Los tokens se guardan cifrados en el servidor y puedes revocar el acceso en cualquier momento."
+    },
+    "reconnectScopeCalendarHint": "El acceso actual solo permite lectura. Reconecta para crear y editar eventos."
   },
   "navigation": {
     "dashboard": "Panel",
@@ -926,7 +934,65 @@
     "loadCategoriesError": "No se pudieron cargar las categorías de los planes.",
     "loadPlansError": "No se pudieron cargar los planes de este período.",
     "loading": "Cargando planificación",
-    "loadingYear": "CARGANDO AÑO…"
+    "loadingYear": "CARGANDO AÑO…",
+    "googleEvent": {
+      "createTitle": "Nuevo evento en Google Calendar",
+      "editTitle": "Editar evento de Google Calendar",
+      "subtitle": "Creado y editado directamente en tu Google Calendar.",
+      "titlePlaceholder": "Ej.: Reunión con el equipo",
+      "allDay": "Todo el día",
+      "recurringTitle": "Evento recurrente",
+      "recurringDescription": "Elige si el cambio se aplica solo a esta ocurrencia o a toda la serie.",
+      "scopeThis": "Solo este evento",
+      "scopeAll": "Todos los eventos de la serie",
+      "create": "Crear evento",
+      "created": "Evento creado en Google Calendar.",
+      "updated": "Evento actualizado.",
+      "seriesUpdated": "Eventos de la serie actualizados.",
+      "deleted": "Evento eliminado.",
+      "seriesDeleted": "Eventos de la serie eliminados.",
+      "deleteTitle": "¿Eliminar evento de Google Calendar?",
+      "deleteDescription": "El evento se eliminará de tu Google Calendar. Esta acción no se puede deshacer.",
+      "delete": "Eliminar evento",
+      "deleteRecurringTitle": "¿Eliminar evento recurrente?",
+      "deleteRecurringDescription": "Elige si deseas eliminar solo esta ocurrencia o toda la serie.",
+      "deleteAll": "Todos los eventos de la serie",
+      "errorTitleRequired": "Indica el título del evento.",
+      "errorTitleMax": "El título puede tener como máximo 200 caracteres.",
+      "errorDate": "Indica una fecha válida.",
+      "errorTime": "Indica los horarios en formato de 24 horas, como 09:00.",
+      "errorEndTime": "La hora de fin debe ser posterior a la de inicio.",
+      "errorDescriptionMax": "La descripción puede tener como máximo 5000 caracteres."
+    },
+    "googleError": {
+      "generic": "No se pudo completar la acción en Google Calendar. Inténtalo de nuevo.",
+      "loading": "Cargando el estado de Google Calendar…",
+      "premiumRequired": "La integración con Google Calendar requiere Premium.",
+      "notConfigured": "Google Calendar no está disponible en este momento.",
+      "notConnected": "Conecta Google Calendar primero.",
+      "reconnectRequired": "Tu conexión con Google Calendar expiró o fue revocada. Reconecta para continuar.",
+      "scopeRequired": "Elige si la acción se aplica a este evento o a todos los eventos de la serie.",
+      "conflict": "El evento se modificó en Google Calendar después de la última sincronización. Sincroniza de nuevo e inténtalo otra vez.",
+      "notFound": "El evento ya no existe en Google Calendar.",
+      "forbidden": "Google Calendar no permitió modificar este evento.",
+      "googleRejected": "Google Calendar rechazó los datos del evento. Revisa los campos e inténtalo de nuevo.",
+      "googleUnavailable": "Google Calendar no está disponible temporalmente. Inténtalo de nuevo en unos instantes.",
+      "invalidInput": "Revisa los datos del evento e inténtalo de nuevo."
+    },
+    "addChoice": {
+      "title": "Añadir a la planificación",
+      "description": "Elige qué deseas añadir para este día.",
+      "energyTask": "Tarea de EnergyOS",
+      "energyTaskHint": "Planifica una tarea o meta en tu calendario de EnergyOS.",
+      "googleEvent": "Evento de Google Calendar",
+      "googleEventHint": "Crea un evento directamente en tu cuenta de Google Calendar."
+    },
+    "googleLoadError": "No se pudieron cargar los eventos de Google Calendar.",
+    "retry": "Reintentar",
+    "reconnectGoogle": "Reconectar Google Calendar",
+    "connectGoogle": "Conectar Google Calendar",
+    "googleReconnectExpired": "Tu conexión con Google Calendar expiró o fue revocada. Reconecta para continuar.",
+    "googleReconnectScope": "El acceso actual solo permite lectura. Reconecta para crear y editar eventos."
   },
   "store": {
     "rarity": {
@@ -1344,10 +1410,10 @@
     "managePremium": "Gestionar Premium",
     "calendar": {
       "title": "Sincronizar con Google Calendar",
-      "rowDescription": "Tareas y sesiones de enfoque en tu calendario.",
-      "description": "Tus tareas y sesiones de enfoque aparecen en Google Calendar, y tus eventos aparecen en el Planner.",
+      "rowDescription": "Tareas, sesiones de enfoque y eventos de Google Calendar en tu planificación.",
+      "description": "Tus tareas y sesiones de enfoque aparecen en Google Calendar, y puedes crear y editar eventos de Google Calendar en Planificación.",
       "connect": "Conectar Google Calendar",
-      "connectHint": "EnergyOS crea un calendario dedicado y solo lee tu calendario principal.",
+      "connectHint": "energyOS crea un calendario dedicado y lee y edita eventos de tu calendario principal cuando los gestionas aquí.",
       "notConnected": "No conectado",
       "connected": "Conectado",
       "paused": "En pausa",
@@ -1367,7 +1433,8 @@
       "unavailable": "Google Calendar no está disponible temporalmente. Inténtalo más tarde.",
       "unavailableChip": "No disponible",
       "pausedNote": "Sincronización en pausa.",
-      "manage": "Gestionar"
+      "manage": "Gestionar",
+      "reconnectScope": "Reconectar para editar"
     }
   }
 }

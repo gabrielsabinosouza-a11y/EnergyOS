@@ -497,17 +497,29 @@ export function PremiumQuickPanel({
               <Card icon={<CalendarSync size={15} />} title={message("calendar")}>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs text-[var(--text-muted)]">
-                    {calendar?.needsReconnect ? message("reconnectCalendarHint") : calendar?.connected ? message("connected") : message("notConnected")}
+                    {calendar?.needsReconnect
+                      ? message("reconnectCalendarHint")
+                      : calendar?.needsWriteScope
+                        ? message("reconnectScopeCalendarHint")
+                        : calendar?.connected
+                          ? message("connected")
+                          : message("notConnected")}
                     {calendar?.connected && calendar.email ? ` · ${calendar.email}` : ""}
                   </p>
                   {calendar?.configured ? (
                     <PanelButton
                       variant="secondary"
                       disabled={busy === "calendar"}
-                      onClick={() => void calendarAction(calendar.connected && !calendar.needsReconnect ? "disconnect" : "connect")}
+                      onClick={() => void calendarAction(
+                        calendar.connected && !calendar.needsReconnect && !calendar.needsWriteScope ? "disconnect" : "connect",
+                      )}
                     >
                       {busy === "calendar" ? <LoaderCircle size={13} className="animate-spin" /> : null}
-                      {calendar.connected && !calendar.needsReconnect ? message("disconnectCalendar") : calendar.needsReconnect ? message("reconnectCalendar") : message("connectCalendar")}
+                      {calendar.connected && !calendar.needsReconnect && !calendar.needsWriteScope
+                        ? message("disconnectCalendar")
+                        : calendar.needsReconnect || calendar.needsWriteScope
+                          ? message("reconnectCalendar")
+                          : message("connectCalendar")}
                     </PanelButton>
                   ) : (
                     <Link href="/configuracoes" onClick={() => setOpen(false)} className="text-xs text-violet-200 underline underline-offset-2">

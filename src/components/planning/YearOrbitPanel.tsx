@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { CalendarSync, Check, Loader2, X } from "lucide-react";
 import type { Goal, WeeklyPlanItem } from "@/types";
-import { isoToPlanDate, isoToPlanTime, type GoogleCalendarEvent } from "./google-events";
+import { googleEventPlanDate, googleEventPlanTime, type GoogleCalendarEvent } from "./google-events";
 import { dayOfYear, isoWeekNumber } from "@/lib/planning/year-orbit";
 import { parseIsoKey, todayIso } from "@/lib/planning/dates";
 import type { OrbitChip } from "@/lib/planning/year-orbit";
@@ -147,7 +147,7 @@ export function YearOrbitPanel({
           : [],
     [filter, sorted],
   );
-  const visibleGoogle = filter === "all" ? googleItems.filter((ev) => isoToPlanDate(ev.startAt) === date) : [];
+  const visibleGoogle = filter === "all" ? googleItems.filter((ev) => googleEventPlanDate(ev) === date) : [];
   const visibleGoals = filter === "done" ? completedGoals : activeGoals;
   const count = visiblePlans.length + visibleGoogle.length + visibleGoals.length;
 
@@ -288,7 +288,7 @@ export function YearOrbitPanel({
         })}
         {visibleGoogle.map((ev) => {
           const meta = [
-            ev.isAllDay ? t("planner.allDay", "Dia inteiro") : isoToPlanTime(ev.startAt),
+            ev.isAllDay ? t("planner.allDay", "Dia inteiro") : googleEventPlanTime(ev),
           ].filter(Boolean).join(" · ");
           const body = (
             <>

@@ -21,7 +21,7 @@ import {
   type OrbitChip,
 } from "@/lib/planning/year-orbit";
 import { YearOrbitPanel, type OrbitMilestone } from "./YearOrbitPanel";
-import { isoToPlanDate, isoToPlanTime, type GoogleCalendarEvent } from "./google-events";
+import { googleEventPlanDate, googleEventPlanTime, type GoogleCalendarEvent } from "./google-events";
 
 /**
  * "Ano" view — full-bleed port of the ORBITAL CodePen dial.
@@ -213,12 +213,12 @@ export function YearOrbitView({
       });
     });
     (googleEvents ?? []).forEach((ev) => {
-      const key = isoToPlanDate(ev.startAt);
+      const key = googleEventPlanDate(ev);
       if (!key) return;
       push(key, {
         id: `google-${ev.id}`,
         title: ev.title,
-        time: isoToPlanTime(ev.startAt),
+        time: googleEventPlanTime(ev),
         color: "#22d3ee",
         done: false,
         ring: hashRing(ev.id),
@@ -235,7 +235,7 @@ export function YearOrbitView({
 
   const dayPlans = useMemo(() => plans.filter((p) => p.planDate === selectedDate), [plans, selectedDate]);
   const dayGoogle = useMemo(
-    () => (googleEvents ?? []).filter((ev) => isoToPlanDate(ev.startAt) === selectedDate),
+    () => (googleEvents ?? []).filter((ev) => googleEventPlanDate(ev) === selectedDate),
     [googleEvents, selectedDate],
   );
 

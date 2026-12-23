@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getEntitlements } from "@/lib/db/subscriptions";
 import { verifyOAuthState, GOOGLE_OAUTH_STATE_COOKIE } from "@/lib/calendar-oauth-state";
-import { exchangeCode, getConnection, googleAccountChanged, googleOAuthConfig, upsertConnection, runSync } from "@/lib/calendar-sync";
+import { exchangeCode, getConnection, googleAccountChanged, googleOAuthConfig, hasCalendarWriteScope, upsertConnection, runSync } from "@/lib/calendar-sync";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { parseProfileId } from "@/lib/db/validation";
 
@@ -48,7 +48,13 @@ export async function GET(request: NextRequest) {
     const recent = await getConnection(profileId);
     const recentlyConnected = recent?.updated_at
       && Date.now() - new Date(recent.updated_at).getTime() < 3 * 60_000;
-    if (recentlyConnected) {
+    // A reconnect to upgrade an old read-only grant must not be swallowed by
+    // the duplicate-callback guard: only ignore when the recent connection is
+    // already healthy and has write scope.
+    const recentAlreadyUsable = recentlyConnected
+      && recent?.last_sync_error !== "reconnect_required"
+      && hasCalendarWriteScope(recent?.granted_scopes ?? null);
+    if (recentAlreadyUsable) {
       console.log(`[calendar-callback] duplicate callback ignored (connected ${recent!.updated_at})`);
       return back("connected");
     }

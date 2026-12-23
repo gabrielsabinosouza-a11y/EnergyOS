@@ -36,7 +36,7 @@ export function SidebarProfile() {
   }));
   const [totalXP, setTotalXP] = useState<number | null>(null);
   const [showPremiumBadgePref, setShowPremiumBadgePref] = useState(true);
-  const [phrase, setPhrase] = useState<string>(() => phraseForDate(new Date()));
+  const [phrase, setPhrase] = useState("");
 
   /* dados existentes: perfil + XP + conquistas (reuso da camada api) */
   useEffect(() => {

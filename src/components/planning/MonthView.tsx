@@ -7,9 +7,13 @@ import type { WeeklyPlanItem } from "@/types";
 import { formatLocalDate, parseIsoKey, SHORT_WEEKDAYS, todayIso } from "@/lib/planning/dates";
 import { buildMonthGrid, isInCalendarMonth } from "@/lib/planning/month-grid";
 import { EventChip } from "./EventChip";
-import { Plus, X } from "lucide-react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { PlanRow, planItemKey } from "./PlanRow";
-import { groupGoogleEventsByDate, GoogleEventChip, type GoogleCalendarEvent } from "./google-events";
+import {
+  groupGoogleEventsByDate,
+  GoogleEventChip,
+  type GoogleCalendarEvent,
+} from "./google-events";
 import { useLanguage } from "@/lib/language-context";
 
 type SizeMode = "mobile" | "tablet" | "desktop";
@@ -31,6 +35,9 @@ interface MonthViewProps {
   onToggleCompleted?: (plan: WeeklyPlanItem, completed: boolean) => Promise<void>;
   onEditPlan?: (plan: WeeklyPlanItem) => void;
   onDeletePlan?: (plan: WeeklyPlanItem) => void;
+  canEditGoogleEvents?: boolean;
+  onEditGoogleEvent?: (event: GoogleCalendarEvent) => void;
+  onDeleteGoogleEvent?: (event: GoogleCalendarEvent) => void;
 }
 
 const CHIP_CAP_TABLET = 2;
@@ -55,6 +62,9 @@ export function MonthView({
   onToggleCompleted,
   onEditPlan,
   onDeletePlan,
+  canEditGoogleEvents = false,
+  onEditGoogleEvent,
+  onDeleteGoogleEvent,
 }: MonthViewProps) {
   const reduced = useReducedMotion();
   const { t } = useLanguage();
@@ -254,6 +264,9 @@ export function MonthView({
       onToggleCompleted={onToggleCompleted}
       onEditPlan={onEditPlan}
       onDeletePlan={onDeletePlan}
+      canEditGoogleEvents={canEditGoogleEvents}
+      onEditGoogleEvent={onEditGoogleEvent}
+      onDeleteGoogleEvent={onDeleteGoogleEvent}
       onClose={() => setMobilePanelOpen(false)}
       reduced={Boolean(reduced)}
     />
@@ -262,6 +275,7 @@ export function MonthView({
   const renderPopover = () => {
     if (!popover || typeof document === "undefined") return null;
     const dayPlansForPopover = plansByDate.get(popover.date) ?? [];
+    const dayGoogleForPopover = googleByDate.get(popover.date) ?? EMPTY_GOOGLE;
     const label = `${formatLocalDate(popover.date, { weekday: "long" })}, ${formatLocalDate(popover.date, { day: "numeric", month: "long" })}`;
     return createPortal(
       <div
@@ -277,26 +291,43 @@ export function MonthView({
             <span className="mv-popover-date">{formatLocalDate(popover.date, { day: "numeric", month: "long" })}</span>
           </div>
           <div className="mv-popover-list">
-            {dayPlansForPopover.length === 0 ? (
+            {dayPlansForPopover.length === 0 && dayGoogleForPopover.length === 0 ? (
               <p className="mv-popover-empty">Nada planejado para este dia.</p>
             ) : (
-              dayPlansForPopover.map((plan) => (
-                <PlanRow
-                  key={planItemKey(plan)}
-                  plan={plan}
-                  compact
-                  onToggleCompleted={(item, completed) => void onToggleCompleted?.(item, completed)}
-                  onEdit={(item) => {
-                    selectDate(popover.date);
-                    closePopover();
-                    onEditPlan?.(item);
-                  }}
-                  onDelete={(item) => {
-                    closePopover();
-                    onDeletePlan?.(item);
-                  }}
-                />
-              ))
+              <>
+                {dayPlansForPopover.map((plan) => (
+                  <PlanRow
+                    key={planItemKey(plan)}
+                    plan={plan}
+                    compact
+                    onToggleCompleted={(item, completed) => void onToggleCompleted?.(item, completed)}
+                    onEdit={(item) => {
+                      selectDate(popover.date);
+                      closePopover();
+                      onEditPlan?.(item);
+                    }}
+                    onDelete={(item) => {
+                      closePopover();
+                      onDeletePlan?.(item);
+                    }}
+                  />
+                ))}
+                {dayGoogleForPopover.map((ev) => (
+                  <GoogleEventRow
+                    key={ev.id}
+                    event={ev}
+                    canEdit={canEditGoogleEvents}
+                    onEdit={() => {
+                      closePopover();
+                      onEditGoogleEvent?.(ev);
+                    }}
+                    onDelete={() => {
+                      closePopover();
+                      onDeleteGoogleEvent?.(ev);
+                    }}
+                  />
+                ))}
+              </>
             )}
           </div>
           {onPlanCreate ? (
@@ -401,6 +432,53 @@ export function MonthView({
 const EMPTY_PLANS: WeeklyPlanItem[] = [];
 const EMPTY_GOOGLE: GoogleCalendarEvent[] = [];
 
+function GoogleEventRow({
+  event,
+  canEdit,
+  onEdit,
+  onDelete,
+}: {
+  event: GoogleCalendarEvent;
+  canEdit: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const { t } = useLanguage();
+  return (
+    <div className="flex min-w-0 items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-400/[.05] px-2.5 py-2">
+      <span className="min-w-0 flex-1">
+        <GoogleEventChip event={event} readOnly={!canEdit} />
+      </span>
+      {canEdit ? (
+        <span className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label={`${t("planner.edit", "Editar")} ${event.title}`}
+            title={t("planner.edit", "Editar")}
+            className="grid h-7 w-7 place-items-center rounded-md text-cyan-200/80 transition hover:bg-cyan-300/15 hover:text-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          >
+            <Pencil size={12} aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={`${t("planner.delete", "Excluir")} ${event.title}`}
+            title={t("planner.delete", "Excluir")}
+            className="grid h-7 w-7 place-items-center rounded-md text-red-300/70 transition hover:bg-red-400/15 hover:text-red-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          >
+            <Trash2 size={12} aria-hidden />
+          </button>
+        </span>
+      ) : (
+        <span className="shrink-0 text-[9px] uppercase tracking-wide text-cyan-300/70">
+          {t("planner.readOnly", "somente leitura")}
+        </span>
+      )}
+    </div>
+  );
+}
+
 interface MonthCellProps {
   date: string;
   dayPlans: WeeklyPlanItem[];
@@ -486,7 +564,7 @@ const MonthCell = memo(function MonthCell({
           <span className={`mv-number${isToday ? " mv-number--today" : ""}${isSelected ? " mv-number--selected" : ""}${isAdjacent ? " mv-number--adjacent" : ""}${importantLabel ? " mv-number--important" : ""}`} title={importantLabel ?? undefined}>
             {day}
           </span>
-          {dayPlans.length > 0 ? <span className="mv-has-plans-dot" /> : null}
+          {dayPlans.length > 0 || dayGoogleEvents.length > 0 ? <span className="mv-has-plans-dot" /> : null}
           {importantLabel ? <span className="mv-important-mark" title={`${t("planner.importantColon", "Importante: ")}${importantLabel}`} aria-label={`${t("planner.importantColon", "Importante: ")}${importantLabel}`}>!</span> : null}
         </div>
 
@@ -566,6 +644,9 @@ export interface SelectedDayPanelProps {
   onToggleCompleted?: (plan: WeeklyPlanItem, completed: boolean) => Promise<void>;
   onEditPlan?: (plan: WeeklyPlanItem) => void;
   onDeletePlan?: (plan: WeeklyPlanItem) => void;
+  canEditGoogleEvents?: boolean;
+  onEditGoogleEvent?: (event: GoogleCalendarEvent) => void;
+  onDeleteGoogleEvent?: (event: GoogleCalendarEvent) => void;
   /** When omitted the close button is hidden (pinned panels, e.g. year view). */
   onClose?: () => void;
   reduced: boolean;
@@ -582,6 +663,9 @@ export function SelectedDayPanel({
   onToggleCompleted,
   onEditPlan,
   onDeletePlan,
+  canEditGoogleEvents = false,
+  onEditGoogleEvent,
+  onDeleteGoogleEvent,
   onClose,
   reduced,
 }: SelectedDayPanelProps) {
@@ -650,7 +734,7 @@ export function SelectedDayPanel({
 
           <section className="mv-panel-section" aria-labelledby="mv-plans-heading">
             <h3 id="mv-plans-heading" className="mv-panel-section-title">{t("planner.tasksAndAgenda", "Tarefas e agenda")}</h3>
-            {sortedPlans.length > 0 ? (
+            {sortedPlans.length > 0 || (googleEvents ?? []).length > 0 ? (
               <div className="mv-panel-task-list">
                 {sortedPlans.map((plan) => (
                   <PlanRow
@@ -662,20 +746,19 @@ export function SelectedDayPanel({
                     onDelete={(item) => onDeletePlan?.(item)}
                   />
                 ))}
+                {(googleEvents ?? []).map((ev) => (
+                  <GoogleEventRow
+                    key={ev.id}
+                    event={ev}
+                    canEdit={canEditGoogleEvents}
+                    onEdit={() => onEditGoogleEvent?.(ev)}
+                    onDelete={() => onDeleteGoogleEvent?.(ev)}
+                  />
+                ))}
               </div>
             ) : (
               <p className="mv-panel-empty">{t("planner.noPlansDayPeriod", "Nenhum plano para este dia.")}</p>
             )}
-            {(googleEvents ?? []).length > 0 ? (
-              <div className="mt-3 space-y-1.5">
-                {(googleEvents ?? []).map((ev) => (
-                  <div key={ev.id} className="flex items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-400/[.05] px-3 py-2">
-                    <GoogleEventChip event={ev} />
-                    <span className="ml-auto shrink-0 text-[9px] uppercase tracking-wide text-cyan-300/70">{t("planner.readOnly", "somente leitura")}</span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
           </section>
 
           {onPlanCreate ? (

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { HOUR_HEIGHT, layoutTimedEvents, toMinutes } from "@/lib/planning/time";
 import { APP_TIMEZONE } from "@/lib/planning/dates";
 import { EventBlock } from "./EventBlock";
+import { GoogleIcon } from "./google-events";
 import type { WeeklyPlanItem } from "@/types";
 import { planItemKey } from "./PlanRow";
 
@@ -150,11 +151,14 @@ function DayColumn({ day, onSlotClick, onEventClick, nowMinutes }: DayColumnProp
         return (
           <div
             key={`g-${ev.id}`}
-            className="absolute left-0.5 right-0.5 overflow-hidden rounded-md border border-cyan-300/40 bg-cyan-400/15 px-1.5 py-0.5 text-[9px] font-medium text-cyan-100"
+            className="absolute left-0.5 right-0.5 flex flex-col gap-0.5 overflow-hidden rounded-md border border-cyan-300/40 bg-cyan-400/15 px-1.5 py-0.5 text-[9px] font-medium text-cyan-100"
             style={{ top, height }}
-            title={`${ev.title} — Google Calendar (somente leitura)`}
+            title={`${ev.title} — Google Calendar`}
           >
-            <span className="block truncate">{ev.title}</span>
+            <span className="flex min-w-0 items-center gap-1">
+              <GoogleIcon size={9} />
+              <span className="truncate">{ev.title}</span>
+            </span>
           </div>
         );
       })}

@@ -24,11 +24,11 @@ import type { WeeklyPlanItem } from "@/types";
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
 const GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke";
-const CALENDAR_API = "https://www.googleapis.com/calendar/v3";
+export const CALENDAR_API = "https://www.googleapis.com/calendar/v3";
 const USERINFO_API = "https://openidconnect.googleapis.com/v1/userinfo";
 
 /** fetch com retry exponencial para 429 (rate limit) — honesto Retry-After. */
-async function calendarFetch(input: string, init?: RequestInit): Promise<Response> {
+export async function calendarFetch(input: string, init?: RequestInit): Promise<Response> {
   let res = await fetch(input, init);
   for (let attempt = 0; attempt < 2 && res.status === 429; attempt++) {
     const retryAfter = Number(res.headers.get("retry-after"));
@@ -53,13 +53,40 @@ async function mapWithConcurrency<T>(items: T[], limit: number, fn: (item: T) =>
   await Promise.all(workers);
 }
 
-/** Read own primary events and manage events in the app-created calendar. */
+/** Full read/write access to events on the user's calendars (Phase 1 editing). */
+export const GOOGLE_CALENDAR_WRITE_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+/** Broad calendar scope also accepted when a user granted it previously/elsewhere. */
+const GOOGLE_CALENDAR_BROAD_SCOPE = "https://www.googleapis.com/auth/calendar";
+
+/** Scopes requested on OAuth connect/reconnect (offline access with full event write). */
 export const GOOGLE_CALENDAR_SCOPES = [
   "openid",
   "email",
-  "https://www.googleapis.com/auth/calendar.events.owned.readonly",
+  GOOGLE_CALENDAR_WRITE_SCOPE,
   "https://www.googleapis.com/auth/calendar.app.created",
 ].join(" ");
+
+/** Splits a Google `scope` string into a de-duplicated list. */
+export function parseGrantedScopes(scope: string | null | undefined): string[] {
+  if (!scope) return [];
+  return [...new Set(scope.split(/\s+/).map((item) => item.trim()).filter(Boolean))];
+}
+
+/** Canonical storage format for `calendar_connections.granted_scopes`. */
+export function normalizeGrantedScopes(scope: string | null | undefined): string | null {
+  const scopes = parseGrantedScopes(scope);
+  return scopes.length ? scopes.join(" ") : null;
+}
+
+/**
+ * Whether a grant allows creating/editing/deleting events.
+ * Null/undefined (legacy rows created before `granted_scopes` existed) or an
+ * old `calendar.events.owned.readonly` grant returns false and must reconnect.
+ */
+export function hasCalendarWriteScope(scope: string | null | undefined): boolean {
+  const scopes = parseGrantedScopes(scope);
+  return scopes.includes(GOOGLE_CALENDAR_WRITE_SCOPE) || scopes.includes(GOOGLE_CALENDAR_BROAD_SCOPE);
+}
 
 export interface CalendarConnection {
   profile_id: string;
@@ -73,6 +100,7 @@ export interface CalendarConnection {
   sync_dirty: boolean;
   last_sync_at: string | null;
   last_sync_error: string | null;
+  granted_scopes?: string | null;
   updated_at?: string | null;
 }
 
@@ -124,6 +152,7 @@ export async function exchangeCode(code: string): Promise<{
   refreshToken?: string;
   expiresIn: number;
   email?: string;
+  scope?: string;
 }> {
   const { clientId, clientSecret, redirectUri } = googleOAuthConfig();
   if (!clientId || !clientSecret || !redirectUri) throw new Error("Google OAuth não configurado.");
@@ -139,7 +168,7 @@ export async function exchangeCode(code: string): Promise<{
     }),
   });
   const data = (await res.json()) as {
-    access_token?: string; refresh_token?: string; expires_in?: number;
+    access_token?: string; refresh_token?: string; expires_in?: number; scope?: string;
     error?: string; error_description?: string;
   };
   if (!res.ok || !data.access_token) {
@@ -167,13 +196,14 @@ export async function exchangeCode(code: string): Promise<{
     refreshToken: data.refresh_token,
     expiresIn: data.expires_in ?? 3600,
     email,
+    scope: data.scope,
   };
 }
 
 
 export async function upsertConnection(
   profileId: string,
-  tokens: { accessToken: string; refreshToken?: string; expiresIn: number; email?: string },
+  tokens: { accessToken: string; refreshToken?: string; expiresIn: number; email?: string; scope?: string },
   existingRefreshEnc?: string | null,
 ): Promise<void> {
   parseProfileId(profileId);
@@ -182,16 +212,18 @@ export async function upsertConnection(
     : existingRefreshEnc;
   if (!refreshEnc) throw new Error("Google não retornou refresh_token — revogue o acesso em myaccount.google.com e conecte novamente.");
   const accessExp = new Date(Date.now() + tokens.expiresIn * 1000);
+  const grantedScopes = normalizeGrantedScopes(tokens.scope);
   await pool.query(
     `insert into calendar_connections
        (profile_id, google_email, refresh_token_enc, access_token_enc,
-        access_token_expires_at, sync_enabled, sync_dirty, updated_at)
-     values ($1, $2, $3, $4, $5, true, true, now())
+        access_token_expires_at, granted_scopes, sync_enabled, sync_dirty, updated_at)
+     values ($1, $2, $3, $4, $5, $6, true, true, now())
      on conflict (profile_id) do update set
        google_email = coalesce(excluded.google_email, calendar_connections.google_email),
        refresh_token_enc = excluded.refresh_token_enc,
        access_token_enc = excluded.access_token_enc,
        access_token_expires_at = excluded.access_token_expires_at,
+       granted_scopes = coalesce(excluded.granted_scopes, calendar_connections.granted_scopes),
        sync_enabled = true,
        sync_dirty = true,
        last_sync_error = null,
@@ -202,6 +234,7 @@ export async function upsertConnection(
       refreshEnc,
       encryptSecret(tokens.accessToken),
       accessExp,
+      grantedScopes,
     ],
   );
 }
@@ -297,7 +330,7 @@ interface GoogleEvent {
   extendedProperties?: { private?: Record<string, string> };
 }
 
-async function validAccessToken(conn: CalendarConnection): Promise<string> {
+export async function getValidAccessToken(conn: CalendarConnection): Promise<string> {
   const { clientId, clientSecret } = googleOAuthConfig();
   const stillValid =
     conn.access_token_enc &&
@@ -316,17 +349,28 @@ async function validAccessToken(conn: CalendarConnection): Promise<string> {
       grant_type: "refresh_token",
     }),
   });
-  const data = (await res.json()) as { access_token?: string; expires_in?: number; error?: string };
+  const data = (await res.json()) as { access_token?: string; expires_in?: number; error?: string; scope?: string };
   if (!res.ok || !data.access_token) {
     throw new Error(`Refresh token Google falhou: ${data.error ?? res.status}`);
   }
   const enc = encryptSecret(data.access_token);
   const exp = new Date(Date.now() + (data.expires_in ?? 3600) * 1000);
-  await pool.query(
-    `update calendar_connections set access_token_enc = $2, access_token_expires_at = $3, updated_at = now()
-     where profile_id = $1`,
-    [conn.profile_id, enc, exp],
-  );
+  const grantedScopes = data.scope ? normalizeGrantedScopes(data.scope) : undefined;
+  if (grantedScopes !== undefined) {
+    await pool.query(
+      `update calendar_connections set access_token_enc = $2, access_token_expires_at = $3,
+         granted_scopes = $4, updated_at = now()
+       where profile_id = $1`,
+      [conn.profile_id, enc, exp, grantedScopes],
+    );
+    conn.granted_scopes = grantedScopes;
+  } else {
+    await pool.query(
+      `update calendar_connections set access_token_enc = $2, access_token_expires_at = $3, updated_at = now()
+       where profile_id = $1`,
+      [conn.profile_id, enc, exp],
+    );
+  }
   conn.access_token_enc = enc;
   conn.access_token_expires_at = exp.toISOString();
   return data.access_token;
@@ -640,7 +684,7 @@ export interface SyncResult {
   pulled?: number;
 }
 
-function isReconnectRequired(error: unknown): boolean {
+export function isReconnectRequiredError(error: unknown): boolean {
   const message = String(error instanceof Error ? error.message : error);
   return /invalid_grant|invalid_token|unauthorized|(?:calendar|calendars)\.insert 401|(?:calendar|calendars)\.insert 403|events\.(?:insert|patch|delete|list) 401|events\.(?:insert|patch|delete|list) 403/i.test(message);
 }
@@ -677,7 +721,7 @@ export async function runSync(profileId: string, opts?: { force?: boolean }): Pr
   }
 
   try {
-    const accessToken = await validAccessToken(conn);
+    const accessToken = await getValidAccessToken(conn);
     const calendarId = await ensureEnergyOSCalendar(conn, accessToken);
     await pushReconcile(conn, accessToken, calendarId);
     const nextSyncToken = await pullEvents(conn, accessToken);
@@ -690,7 +734,7 @@ export async function runSync(profileId: string, opts?: { force?: boolean }): Pr
     );
     return { ok: true };
   } catch (error) {
-    const code = isReconnectRequired(error) ? "reconnect_required" : "sync_failed";
+    const code = isReconnectRequiredError(error) ? "reconnect_required" : "sync_failed";
     const message = String(error instanceof Error ? error.message : error).slice(0, 200);
     console.error(`[calendar-sync] profile=${profileId} ${code}: ${message}`);
     await pool.query(

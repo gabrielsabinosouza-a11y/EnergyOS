@@ -94,7 +94,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Google: ao entrar com Google, recebemos nome, e-mail, foto e UID da conta Google.",
               "Kiwify: ao contratar o Premium, recebemos dados da compra e da assinatura por webhook.",
-              "Google Calendar: ao conectar sua conta, lemos eventos e dados do calendário conforme os escopos autorizados.",
+              "Google Calendar: ao conectar sua conta, lemos, criamos, editamos e excluímos eventos e dados do calendário conforme os escopos autorizados e as ações que você realiza.",
             ],
           },
         ],
@@ -136,7 +136,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             kind: "ul",
             items: [
               "Google / Firebase Authentication: autenticação e login com Google. Recebe e-mail, senha (gerenciada por ele), nome, foto e tokens; processa dados nos EUA e em outros países.",
-              "Google Calendar API: apenas para usuários Premium que conectam a conta; leitura do calendário principal e criação/gestão do calendário dedicado “energyOS”.",
+              "Google Calendar API: apenas para usuários Premium que conectam a conta; leitura, criação, edição e exclusão de eventos do calendário principal quando você gerencia eventos pelo energyOS, e criação/gestão do calendário dedicado “energyOS”.",
               "Neon: banco de dados PostgreSQL hospedado na AWS em us-east-2 (Ohio, Estados Unidos), onde ficam armazenados os dados do aplicativo.",
               "Vercel: hospedagem da aplicação e execução das rotas de API; pode processar logs de acesso e erro.",
               "Cloudinary: armazenamento de imagens e arquivos enviados (fotos de perfil e banners, ícones, anexos de mensagens e imagens de tarefas).",
@@ -166,7 +166,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             kind: "ul",
             items: [
               "openid e email: identificar a conta Google conectada (e-mail).",
-              "calendar.events.owned.readonly: ler eventos do seu calendário principal.",
+              "calendar.events: ler, criar, editar e excluir eventos do seu calendário principal.",
               "calendar.app.created: criar e gerenciar um calendário secundário dedicado chamado “energyOS” e os eventos criados nele pelo energyOS.",
             ],
           },
@@ -176,7 +176,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Eventos do seu calendário principal do Google, inicialmente no intervalo de 366 dias antes a 366 dias depois da conexão, e depois de forma incremental usando o token de sincronização.",
               "Para cada evento, armazenamos uma cópia local com título, descrição, início, fim, indicação de dia inteiro, recorrência, link do evento, status e o JSON bruto retornado pela API do Google, que pode incluir local, organizador, participantes, lembretes e outros campos enviados pelo Google.",
-              "Esses eventos são exibidos somente para você, em modo somente leitura, nas telas de planejamento do energyOS.",
+              "Esses eventos são exibidos somente para você nas telas de planejamento do energyOS e podem ser editados ou excluídos por lá quando você tem o escopo calendar.events.",
             ],
           },
           { kind: "sub", text: "O que é criado" },
@@ -185,7 +185,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Um calendário secundário dedicado chamado “energyOS” na sua conta Google.",
               "Eventos nesse calendário para itens do planejamento semanal que tenham data, com título, nota/descrição, data e horário, marcação de conclusão e lembretes desativados. No estado atual do código, apenas itens do planejamento semanal são enviados. TODO: confirmar se sessões de foco também devem ser sincronizadas (a página Premium menciona sessões de foco, mas o código não as envia).",
-              "Atualizações e exclusões desses eventos no calendário “energyOS” acompanham alterações feitas no energyOS.",
+              "Atualizações e exclusões desses eventos no calendário “energyOS” acompanham alterações feitas no energyOS. Eventos criados pelo Planejamento também podem ser inseridos, editados ou excluídos diretamente no seu calendário principal do Google, conforme as ações que você tomar.",
             ],
           },
           { kind: "sub", text: "O que é armazenado no energyOS" },
@@ -194,7 +194,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Tokens de acesso e de atualização (refresh token) do Google, criptografados em repouso com AES-256-GCM.",
               "E-mail da conta Google, ID do calendário “energyOS”, token de sincronização incremental, status e erros da última sincronização e preferência de pausa.",
-              "Mapeamento entre itens do energyOS e IDs de eventos do Google e a cópia local dos eventos lidos do calendário principal descrita acima.",
+              "Mapeamento entre itens do energyOS e IDs de eventos do Google, cópia local dos eventos do calendário principal descrita acima e os escopos concedidos pela sua conta Google (para verificar se a edição está autorizada).",
             ],
           },
           { kind: "sub", text: "Como desconectar" },
@@ -443,7 +443,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Google: when you sign in with Google, we receive your Google account name, email, photo and UID.",
               "Kiwify: when you purchase Premium, we receive purchase and subscription data via webhook.",
-              "Google Calendar: when you connect your account, we read calendar events and data according to the authorized scopes.",
+              "Google Calendar: when you connect your account, we read, create, edit and delete calendar events and data according to the authorized scopes and the actions you take.",
             ],
           },
         ],
@@ -485,7 +485,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             kind: "ul",
             items: [
               "Google / Firebase Authentication: authentication and Google sign-in. Receives email, password (managed by it), name, photo and tokens; processes data in the US and other countries.",
-              "Google Calendar API: only for Premium users who connect their account; reads the primary calendar and creates/manages the dedicated “energyOS” calendar.",
+              "Google Calendar API: only for Premium users who connect their account; reads, creates, edits and deletes events in the primary calendar when you manage events through energyOS, and creates/manages the dedicated “energyOS” calendar.",
               "Neon: PostgreSQL database hosted on AWS in us-east-2 (Ohio, United States), where application data is stored.",
               "Vercel: application hosting and API route execution; may process access and error logs.",
               "Cloudinary: storage of uploaded images and files (profile photos and banners, icons, message attachments and task images).",
@@ -515,7 +515,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             kind: "ul",
             items: [
               "openid and email: identify the connected Google account (email).",
-              "calendar.events.owned.readonly: read events from your primary calendar.",
+              "calendar.events: read, create, edit and delete events in your primary calendar.",
               "calendar.app.created: create and manage a dedicated secondary calendar called “energyOS” and the events created in it by energyOS.",
             ],
           },
@@ -525,7 +525,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Events from your primary Google calendar, initially within 366 days before to 366 days after connection, and then incrementally using the sync token.",
               "For each event, we store a local copy with title, description, start, end, all-day flag, recurrence, event link, status and the raw JSON returned by the Google API, which may include location, organizer, attendees, reminders and other fields sent by Google.",
-              "These events are shown only to you, read-only, on energyOS planning screens.",
+              "These events are shown only to you on energyOS planning screens, where you can edit or delete them when you have granted the calendar.events scope.",
             ],
           },
           { kind: "sub", text: "What is created" },
@@ -534,7 +534,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "A dedicated secondary calendar called “energyOS” in your Google account.",
               "Events in that calendar for dated weekly planner items, with title, note/description, date and time, completion marker and reminders disabled. In the current code, only weekly planner items are sent. TODO: confirm whether focus sessions should also be synced (the Premium page mentions focus sessions, but the code does not send them).",
-              "Updates and deletions of those events in the “energyOS” calendar follow changes made in energyOS.",
+              "Updates and deletions of those events in the “energyOS” calendar follow changes made in energyOS. Events created from the Planner may also be inserted, edited or deleted directly in your primary Google calendar according to the actions you take.",
             ],
           },
           { kind: "sub", text: "What is stored in energyOS" },
@@ -543,7 +543,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Google access and refresh tokens, encrypted at rest with AES-256-GCM.",
               "Google account email, “energyOS” calendar ID, incremental sync token, last sync status and errors, and pause preference.",
-              "Mapping between energyOS items and Google event IDs and the local copy of primary calendar events described above.",
+              "Mapping between energyOS items and Google event IDs, the local copy of primary calendar events described above and the scopes granted by your Google account (to check whether editing is authorized).",
             ],
           },
           { kind: "sub", text: "How to disconnect" },
@@ -792,7 +792,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Google: al iniciar sesión con Google, recibimos el nombre, correo, foto y UID de la cuenta de Google.",
               "Kiwify: al contratar Premium, recibimos datos de la compra y de la suscripción por webhook.",
-              "Google Calendar: al conectar tu cuenta, leemos eventos y datos del calendario según los permisos autorizados.",
+              "Google Calendar: al conectar tu cuenta, leemos, creamos, editamos y eliminamos eventos y datos del calendario según los permisos autorizados y las acciones que realices.",
             ],
           },
         ],
@@ -834,7 +834,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             kind: "ul",
             items: [
               "Google / Firebase Authentication: autenticación e inicio de sesión con Google. Recibe correo, contraseña (gestionada por él), nombre, foto y tokens; procesa datos en EE. UU. y otros países.",
-              "Google Calendar API: solo para usuarios Premium que conectan su cuenta; lectura del calendario principal y creación/gestión del calendario dedicado “energyOS”.",
+              "Google Calendar API: solo para usuarios Premium que conectan su cuenta; lectura, creación, edición y eliminación de eventos del calendario principal cuando gestionas eventos desde energyOS, y creación/gestión del calendario dedicado “energyOS”.",
               "Neon: base de datos PostgreSQL alojada en AWS en us-east-2 (Ohio, Estados Unidos), donde se almacenan los datos de la aplicación.",
               "Vercel: alojamiento de la aplicación y ejecución de rutas de API; puede procesar registros de acceso y error.",
               "Cloudinary: almacenamiento de imágenes y archivos subidos (fotos de perfil y banners, iconos, adjuntos de mensajes e imágenes de tareas).",
@@ -864,7 +864,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             kind: "ul",
             items: [
               "openid y email: identificar la cuenta de Google conectada (correo).",
-              "calendar.events.owned.readonly: leer eventos de tu calendario principal.",
+              "calendar.events: leer, crear, editar y eliminar eventos de tu calendario principal.",
               "calendar.app.created: crear y gestionar un calendario secundario dedicado llamado “energyOS” y los eventos creados en él por energyOS.",
             ],
           },
@@ -874,7 +874,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Eventos de tu calendario principal de Google, inicialmente en el rango de 366 días antes a 366 días después de la conexión, y luego de forma incremental mediante el token de sincronización.",
               "Para cada evento, almacenamos una copia local con título, descripción, inicio, fin, indicador de día completo, recurrencia, enlace del evento, estado y el JSON sin procesar devuelto por la API de Google, que puede incluir ubicación, organizador, asistentes, recordatorios y otros campos enviados por Google.",
-              "Estos eventos se muestran solo a ti, en modo de solo lectura, en las pantallas de planificación de energyOS.",
+              "Estos eventos se muestran solo a ti en las pantallas de planificación de energyOS, donde puedes editarlos o eliminarlos cuando hayas autorizado el permiso calendar.events.",
             ],
           },
           { kind: "sub", text: "Qué se crea" },
@@ -883,7 +883,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Un calendario secundario dedicado llamado “energyOS” en tu cuenta de Google.",
               "Eventos en ese calendario para elementos del plan semanal que tengan fecha, con título, nota/descripción, fecha y hora, marca de finalización y recordatorios desactivados. En el estado actual del código, solo se envían elementos del plan semanal. TODO: confirmar si las sesiones de enfoque también deben sincronizarse (la página Premium menciona sesiones de enfoque, pero el código no las envía).",
-              "Las actualizaciones y eliminaciones de esos eventos en el calendario “energyOS” acompañan los cambios realizados en energyOS.",
+              "Las actualizaciones y eliminaciones de esos eventos en el calendario “energyOS” acompañan los cambios realizados en energyOS. Los eventos creados desde Planificación también pueden insertarse, editarse o eliminarse directamente en tu calendario principal de Google, según las acciones que realices.",
             ],
           },
           { kind: "sub", text: "Qué se almacena en energyOS" },
@@ -892,7 +892,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             items: [
               "Tokens de acceso y de actualización (refresh token) de Google, cifrados en reposo con AES-256-GCM.",
               "Correo de la cuenta de Google, ID del calendario “energyOS”, token de sincronización incremental, estado y errores de la última sincronización y preferencia de pausa.",
-              "Mapeo entre elementos de energyOS e IDs de eventos de Google y la copia local de los eventos leídos del calendario principal descrita arriba.",
+              "Mapeo entre elementos de energyOS e IDs de eventos de Google, la copia local de los eventos del calendario principal descrita arriba y los permisos concedidos por tu cuenta de Google (para verificar si la edición está autorizada).",
             ],
           },
           { kind: "sub", text: "Cómo desconectar" },

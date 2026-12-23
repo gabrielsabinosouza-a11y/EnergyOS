@@ -298,8 +298,16 @@
       "disconnected": "Google Calendar disconnected.",
       "loadError": "Could not load Google Calendar status.",
       "retry": "Retry",
-      "notConfigured": "Google Calendar is not available right now. Please try again later."
-    }
+      "notConfigured": "Google Calendar is not available right now. Please try again later.",
+      "premiumDescription": "Sync plans and tasks with your Google Calendar and create or edit events here — Premium feature.",
+      "reconnectScope": "Your current access only allows reading events. Reconnect to create and edit events.",
+      "connectedAsPrefix": "Connected as",
+      "googleAccount": "Google account",
+      "connectedDescription": "You can create and edit Google Calendar events in the Planner.",
+      "connectHint": "Connect your Google account to sync plans and tasks and to create or edit events.",
+      "scopeNote": "energyOS creates a dedicated calendar called “energyOS” and reads and edits events in your primary calendar that you choose to manage here. Tokens are stored encrypted on the server and you can revoke access at any time."
+    },
+    "reconnectScopeCalendarHint": "Current access is read-only. Reconnect to create and edit events."
   },
   "navigation": {
     "dashboard": "Dashboard",
@@ -926,7 +934,65 @@
     "loadCategoriesError": "Could not load the plan categories.",
     "loadPlansError": "Could not load the plans for this period.",
     "loading": "Loading planner",
-    "loadingYear": "LOADING YEAR…"
+    "loadingYear": "LOADING YEAR…",
+    "googleEvent": {
+      "createTitle": "New Google Calendar event",
+      "editTitle": "Edit Google Calendar event",
+      "subtitle": "Created and edited directly in your Google Calendar.",
+      "titlePlaceholder": "E.g. Team meeting",
+      "allDay": "All day",
+      "recurringTitle": "Recurring event",
+      "recurringDescription": "Choose whether the change applies only to this occurrence or to the whole series.",
+      "scopeThis": "This event only",
+      "scopeAll": "All events in the series",
+      "create": "Create event",
+      "created": "Event created in Google Calendar.",
+      "updated": "Event updated.",
+      "seriesUpdated": "Series events updated.",
+      "deleted": "Event deleted.",
+      "seriesDeleted": "Series events deleted.",
+      "deleteTitle": "Delete Google Calendar event?",
+      "deleteDescription": "The event will be removed from your Google Calendar. This action cannot be undone.",
+      "delete": "Delete event",
+      "deleteRecurringTitle": "Delete recurring event?",
+      "deleteRecurringDescription": "Choose whether to delete only this occurrence or the whole series.",
+      "deleteAll": "All events in the series",
+      "errorTitleRequired": "Enter the event title.",
+      "errorTitleMax": "The title can have at most 200 characters.",
+      "errorDate": "Enter a valid date.",
+      "errorTime": "Enter times in 24-hour format, such as 09:00.",
+      "errorEndTime": "The end time must be after the start time.",
+      "errorDescriptionMax": "The description can have at most 5000 characters."
+    },
+    "googleError": {
+      "generic": "Could not complete the action in Google Calendar. Please try again.",
+      "loading": "Loading Google Calendar status…",
+      "premiumRequired": "Google Calendar integration requires Premium.",
+      "notConfigured": "Google Calendar is not available right now.",
+      "notConnected": "Connect Google Calendar first.",
+      "reconnectRequired": "Your Google Calendar connection expired or was revoked. Reconnect to continue.",
+      "scopeRequired": "Choose whether the action applies to this event or to all events in the series.",
+      "conflict": "The event was changed in Google Calendar after the last sync. Sync again and try once more.",
+      "notFound": "The event no longer exists in Google Calendar.",
+      "forbidden": "Google Calendar did not allow changing this event.",
+      "googleRejected": "Google Calendar rejected the event data. Review the fields and try again.",
+      "googleUnavailable": "Google Calendar is temporarily unavailable. Please try again shortly.",
+      "invalidInput": "Review the event data and try again."
+    },
+    "addChoice": {
+      "title": "Add to planning",
+      "description": "Choose what to add for this day.",
+      "energyTask": "EnergyOS task",
+      "energyTaskHint": "Plan a task or goal in your EnergyOS calendar.",
+      "googleEvent": "Google Calendar event",
+      "googleEventHint": "Create an event directly in your Google Calendar account."
+    },
+    "googleLoadError": "Could not load Google Calendar events.",
+    "retry": "Try again",
+    "reconnectGoogle": "Reconnect Google Calendar",
+    "connectGoogle": "Connect Google Calendar",
+    "googleReconnectExpired": "Your Google Calendar connection expired or was revoked. Reconnect to continue.",
+    "googleReconnectScope": "Current access is read-only. Reconnect to create and edit events."
   },
   "store": {
     "rarity": {
@@ -1344,10 +1410,10 @@
     "managePremium": "Manage Premium",
     "calendar": {
       "title": "Sync with Google Calendar",
-      "rowDescription": "Tasks and focus sessions in your calendar.",
-      "description": "Your tasks and focus sessions show up in Google Calendar, and your calendar events show up in the Planner.",
+      "rowDescription": "Tasks, focus sessions and Google Calendar events in your planner.",
+      "description": "Your tasks and focus sessions show up in Google Calendar, and you can create and edit Google Calendar events in the Planner.",
       "connect": "Connect Google Calendar",
-      "connectHint": "EnergyOS creates a dedicated calendar and only reads your main calendar.",
+      "connectHint": "energyOS creates a dedicated calendar and reads and edits events in your main calendar when you manage them here.",
       "notConnected": "Not connected",
       "connected": "Connected",
       "paused": "Paused",
@@ -1367,7 +1433,8 @@
       "unavailable": "Google Calendar is temporarily unavailable. Please try again later.",
       "unavailableChip": "Unavailable",
       "pausedNote": "Sync is paused.",
-      "manage": "Manage"
+      "manage": "Manage",
+      "reconnectScope": "Reconnect to edit"
     }
   }
 }

@@ -26,10 +26,17 @@ import { WeekView } from "@/components/planning/WeekView";
 import { DayView } from "@/components/planning/DayView";
 import { PlanDialog } from "@/components/planning/PlanDialog";
 import { PlanRow } from "@/components/planning/PlanRow";
-import type { GoogleCalendarEvent, CalendarSyncState } from "@/components/planning/google-events";
+import { GoogleEventDialog } from "@/components/planning/GoogleEventDialog";
+import {
+  GoogleIcon,
+  type GoogleCalendarEvent,
+  type GoogleCalendarEventInput,
+  type GoogleCalendarEventScope,
+  type CalendarSyncState,
+} from "@/components/planning/google-events";
 import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui";
-import { CalendarDays, CalendarSync, TriangleAlert } from "lucide-react";
+import { CalendarDays, CalendarSync, RefreshCw, TriangleAlert } from "lucide-react";
 import { RewardClaimModal } from "@/components/reward-claim-modal";
 import { PLANNER_TASK_REWARD } from "@/lib/daily-limits";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -137,6 +144,32 @@ function isGoalDone(goal: Goal): boolean {
   return goal.targetValue > 0 && goal.currentValue >= goal.targetValue;
 }
 
+const GOOGLE_ERROR_KEYS: Record<string, [key: string, fallback: string]> = {
+  premium_required: ["planner.googleError.premiumRequired", "A integração com o Google Calendar requer Premium."],
+  not_connected: ["planner.googleError.notConnected", "Conecte o Google Calendar primeiro."],
+  reconnect_required: ["planner.googleError.reconnectRequired", "Sua conexão com o Google Calendar expirou ou foi revogada. Reconecte para continuar."],
+  scope_required: ["planner.googleError.scopeRequired", "Escolha se a ação vale para este evento ou para todos os eventos da série."],
+  conflict: ["planner.googleError.conflict", "O evento foi alterado no Google Calendar depois da última sincronização. Sincronize novamente e tente de novo."],
+  not_found: ["planner.googleError.notFound", "O evento não existe mais no Google Calendar."],
+  forbidden: ["planner.googleError.forbidden", "O Google Calendar não permitiu alterar este evento."],
+  google_rejected: ["planner.googleError.googleRejected", "O Google Calendar rejeitou os dados do evento. Revise os campos e tente novamente."],
+  google_unavailable: ["planner.googleError.googleUnavailable", "O Google Calendar está temporariamente indisponível. Tente novamente em instantes."],
+  invalid_input: ["planner.googleError.invalidInput", "Revise os dados do evento e tente novamente."],
+};
+
+function calendarErrorCode(error: unknown): string | null {
+  const readCode = (value: unknown): string | null => {
+    if (!value || typeof value !== "object") return null;
+    const record = value as Record<string, unknown>;
+    if (typeof record.code === "string" && record.code) return record.code;
+    if (record.body) return readCode(record.body);
+    return null;
+  };
+  if (!error || typeof error !== "object") return null;
+  const record = error as Record<string, unknown>;
+  return readCode(record.body) ?? (typeof record.code === "string" ? record.code : null);
+}
+
 export default function PlanningPage() {
   const { user } = useAuthRedirect({ ifGuest: "/" });
   const { t } = useLanguage();
@@ -166,6 +199,24 @@ export default function PlanningPage() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const deleteLoadingRef = useRef(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [googleEventsError, setGoogleEventsError] = useState<string | null>(null);
+  const [googleEventsLoading, setGoogleEventsLoading] = useState(false);
+  const googleEventsRequest = useRef(0);
+  const [addChoice, setAddChoice] = useState<{ date: string; minutes?: number } | null>(null);
+  const [googleDialog, setGoogleDialog] = useState<{
+    session: number;
+    mode: "create" | "edit";
+    event: GoogleCalendarEvent | null;
+    initialDate?: string | null;
+    initialStartTime?: string | null;
+  } | null>(null);
+  const googleDialogSession = useRef(0);
+  const [googleDialogBusy, setGoogleDialogBusy] = useState(false);
+  const [googleDialogError, setGoogleDialogError] = useState<string | null>(null);
+  const [googleDeleteTarget, setGoogleDeleteTarget] = useState<GoogleCalendarEvent | null>(null);
+  const [googleDeleteBusy, setGoogleDeleteBusy] = useState(false);
+  const [googleDeleteError, setGoogleDeleteError] = useState<string | null>(null);
+  const [calendarConnectBusy, setCalendarConnectBusy] = useState(false);
   const [navDirection, setNavDirection] = useState<"next" | "prev" | "zoom" | null>(null);
   const reduced = useReducedMotion();
 
@@ -185,6 +236,15 @@ export default function PlanningPage() {
     setGoals(next);
   }, []);
   const announce = useCallback((message: string, error = false) => setFeedback({ message, error }), []);
+  const googleErrorMessage = useCallback((error: unknown) => {
+    const code = calendarErrorCode(error);
+    if (code && GOOGLE_ERROR_KEYS[code]) {
+      const [key, fallback] = GOOGLE_ERROR_KEYS[code];
+      return t(key, fallback);
+    }
+    if (error instanceof Error && error.message) return error.message;
+    return t("planner.googleError.generic", "Não foi possível concluir a ação no Google Calendar. Tente novamente.");
+  }, [t]);
   const month = useMemo(() => monthRange(planningDate), [planningDate]);
   const week = useMemo(() => weekRange(planningDate), [planningDate]);
   const monthRangeVisible = useMemo(() => monthGridRange(month), [month]);
@@ -193,6 +253,28 @@ export default function PlanningPage() {
   // Cache of already-fetched ranges → mutationVersion at fetch time. Switching
   // Ano → Mês → Ano reuses the merged `tasks` state instead of refetching.
   const plansCache = useRef(new Map<string, number>());
+
+  const loadGoogleEvents = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!user || !dateReady) return;
+    const seq = ++googleEventsRequest.current;
+    if (!opts?.silent) setGoogleEventsLoading(true);
+    try {
+      const res = await api.getCalendarEvents(dataRange.start, dataRange.end);
+      if (seq !== googleEventsRequest.current) return;
+      setGoogleEventsError(null);
+      setGoogleEvents(res.events);
+      setCalendarSync(res.sync);
+    } catch (error) {
+      if (seq !== googleEventsRequest.current) return;
+      setGoogleEventsError(
+        error instanceof Error && error.message
+          ? error.message
+          : t("planner.googleLoadError", "Não foi possível carregar os eventos do Google Calendar."),
+      );
+    } finally {
+      if (seq === googleEventsRequest.current) setGoogleEventsLoading(false);
+    }
+  }, [dataRange.end, dataRange.start, dateReady, t, user]);
 
   useEffect(() => {
     if (!feedback) return;
@@ -381,6 +463,176 @@ export default function PlanningPage() {
     setEditingPlan(null);
   }, []);
 
+  const canEditGoogleEvents = Boolean(calendarSync?.canWrite);
+  const needsGoogleReconnect = Boolean(
+    calendarSync?.connected && (calendarSync.needsReconnect || calendarSync.needsWriteScope),
+  );
+
+  const openAddChoice = useCallback((date?: string | null, minutes?: number) => {
+    setAddChoice({ date: date ?? selectedDate ?? todayIso(), minutes });
+  }, [selectedDate]);
+
+  const openGoogleCreate = useCallback((date: string, minutes?: number) => {
+    const initialStart = minutes !== undefined
+      ? `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`
+      : null;
+    setGoogleDialogError(null);
+    setGoogleDialog({
+      session: ++googleDialogSession.current,
+      mode: "create",
+      event: null,
+      initialDate: date,
+      initialStartTime: initialStart,
+    });
+  }, []);
+
+  const openGoogleEdit = useCallback((event: GoogleCalendarEvent) => {
+    setGoogleDialogError(null);
+    setGoogleDialog({
+      session: ++googleDialogSession.current,
+      mode: "edit",
+      event,
+    });
+  }, []);
+
+  const closeGoogleDialog = useCallback(() => {
+    if (googleDialogBusy) return;
+    setGoogleDialog(null);
+    setGoogleDialogError(null);
+  }, [googleDialogBusy]);
+
+  const chooseAddPlan = useCallback(() => {
+    if (!addChoice) return;
+    const { date, minutes } = addChoice;
+    setAddChoice(null);
+    openCreate(date, minutes);
+  }, [addChoice, openCreate]);
+
+  const chooseAddGoogleEvent = useCallback(() => {
+    if (!addChoice) return;
+    const { date, minutes } = addChoice;
+    setAddChoice(null);
+    openGoogleCreate(date, minutes);
+  }, [addChoice, openGoogleCreate]);
+
+  const reconnectGoogle = useCallback(async () => {
+    setCalendarConnectBusy(true);
+    try {
+      const { url } = await api.getCalendarConnectUrl();
+      if (typeof window !== "undefined" && "__TAURI__" in window) {
+        const { open } = await import("@tauri-apps/plugin-shell");
+        await open(url);
+      } else {
+        window.location.assign(url);
+      }
+    } catch (error) {
+      announce(googleErrorMessage(error), true);
+    } finally {
+      setCalendarConnectBusy(false);
+    }
+  }, [announce, googleErrorMessage]);
+
+  const markGoogleReconnectRequired = useCallback(() => {
+    setCalendarSync((prev) => (prev ? { ...prev, needsReconnect: true, canWrite: false } : prev));
+  }, []);
+
+  const saveGoogleEvent = useCallback(async (input: GoogleCalendarEventInput) => {
+    if (!googleDialog) return;
+    setGoogleDialogBusy(true);
+    setGoogleDialogError(null);
+    try {
+      if (googleDialog.mode === "edit" && googleDialog.event) {
+        const previous = googleDialog.event;
+        const { event: updated } = await api.updateCalendarEvent(previous.id, input);
+        googleEventsRequest.current += 1;
+        setGoogleEvents((current) => current.map((ev) => {
+          if (ev.id === previous.id) return updated;
+          if (
+            input.scope === "all"
+            && previous.isRecurring
+            && previous.recurringEventId
+            && ev.recurringEventId === previous.recurringEventId
+          ) {
+            return {
+              ...ev,
+              title: updated.title,
+              description: updated.description,
+              isAllDay: updated.isAllDay,
+            };
+          }
+          return ev;
+        }));
+        setGoogleDialog(null);
+        announce(
+          input.scope === "all"
+            ? t("planner.googleEvent.seriesUpdated", "Eventos da série atualizados.")
+            : t("planner.googleEvent.updated", "Evento atualizado."),
+        );
+      } else {
+        const { event: created } = await api.createCalendarEvent(input);
+        googleEventsRequest.current += 1;
+        setGoogleEvents((current) => [...current.filter((ev) => ev.id !== created.id), created]);
+        setGoogleDialog(null);
+        announce(t("planner.googleEvent.created", "Evento criado no Google Calendar."));
+      }
+      void loadGoogleEvents({ silent: true });
+    } catch (error) {
+      const code = calendarErrorCode(error);
+      if (code === "reconnect_required") markGoogleReconnectRequired();
+      if (code === "conflict" || code === "not_found") void loadGoogleEvents({ silent: true });
+      setGoogleDialogError(googleErrorMessage(error));
+    } finally {
+      setGoogleDialogBusy(false);
+    }
+  }, [announce, googleDialog, googleErrorMessage, loadGoogleEvents, markGoogleReconnectRequired, t]);
+
+  const requestDeleteGoogle = useCallback((event: GoogleCalendarEvent) => {
+    setGoogleDeleteError(null);
+    setGoogleDeleteTarget(event);
+  }, []);
+
+  const closeDeleteGoogle = useCallback(() => {
+    if (googleDeleteBusy) return;
+    setGoogleDeleteTarget(null);
+    setGoogleDeleteError(null);
+  }, [googleDeleteBusy]);
+
+  const confirmDeleteGoogle = useCallback(async (scope?: GoogleCalendarEventScope) => {
+    if (!googleDeleteTarget || googleDeleteBusy) return;
+    if (googleDeleteTarget.isRecurring && !scope) return;
+    setGoogleDeleteBusy(true);
+    setGoogleDeleteError(null);
+    try {
+      await api.deleteCalendarEvent(
+        googleDeleteTarget.id,
+        googleDeleteTarget.isRecurring ? scope : undefined,
+      );
+      const target = googleDeleteTarget;
+      googleEventsRequest.current += 1;
+      setGoogleEvents((current) => current.filter((ev) => {
+        if (ev.id === target.id) return false;
+        if (scope === "all" && target.recurringEventId) {
+          return !(ev.id === target.recurringEventId || ev.recurringEventId === target.recurringEventId);
+        }
+        return true;
+      }));
+      setGoogleDeleteTarget(null);
+      announce(
+        scope === "all"
+          ? t("planner.googleEvent.seriesDeleted", "Eventos da série excluídos.")
+          : t("planner.googleEvent.deleted", "Evento excluído."),
+      );
+      void loadGoogleEvents({ silent: true });
+    } catch (error) {
+      const code = calendarErrorCode(error);
+      if (code === "reconnect_required") markGoogleReconnectRequired();
+      if (code === "conflict" || code === "not_found") void loadGoogleEvents({ silent: true });
+      setGoogleDeleteError(googleErrorMessage(error));
+    } finally {
+      setGoogleDeleteBusy(false);
+    }
+  }, [announce, googleDeleteBusy, googleDeleteTarget, googleErrorMessage, loadGoogleEvents, markGoogleReconnectRequired, t]);
+
   useEffect(() => {
     if (view !== "day") return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -390,28 +642,18 @@ export default function PlanningPage() {
       if (tagName === "input" || tagName === "textarea" || active.getAttribute("role") === "dialog") return;
       if (event.key === "n" || event.key === "N") {
         event.preventDefault();
-        openCreate(planningDate);
+        openAddChoice(planningDate);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [openCreate, planningDate, view]);
+  }, [openAddChoice, planningDate, view]);
 
-  // Google Calendar (read-only): eventos externos do período visível.
+  // Google Calendar: eventos externos do período visível + estado do sync.
   useEffect(() => {
     if (!user || !dateReady) return;
-    let current = true;
-    api.getCalendarEvents(dataRange.start, dataRange.end)
-      .then((res) => {
-        if (!current) return;
-        setGoogleEvents(res.events);
-        setCalendarSync(res.sync);
-      })
-      .catch(() => {
-        if (!current) return;
-      });
-    return () => { current = false; };
-  }, [dataRange.end, dataRange.start, dateReady, user]);
+    void loadGoogleEvents();
+  }, [dateReady, loadGoogleEvents, user]);
 
   const inRange = (start: string, end: string) => (plan: WeeklyPlanItem) =>
     plan.planDate && plan.planDate >= start && plan.planDate <= end;
@@ -825,6 +1067,31 @@ export default function PlanningPage() {
     setSelectedDate(date);
   }, []);
 
+  const googleUnavailableReason = canEditGoogleEvents
+    ? null
+    : !calendarSync
+      ? t("planner.googleError.loading", "Carregando status do Google Calendar…")
+      : !calendarSync.premium
+        ? t("planner.googleError.premiumRequired", "A integração com o Google Calendar requer Premium.")
+        : !calendarSync.configured
+          ? t("planner.googleError.notConfigured", "O Google Calendar não está disponível no momento.")
+          : !calendarSync.connected
+            ? t("planner.googleError.notConnected", "Conecte o Google Calendar primeiro.")
+            : calendarSync.needsReconnect
+              ? t("planner.googleReconnectExpired", "Sua conexão com o Google Calendar expirou ou foi revogada. Reconecte para continuar.")
+              : calendarSync.needsWriteScope
+                ? t("planner.googleReconnectScope", "O acesso atual permite apenas leitura. Reconecte para criar e editar eventos.")
+                : t("planner.googleError.generic", "Não foi possível concluir a ação no Google Calendar. Tente novamente.");
+  const canConnectGoogle = Boolean(
+    calendarSync?.configured
+    && calendarSync.premium
+    && !canEditGoogleEvents
+    && (!calendarSync.connected || needsGoogleReconnect),
+  );
+  const googleReconnectMessage = calendarSync?.needsReconnect
+    ? t("planner.googleReconnectExpired", "Sua conexão com o Google Calendar expirou ou foi revogada. Reconecte para continuar.")
+    : t("planner.googleReconnectScope", "O acesso atual permite apenas leitura. Reconecte para criar e editar eventos.");
+
   if (!selectedDate) {
     return <AppShell><div className="planner-root px-4 pt-4 sm:px-6 sm:pt-6" aria-label={t("planner.loading", "Carregando planejamento")} aria-busy="true"><div className="h-11 animate-pulse rounded-xl bg-[var(--bg-surface)]" /><div className="mt-4 h-64 animate-pulse rounded-2xl bg-[var(--bg-surface)]" /></div></AppShell>;
   }
@@ -859,9 +1126,43 @@ export default function PlanningPage() {
           ) : null}
           {calendarSync?.connected && calendarSync.enabled && !calendarSync.lastSyncError ? (
             <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[var(--text-faint)]" role="status">
-              <CalendarSync size={11} className="text-cyan-300" aria-hidden />
+              <GoogleIcon size={12} />
               {t("planner.googleSynced", "Google Calendar sincronizado")}
             </p>
+          ) : null}
+          {needsGoogleReconnect ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[.07] px-3 py-2 text-[11px] text-amber-100" role="alert">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <GoogleIcon size={14} />
+                <span>{googleReconnectMessage}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void reconnectGoogle()}
+                disabled={calendarConnectBusy}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:scale-[1.02] disabled:opacity-50"
+              >
+                {calendarConnectBusy ? <RefreshCw size={12} className="animate-spin" /> : <CalendarSync size={12} />}
+                {t("planner.reconnectGoogle", "Reconectar Google Calendar")}
+              </button>
+            </div>
+          ) : null}
+          {googleEventsError ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-400/25 bg-red-400/[.07] px-3 py-2 text-[11px] text-red-200" role="alert">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <TriangleAlert size={12} aria-hidden />
+                <span>{googleEventsError}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void loadGoogleEvents()}
+                disabled={googleEventsLoading}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-red-300/25 bg-red-500/[.08] px-2.5 py-1.5 text-[11px] font-semibold text-red-100 transition hover:bg-red-500/[.16] disabled:opacity-50"
+              >
+                <RefreshCw size={11} className={googleEventsLoading ? "animate-spin" : ""} />
+                {t("planner.retry", "Tentar novamente")}
+              </button>
+            </div>
           ) : null}
           {plansError && view !== "week" ? (
             <p className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-400" role="alert">
@@ -890,11 +1191,14 @@ export default function PlanningPage() {
                   onMonthNavigate={navigateMonthDate}
                   onPrevMonth={handlePrev}
                   onNextMonth={handleNext}
-                  onPlanCreate={openCreate}
+                  onPlanCreate={openAddChoice}
                   onToggleCompleted={handleToggleCompleted}
                   onEditPlan={openEdit}
                   onDeletePlan={requestDelete}
                   googleEvents={googleEvents}
+                  canEditGoogleEvents={canEditGoogleEvents}
+                  onEditGoogleEvent={openGoogleEdit}
+                  onDeleteGoogleEvent={requestDeleteGoogle}
                 />
               </motion.div>
             )}
@@ -915,7 +1219,7 @@ export default function PlanningPage() {
                   onDateSelect={(date) => {
                     setSelectedDate(date);
                   }}
-                  onPlanCreate={openCreate}
+                  onPlanCreate={openAddChoice}
                   onToggleCompleted={handleToggleCompleted}
                   onEditPlan={openEdit}
                   onDeletePlan={requestDelete}
@@ -929,7 +1233,7 @@ export default function PlanningPage() {
                   onDateSelect={(date) => {
                     setSelectedDate(date);
                   }}
-                  onPlanCreate={openCreate}
+                  onPlanCreate={openAddChoice}
                 />
               </motion.div>
             )}
@@ -946,10 +1250,13 @@ export default function PlanningPage() {
                   date={selectedDate}
                   plans={dayTasks}
                   googleEvents={googleEvents}
+                  canEditGoogleEvents={canEditGoogleEvents}
                   onToggleCompleted={handleToggleCompleted}
                   onEditPlan={openEdit}
                   onDeletePlan={requestDelete}
-                  onPlanCreate={openCreate}
+                  onEditGoogleEvent={openGoogleEdit}
+                  onDeleteGoogleEvent={requestDeleteGoogle}
+                  onPlanCreate={openAddChoice}
                 />
               </motion.div>
             )}
@@ -1101,6 +1408,153 @@ export default function PlanningPage() {
             </p>
           )}
           {deleteError ? <p className="mt-3 text-sm text-red-400" role="alert">{deleteError}</p> : null}
+        </Modal>
+
+        <Modal
+          open={Boolean(addChoice)}
+          onClose={() => setAddChoice(null)}
+          title={t("planner.addChoice.title", "Adicionar ao planejamento")}
+          description={t("planner.addChoice.description", "Escolha o que deseja adicionar para este dia.")}
+          panelClassName="max-w-[440px]"
+        >
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={chooseAddPlan}
+              className="flex w-full items-start gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] px-3.5 py-3 text-left transition hover:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-400/15 text-emerald-300">
+                <CalendarDays size={16} aria-hidden />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-[var(--text)]">
+                  {t("planner.addChoice.energyTask", "Tarefa do EnergyOS")}
+                </span>
+                <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
+                  {t("planner.addChoice.energyTaskHint", "Planeje uma tarefa ou meta no seu calendário do EnergyOS.")}
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={chooseAddGoogleEvent}
+              disabled={!canEditGoogleEvents}
+              className="flex w-full items-start gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] px-3.5 py-3 text-left transition hover:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-55"
+            >
+              <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-cyan-400/10">
+                <GoogleIcon size={17} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-[var(--text)]">
+                  {t("planner.addChoice.googleEvent", "Evento do Google Calendar")}
+                </span>
+                <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
+                  {canEditGoogleEvents
+                    ? t("planner.addChoice.googleEventHint", "Crie um evento diretamente na sua conta do Google Calendar.")
+                    : googleUnavailableReason}
+                </span>
+              </span>
+            </button>
+
+            {!canEditGoogleEvents && canConnectGoogle ? (
+              <button
+                type="button"
+                onClick={() => void reconnectGoogle()}
+                disabled={calendarConnectBusy}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 px-3 py-2 text-xs font-bold text-white transition hover:scale-[1.01] disabled:opacity-50"
+              >
+                {calendarConnectBusy ? <RefreshCw size={13} className="animate-spin" /> : <GoogleIcon size={14} />}
+                {calendarSync?.connected
+                  ? t("planner.reconnectGoogle", "Reconectar Google Calendar")
+                  : t("planner.connectGoogle", "Conectar Google Calendar")}
+              </button>
+            ) : null}
+          </div>
+        </Modal>
+
+        {googleDialog ? (
+          <GoogleEventDialog
+            key={googleDialog.session}
+            open
+            mode={googleDialog.mode}
+            event={googleDialog.event}
+            initialDate={googleDialog.initialDate}
+            initialStartTime={googleDialog.initialStartTime}
+            busy={googleDialogBusy}
+            error={googleDialogError}
+            onClose={closeGoogleDialog}
+            onSave={saveGoogleEvent}
+          />
+        ) : null}
+
+        <Modal
+          open={Boolean(googleDeleteTarget)}
+          onClose={closeDeleteGoogle}
+          title={
+            googleDeleteTarget?.isRecurring
+              ? t("planner.googleEvent.deleteRecurringTitle", "Excluir evento recorrente?")
+              : t("planner.googleEvent.deleteTitle", "Excluir evento do Google Calendar?")
+          }
+          description={
+            googleDeleteTarget?.isRecurring
+              ? t("planner.googleEvent.deleteRecurringDescription", "Escolha se deseja excluir apenas esta ocorrência ou toda a série.")
+              : t("planner.googleEvent.deleteDescription", "O evento será removido do seu Google Calendar. Esta ação não pode ser desfeita.")
+          }
+          panelClassName="max-w-[420px]"
+          footer={
+            <>
+              <Button type="button" variant="ghost" disabled={googleDeleteBusy} onClick={closeDeleteGoogle} className="ml-auto">
+                {t("planner.cancel", "Cancelar")}
+              </Button>
+              {googleDeleteTarget?.isRecurring ? null : (
+                <Button
+                  type="button"
+                  variant="danger"
+                  loading={googleDeleteBusy}
+                  disabled={googleDeleteBusy}
+                  onClick={() => void confirmDeleteGoogle()}
+                >
+                  {t("planner.googleEvent.delete", "Excluir evento")}
+                </Button>
+              )}
+            </>
+          }
+        >
+          {googleDeleteTarget?.isRecurring ? (
+            <div className="space-y-3">
+              <p className="text-sm text-[var(--text-secondary)]">
+                <strong className="text-[var(--text)]">{googleDeleteTarget.title}</strong>
+              </p>
+              <div className="flex flex-col gap-2">
+                <Button
+                  type="button"
+                  variant="danger"
+                  loading={googleDeleteBusy}
+                  disabled={googleDeleteBusy}
+                  onClick={() => void confirmDeleteGoogle("this")}
+                >
+                  {t("planner.googleEvent.scopeThis", "Apenas este evento")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  loading={googleDeleteBusy}
+                  disabled={googleDeleteBusy}
+                  onClick={() => void confirmDeleteGoogle("all")}
+                >
+                  {t("planner.googleEvent.deleteAll", "Todos os eventos da série")}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-[var(--text-secondary)]">
+              <strong className="text-[var(--text)]">{googleDeleteTarget?.title}</strong>
+            </p>
+          )}
+          {googleDeleteError ? (
+            <p className="mt-3 text-sm text-red-400" role="alert">{googleDeleteError}</p>
+          ) : null}
         </Modal>
       </div>
     </AppShell>

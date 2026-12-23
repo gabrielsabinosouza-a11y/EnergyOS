@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildAuthUrl, googleAccountChanged, GOOGLE_CALENDAR_SCOPES, isGoogleOAuthConfigured, missingGoogleOAuthVariables, planOccurrenceKey, stableGoogleEventId } from "./calendar-sync";
+import {
+  buildAuthUrl,
+  googleAccountChanged,
+  GOOGLE_CALENDAR_SCOPES,
+  GOOGLE_CALENDAR_WRITE_SCOPE,
+  hasCalendarWriteScope,
+  isGoogleOAuthConfigured,
+  missingGoogleOAuthVariables,
+  normalizeGrantedScopes,
+  parseGrantedScopes,
+  planOccurrenceKey,
+  stableGoogleEventId,
+} from "./calendar-sync";
 
 test("OAuth configuration requires all secrets and validates the encryption key shape", () => {
   const names = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI", "GOOGLE_TOKEN_ENC_KEY", "GOOGLE_OAUTH_STATE_SECRET"] as const;
@@ -26,7 +38,7 @@ test("OAuth configuration requires all secrets and validates the encryption key 
   }
 });
 
-test("Google OAuth requests offline access with only owned read events and app-created calendar scopes", () => {
+test("Google OAuth requests offline access with full event write and app-created calendar scopes", () => {
   const previous = {
     clientId: process.env.GOOGLE_CLIENT_ID,
     redirectUri: process.env.GOOGLE_REDIRECT_URI,
@@ -38,7 +50,9 @@ test("Google OAuth requests offline access with only owned read events and app-c
     assert.equal(url.searchParams.get("access_type"), "offline");
     assert.equal(url.searchParams.get("state"), "opaque-local-state");
     assert.equal(url.searchParams.get("scope"), GOOGLE_CALENDAR_SCOPES);
-    assert.match(GOOGLE_CALENDAR_SCOPES, /calendar\.events\.owned\.readonly/);
+    assert.equal(GOOGLE_CALENDAR_WRITE_SCOPE, "https://www.googleapis.com/auth/calendar.events");
+    assert.ok(GOOGLE_CALENDAR_SCOPES.split(" ").includes(GOOGLE_CALENDAR_WRITE_SCOPE));
+    assert.doesNotMatch(GOOGLE_CALENDAR_SCOPES, /calendar\.events\.owned\.readonly/);
     assert.match(GOOGLE_CALENDAR_SCOPES, /calendar\.app\.created/);
     assert.doesNotMatch(GOOGLE_CALENDAR_SCOPES, /auth\/calendar(?:\s|$)/);
   } finally {
@@ -47,6 +61,26 @@ test("Google OAuth requests offline access with only owned read events and app-c
     if (previous.redirectUri === undefined) delete process.env.GOOGLE_REDIRECT_URI;
     else process.env.GOOGLE_REDIRECT_URI = previous.redirectUri;
   }
+});
+
+test("granted scopes are normalized and only full write scopes allow editing", () => {
+  assert.deepEqual(parseGrantedScopes(null), []);
+  assert.deepEqual(parseGrantedScopes(" openid  email\topenid "), ["openid", "email"]);
+  assert.equal(normalizeGrantedScopes(" openid  email openid "), "openid email");
+  assert.equal(normalizeGrantedScopes("   "), null);
+
+  assert.equal(hasCalendarWriteScope(null), false);
+  assert.equal(hasCalendarWriteScope(""), false);
+  assert.equal(
+    hasCalendarWriteScope("openid email https://www.googleapis.com/auth/calendar.events.owned.readonly"),
+    false,
+  );
+  assert.equal(hasCalendarWriteScope(GOOGLE_CALENDAR_WRITE_SCOPE), true);
+  assert.equal(
+    hasCalendarWriteScope(`openid email ${GOOGLE_CALENDAR_WRITE_SCOPE} https://www.googleapis.com/auth/calendar.app.created`),
+    true,
+  );
+  assert.equal(hasCalendarWriteScope("https://www.googleapis.com/auth/calendar"), true);
 });
 
 test("push event IDs are stable and Google account switching requires disconnect first", () => {

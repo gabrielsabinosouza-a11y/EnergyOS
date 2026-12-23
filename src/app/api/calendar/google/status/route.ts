@@ -8,6 +8,7 @@ import {
   disconnectCalendar,
   runSync,
   setSyncEnabled,
+  hasCalendarWriteScope,
   isGoogleOAuthConfigured,
   missingGoogleOAuthVariables,
 } from "@/lib/calendar-sync";
@@ -22,11 +23,16 @@ function logMissingGoogleConfigOnce() {
 }
 
 function statusPayload(conn: Awaited<ReturnType<typeof getConnection>>, canSync: boolean) {
+  const connected = conn !== null;
+  const needsReconnect = conn?.last_sync_error === "reconnect_required";
+  const needsWriteScope = connected && !hasCalendarWriteScope(conn?.granted_scopes ?? null);
   return {
     configured: isGoogleOAuthConfigured(),
-    connected: conn !== null,
+    connected,
     email: conn?.google_email ?? null,
-    needsReconnect: conn?.last_sync_error === "reconnect_required",
+    needsReconnect,
+    needsWriteScope,
+    canWrite: canSync && connected && !needsReconnect && !needsWriteScope,
     enabled: conn?.sync_enabled ?? false,
     premium: canSync,
     lastSyncAt: conn?.last_sync_at ?? null,

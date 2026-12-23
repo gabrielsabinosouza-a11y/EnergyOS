@@ -12,6 +12,8 @@ type Status = {
   configured: boolean;
   connected: boolean;
   needsReconnect: boolean;
+  needsWriteScope: boolean;
+  canWrite: boolean;
   email: string | null;
   enabled: boolean;
   premium: boolean;
@@ -109,14 +111,14 @@ export function GoogleCalendarCard() {
         </div>
       );
     }
-    return <div className="flex items-center gap-2 rounded-xl border border-white/[.07] bg-white/[.02] px-4 py-3.5 text-sm text-[var(--text-muted)]"><Loader2 size={15} className="animate-spin" /> Carregando status…</div>;
+    return <div className="flex items-center gap-2 rounded-xl border border-white/[.07] bg-white/[.02] px-4 py-3.5 text-sm text-[var(--text-muted)]"><Loader2 size={15} className="animate-spin" /> {t("common.loading", "Carregando…")}</div>;
   }
 
   if (!status.premium) {
     return (
       <div className="rounded-xl border border-violet-400/25 bg-violet-500/[.06] px-4 py-4">
         <div className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-500/20"><Lock size={16} className="text-violet-300" /></span>
-          <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">Google Calendar Sync</p><p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">Sincronize planos e tarefas com seu Google Calendar — recurso Premium.</p>
+          <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">Google Calendar Sync</p><p className="mt-0.5 text-xs leading-relaxed text-[var(--text-muted)]">{t("premiumQuickPanel.calendarSync.premiumDescription", "Sincronize planos e tarefas com seu Google Calendar e crie ou edite eventos por aqui — recurso Premium.")}</p>
             <Link href="/premium" className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 px-3.5 py-2 text-xs font-bold text-white shadow-[0_0_18px_rgba(139,92,246,.4)] transition hover:scale-[1.03]"><PremiumIcon size={16} alt="" /> Assinar Premium <ExternalLink size={12} /></Link>
           </div>
         </div>
@@ -128,11 +130,14 @@ export function GoogleCalendarCard() {
     return <p className="rounded-xl border border-amber-400/25 bg-amber-500/[.07] px-4 py-3 text-xs text-amber-200">{t("premiumQuickPanel.calendarSync.notConfigured", "Google Calendar is not available right now. Please try again later.")}</p>;
   }
 
+  const reconnectAction = status.needsReconnect || status.needsWriteScope;
   const lastSyncMessage = status.needsReconnect
     ? t("premiumQuickPanel.calendarSync.reconnect", "Your Google connection expired or was revoked. Reconnect your account to resume sync.")
-    : status.lastSyncError
-      ? t("premiumQuickPanel.calendarSync.failed", "Google Calendar could not sync. Please try again.")
-      : null;
+    : status.needsWriteScope
+      ? t("premiumQuickPanel.calendarSync.reconnectScope", "Your current access only allows reading events. Reconnect to create and edit events.")
+      : status.lastSyncError
+        ? t("premiumQuickPanel.calendarSync.failed", "Google Calendar could not sync. Please try again.")
+        : null;
 
   return (
     <div className="rounded-xl border border-white/[.07] bg-white/[.02] px-4 py-4">
@@ -141,26 +146,30 @@ export function GoogleCalendarCard() {
           <p className="text-sm font-semibold text-white">Google Calendar</p>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
             {status.connected
-              ? <>{status.needsReconnect ? t("premiumQuickPanel.calendarSync.reconnect", "Your Google connection expired or was revoked. Reconnect your account to resume sync.") : <>Conectado como <strong className="text-[var(--text)]">{status.email ?? "conta Google"}</strong>. Planos do energyOS aparecem no calendário “energyOS”; eventos do seu calendário principal aparecem aqui como somente leitura.</>}</>
-              : "Conecte sua conta Google para sincronizar planos e tarefas nos dois sentidos."}
+              ? <>{status.needsReconnect
+                ? t("premiumQuickPanel.calendarSync.reconnect", "Your Google connection expired or was revoked. Reconnect your account to resume sync.")
+                : status.needsWriteScope
+                  ? t("premiumQuickPanel.calendarSync.reconnectScope", "Your current access only allows reading events. Reconnect to create and edit events.")
+                  : <>{t("premiumQuickPanel.calendarSync.connectedAsPrefix", "Connected as")} <strong className="text-[var(--text)]">{status.email ?? t("premiumQuickPanel.calendarSync.googleAccount", "Google account")}</strong>. {t("premiumQuickPanel.calendarSync.connectedDescription", "You can create and edit Google Calendar events in the Planner.")}</>}</>
+              : t("premiumQuickPanel.calendarSync.connectHint", "Connect your Google account to sync plans and tasks and to create or edit events.")}
           </p>
           {notice && <p className={`mt-2 flex items-center gap-1.5 text-xs ${notice.ok ? "text-emerald-300" : "text-red-300"}`} role="status">{notice.ok ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />} {notice.text}</p>}
           {lastSyncMessage && <p className="mt-2 flex items-center gap-1.5 text-xs text-amber-300" role="alert"><AlertCircle size={13} /> {lastSyncMessage}</p>}
           {status.lastSyncAt && <p className="mt-1 text-[11px] text-[var(--text-faint)]">Última sincronização: {new Date(status.lastSyncAt).toLocaleString("pt-BR")}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
-            {!status.connected || status.needsReconnect ? (
+            {!status.connected || reconnectAction ? (
               <button type="button" onClick={connect} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-cyan-500 px-3.5 py-2 text-xs font-bold text-white transition hover:scale-[1.02] disabled:opacity-50">
-                {busy === "connect" ? <Loader2 size={13} className="animate-spin" /> : <CalendarSync size={13} />}{status.needsReconnect ? t("premiumQuickPanel.reconnectCalendar", "Reconnect Google") : "Conectar Google"}
+                {busy === "connect" ? <Loader2 size={13} className="animate-spin" /> : <CalendarSync size={13} />}{reconnectAction ? t("premiumQuickPanel.reconnectCalendar", "Reconnect Google") : t("premiumQuickPanel.connectCalendar", "Connect Google")}
               </button>
             ) : (
               <>
-                <button type="button" onClick={() => void act("sync")} disabled={busy !== null || !status.enabled || status.needsReconnect} className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[.05] px-3 py-2 text-xs font-semibold text-[var(--text)] transition hover:bg-white/[.09] disabled:opacity-50">{busy === "sync" ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}Sincronizar agora</button>
+                <button type="button" onClick={() => void act("sync")} disabled={busy !== null || !status.enabled || reconnectAction} className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[.05] px-3 py-2 text-xs font-semibold text-[var(--text)] transition hover:bg-white/[.09] disabled:opacity-50">{busy === "sync" ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}Sincronizar agora</button>
                 <button type="button" onClick={() => void act(status.enabled ? "pause" : "resume")} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[.05] px-3 py-2 text-xs font-semibold text-[var(--text)] transition hover:bg-white/[.09] disabled:opacity-50">{status.enabled ? "Pausar sync" : "Retomar sync"}</button>
               </>
             )}
             {status.connected && <button type="button" onClick={() => { if (window.confirm("Desconectar o Google Calendar? A sincronização para e os eventos importados somem — nada é apagado do Google.")) void act("disconnect"); }} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-red-400/25 bg-red-500/[.07] px-3 py-2 text-xs font-semibold text-red-300 transition hover:bg-red-500/[.14] disabled:opacity-50">{busy === "disconnect" ? <Loader2 size={13} className="animate-spin" /> : <Unplug size={13} />}Desconectar</button>}
           </div>
-          {!status.connected && <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-faint)]">O energyOS cria um calendário dedicado chamado “energyOS” e só lê o seu calendário principal. Tokens são armazenados criptografados no servidor e você pode revogar o acesso a qualquer momento.</p>}
+          {!status.connected && <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-faint)]">{t("premiumQuickPanel.calendarSync.scopeNote", "energyOS creates a dedicated “energyOS” calendar and reads and edits events in your primary calendar that you choose to manage here. Tokens are stored encrypted on the server and you can revoke access at any time.")}</p>}
         </div>
       </div>
     </div>

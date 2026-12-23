@@ -43,6 +43,8 @@ interface CalendarStatusPayload {
   configured: boolean;
   connected: boolean;
   needsReconnect: boolean;
+  needsWriteScope: boolean;
+  canWrite: boolean;
   email: string | null;
   enabled: boolean;
   premium: boolean;
@@ -518,7 +520,7 @@ export function PremiumMenu({
     if (!status.connected) {
       return (
         <div className="space-y-3 py-1">
-          <p className="text-xs leading-5 text-[var(--text-muted)]">{t("premiumMenu.calendar.connectHint", "The energyOS calendar is dedicated and only reads your main calendar.")}</p>
+          <p className="text-xs leading-5 text-[var(--text-muted)]">{t("premiumMenu.calendar.connectHint", "The energyOS calendar is dedicated, and energyOS reads and edits events in your main calendar when you manage them here.")}</p>
           <button
             type="button"
             onClick={() => { void connectCalendar(); }}
@@ -531,6 +533,7 @@ export function PremiumMenu({
         </div>
       );
     }
+    const needsReconnectAction = status.needsReconnect || status.needsWriteScope;
     const lastSyncAt = status.lastSyncAt;
     return (
       <div className="space-y-2 py-1">
@@ -544,7 +547,7 @@ export function PremiumMenu({
             {interpolate(t("premiumMenu.calendar.lastSynced", "Last synced {when}"), { when: relativeTime(lastSyncAt) })}
           </p>
         )}
-        {!status.enabled && !status.needsReconnect && (
+        {!status.enabled && !needsReconnectAction && (
           <p className="text-[11px] text-[var(--text-faint)]">{t("premiumMenu.calendar.pausedNote", "Sync is paused.")}</p>
         )}
         {status.needsReconnect && (
@@ -553,7 +556,13 @@ export function PremiumMenu({
             {t("premiumQuickPanel.calendarSync.reconnect", "Your Google connection expired or was revoked. Reconnect your account to resume sync.")}
           </p>
         )}
-        {status.lastSyncError && !status.needsReconnect && (
+        {status.needsWriteScope && (
+          <p className="flex items-center gap-1.5 text-xs text-amber-300" role="alert">
+            <AlertCircle size={13} />
+            {t("premiumQuickPanel.calendarSync.reconnectScope", "Your current access only allows reading events. Reconnect to create and edit events.")}
+          </p>
+        )}
+        {status.lastSyncError && !needsReconnectAction && (
           <p className="flex items-center gap-1.5 text-xs text-rose-300" role="alert">
             <AlertCircle size={13} />
             {status.lastSyncError}
@@ -565,7 +574,7 @@ export function PremiumMenu({
           </p>
         )}
         <div className="flex flex-wrap gap-2 pt-1">
-          {status.needsReconnect ? (
+          {needsReconnectAction ? (
             <button
               type="button"
               onClick={() => { void connectCalendar(); }}
@@ -632,6 +641,7 @@ export function PremiumMenu({
     }
     if (!status.connected) return { accent: CHIP_MUTED, label: t("premiumMenu.calendar.notConnected", "Not connected") };
     if (status.needsReconnect) return { accent: CHIP_WARN, label: t("premiumMenu.calendar.reconnect", "Reconnect required") };
+    if (status.needsWriteScope) return { accent: CHIP_WARN, label: t("premiumMenu.calendar.reconnectScope", "Reconnect to edit") };
     if (!status.enabled) return { accent: CHIP_MUTED, label: t("premiumMenu.calendar.paused", "Paused") };
     return { accent: CHIP_OK, icon: <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_8px_rgba(52,211,153,.9)]" />, label: t("premiumMenu.calendar.connected", "Connected") };
   })();

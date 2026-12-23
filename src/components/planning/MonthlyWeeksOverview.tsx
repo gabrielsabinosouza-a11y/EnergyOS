@@ -4,8 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Plus, CalendarDays, Sparkles } from "lucide-react";
-import { CalendarSync } from "lucide-react";
-import { groupGoogleEventsByDate, type GoogleCalendarEvent } from "./google-events";
+import { groupGoogleEventsByDate, GoogleIcon, type GoogleCalendarEvent } from "./google-events";
 import type { WeeklyPlanItem } from "@/types";
 import { useLanguage } from "@/lib/language-context";
 import {
@@ -345,7 +344,7 @@ export function MonthlyWeeksOverview({
                       className="ml-auto flex items-center gap-0.5 rounded-full border border-cyan-300/30 bg-cyan-400/10 px-1 py-px text-[8px] font-bold text-cyan-200"
                       title={`${day.googleEvents.length} evento(s) do Google Calendar`}
                     >
-                      <CalendarSync size={8} aria-hidden />
+                      <GoogleIcon size={9} />
                       {day.googleEvents.length}
                     </span>
                   )}
