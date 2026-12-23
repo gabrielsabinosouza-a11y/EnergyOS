@@ -1487,6 +1487,7 @@ CREATE TABLE IF NOT EXISTS calendar_connections (
   sync_dirty boolean NOT NULL DEFAULT false,
   last_sync_at timestamptz,
   last_sync_error text,
+  granted_scopes text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -1888,3 +1889,18 @@ create index if not exists premium_reminder_events_profile_date_idx
   on premium_reminder_events(profile_id, event_date desc);
 create index if not exists premium_reminder_events_slot_idx
   on premium_reminder_events(profile_id, reminder_type, slot_index, sent_at desc);
+
+-- Per-user daily quota for signed Cloudinary upload grants (media-sign route).
+create table if not exists media_sign_grants (
+  profile_id text not null references profiles(id) on delete cascade,
+  day date not null,
+  grant_count integer not null default 0,
+  primary key (profile_id, day)
+);
+
+-- Shared fixed-window rate-limit counters (RATE_LIMIT_SHARED_STORE=postgres).
+create table if not exists rate_limit_buckets (
+  bucket_key text primary key,
+  window_start bigint not null,
+  count integer not null default 0
+);

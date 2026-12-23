@@ -61,6 +61,8 @@ aider/
 !migrations/2026-12-16-vacation-mode.sql
 !migrations/2026-12-19-premium-smart-reminders.sql
 !migrations/2026-12-22-calendar-connections-rebuild.sql
+!migrations/2026-12-23-media-sign-grants.sql
+!migrations/2026-12-23-rate-limit-buckets.sql
 !migrations/2026-12-22-xp-potion-premium-cap-constraint.sql
 *.dump
 *.backup

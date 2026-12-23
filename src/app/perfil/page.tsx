@@ -350,8 +350,12 @@ export default function PerfilPage() {
       setProfileData((current) => current ? { ...current, bannerImageUrl: secureUrl, hasCustomBanner: true } : current);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
-    } catch {
-      setBannerError(t("profile.errors.bannerUpload", "Não foi possível enviar o banner."));
+    } catch (uploadError) {
+      setBannerError(
+        uploadError instanceof Error && uploadError.message
+          ? uploadError.message
+          : t("profile.errors.bannerUpload", "Não foi possível enviar o banner."),
+      );
     } finally {
       setBannerSaving(false);
       event.target.value = "";

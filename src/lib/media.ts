@@ -41,7 +41,10 @@ async function requestUploadSignature(resourceType: "image" | "video"): Promise<
     },
     body: JSON.stringify({ resourceType }),
   });
-  if (!response.ok) throw new Error("Não foi possível autorizar o upload.");
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error || "Não foi possível autorizar o upload.");
+  }
   return (await response.json()) as UploadSignature;
 }
 
@@ -74,7 +77,12 @@ export async function uploadToCloudinary(
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         try { resolve(JSON.parse(xhr.responseText) as Record<string, unknown>); } catch { reject(new Error("Resposta de upload inválida.")); }
-      } else reject(new Error("Falha no upload."));
+      } else {
+        const cloudinaryError = (() => {
+          try { return (JSON.parse(xhr.responseText) as { error?: { message?: string } }).error?.message; } catch { return undefined; }
+        })();
+        reject(new Error(cloudinaryError || "Falha no upload."));
+      }
     };
     xhr.onerror = () => reject(new Error("Falha no upload."));
     xhr.send(formData);

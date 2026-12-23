@@ -375,8 +375,12 @@ export function AvatarUploader({
       setRetryFile(null);
       setSuccess(true);
       successTimer.current = window.setTimeout(() => setSuccess(false), 800);
-    } catch {
-      setError("Não foi possível enviar a foto. Tente novamente.");
+    } catch (uploadError) {
+      setError(
+        uploadError instanceof Error && uploadError.message
+          ? uploadError.message
+          : "Não foi possível enviar a foto. Tente novamente.",
+      );
     } finally {
       URL.revokeObjectURL(localPreview);
       activePreview.current = null;
