@@ -144,6 +144,37 @@ export async function isPremiumUser(
   return result.rows[0]?.ok === true;
 }
 
+export interface PremiumStreak {
+  /** Início da sequência Premium atual (ISO), ou null se não Premium. */
+  since: string | null;
+  /** Dias corridos desde `since` (0 quando não Premium). */
+  days: number;
+  /** true se a sequência atual inclui um plano anual ativo. */
+  hasActiveAnnual: boolean;
+}
+
+/**
+ * Sequência Premium contínua atual: início = started_at mais antigo entre as
+ * assinaturas que concedem acesso agora (fallback created_at para linhas
+ * legadas sem started_at). Uma lapse esvazia o conjunto → since null e os
+ * dias zeram; uma ressubscrição recomeça do started_at da nova assinatura.
+ * `hasActiveAnnual` alimenta o tier instantâneo do plano anual.
+ */
+export async function getPremiumStreak(profileId: string): Promise<PremiumStreak> {
+  parseProfileId(profileId);
+  const result = await pool.query<{ since: Date | string | null; has_annual: boolean }>(
+    `select min(coalesce(started_at, created_at)) as since,
+            bool_or(plan = 'annual') as has_annual
+     from subscriptions
+     where profile_id = $2 and ${ACTIVE_SQL}`,
+    [[...ACCESS_GRANTING_STATUSES], profileId],
+  );
+  const row = result.rows[0];
+  const since = row?.since ? new Date(row.since) : null;
+  const days = since ? Math.max(0, Math.floor((Date.now() - since.getTime()) / 86_400_000)) : 0;
+  return { since: since ? since.toISOString() : null, days, hasActiveAnnual: row?.has_annual === true };
+}
+
 /** Preferência de exibição do selo (user_settings.show_premium_badge). */
 export async function getShowPremiumBadge(profileId: string): Promise<boolean> {
   const result = await pool.query<{ show_premium_badge: boolean | null }>(

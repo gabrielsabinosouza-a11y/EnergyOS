@@ -279,6 +279,13 @@ export const api = {
     request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ seenRankTier }) }),
 
   // Check-ins
+
+  updateBio: (bio: string, requirePremium = true) =>
+    request<{ user: User }>("/api/profile", {
+      method: "PATCH",
+      body: JSON.stringify({ bio }),
+      requirePremium,
+    }),
   getCheckins: (from?: string, to?: string) => {
     const params = new URLSearchParams();
     if (from) params.set("from", from);

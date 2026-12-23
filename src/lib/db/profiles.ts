@@ -2,7 +2,7 @@ import pool from "../db";
 import type { User } from "@/types";
 import { NotFoundError } from "../errors";
 import { parseProfileId, parseTitle, ValidationError } from "./validation";
-import { isPremiumUser } from "./subscriptions";
+import { getPremiumStreak, isPremiumUser } from "./subscriptions";
 import { MAX_FEATURED_ACHIEVEMENTS } from "@/lib/profile-highlights";
 
 interface ProfileRow {
@@ -25,9 +25,11 @@ interface ProfileRow {
   max_rank_tier: number | null;
   seen_rank_tier: number | null;
   bio: string | null;
+  premium_since: string | null;
+  seen_premium_since_tier: number | null;
 }
 
-const PROFILE_COLUMNS = `id, display_name, email, username, photo_url, created_at, last_active_at, current_streak, longest_streak, role, equipped_decoration_id, equipped_shield_design_id, has_custom_banner, banner_image_url, featured_achievements, times_top_1_global, max_rank_tier, seen_rank_tier, bio`;
+const PROFILE_COLUMNS = `id, display_name, email, username, photo_url, created_at, last_active_at, current_streak, longest_streak, role, equipped_decoration_id, equipped_shield_design_id, has_custom_banner, banner_image_url, featured_achievements, times_top_1_global, max_rank_tier, seen_rank_tier, bio, premium_since, seen_premium_since_tier`;
 
 function mapToUser(row: ProfileRow): User {
   return {
@@ -50,6 +52,8 @@ function mapToUser(row: ProfileRow): User {
     maxRankTier: row.max_rank_tier ?? 1,
     seenRankTier: row.seen_rank_tier ?? 1,
     bio: row.bio ?? undefined,
+    premium_since: row.premium_since ?? undefined,
+    seenPremiumSinceTier: row.seen_premium_since_tier ?? 0,
   };
 }
 
@@ -326,16 +330,52 @@ export async function getAccountGate(profileId: string): Promise<AccountGate> {
   };
 }
 
-export async function updateBio(profileId: string, bio: string): Promise<User> {
+export async function updateBio(profileId: string, bio: string, requirePremium = true): Promise<User> {
   parseProfileId(profileId);
   const trimmed = bio.trim();
   if (trimmed.length > 100) throw new ValidationError("Bio não pode exceder 100 caracteres.");
+  // Reject write if user isn't Premium
+  if (requirePremium) {
+    const user = await getProfile(profileId);
+    if (!user.isPremium) throw new ValidationError("Somente usuários Premium podem editar a bio.");
+  }
   // Sanitize: remove any HTML/script tags by escaping
   const sanitized = trimmed.replace(/[<>"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
   const result = await pool.query<ProfileRow>(
     `update profiles set bio = $2 where id = $1
      returning ${PROFILE_COLUMNS}`,
     [profileId, sanitized || null],
+  );
+  if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
+  return mapToUser(result.rows[0]);
+}
+/**
+ * Sincroniza profiles.premium_since com o início da sequência Premium atual
+ * (started_at mais antigo das assinaturas que concedem acesso agora; fallback
+ * created_at do perfil quando não há assinatura — ex.: concessão manual).
+ * Idempotente e auto-corrigível: uma ressubscrição após lapse regrava o
+ * início da nova sequência. Retorna null quando o usuário não é Premium.
+ */
+export async function ensurePremiumSince(profileId: string): Promise<string | null> {
+  parseProfileId(profileId);
+  const streak = await getPremiumStreak(profileId);
+  // Sem assinatura ativa = sem sequência Premium: limpa o valor para que uma
+  // futura ressubscrição recomece o relógio do zero.
+  await pool.query(`update profiles set premium_since = $2 where id = $1`, [profileId, streak.since]);
+  return streak.since;
+}
+
+/**
+ * Atualiza seen_premium_since_tier (celebração do achievement "Membro Premium
+ * desde"). Só cresce, nunca diminui. Retorna o perfil atualizado.
+ */
+export async function updateSeenPremiumSinceTier(profileId: string, seenTier: number): Promise<User> {
+  parseProfileId(profileId);
+  const tier = Math.max(0, Math.min(3, Math.floor(seenTier)));
+  const result = await pool.query<ProfileRow>(
+    `update profiles set seen_premium_since_tier = greatest(seen_premium_since_tier, $2) where id = $1
+     returning ${PROFILE_COLUMNS}`,
+    [profileId, tier],
   );
   if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
   return mapToUser(result.rows[0]);

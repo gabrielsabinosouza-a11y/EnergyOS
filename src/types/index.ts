@@ -42,6 +42,10 @@ export interface User {
   seenRankTier?: number;
   /** Assinatura Premium ativa (badge + entitlements). */
   isPremium?: boolean;
+  /** Início da sequência Premium atual (streak), se Premium ativo. */
+  premium_since?: string;
+  /** Último tier celebrado do achievement "Membro Premium desde". */
+  seenPremiumSinceTier?: number;
   /** User bio (max 100 characters). */
   bio?: string;
 }
@@ -134,6 +138,11 @@ export interface ProfileData {
   maxRankTier?: number;
   seenRankTier?: number;
   isPremium?: boolean;
+  bio?: string;
+  /** Maior tier alcançado de "Membro Premium desde" (inclui unlock instantâneo do plano anual). */
+  maxPremiumSinceTier?: number;
+  /** Último tier celebrado de "Membro Premium desde". */
+  seenPremiumSinceTier?: number;
 }
 
 export interface PublicProfile extends ProfileData {

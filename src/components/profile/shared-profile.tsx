@@ -17,6 +17,7 @@ import { MAX_FEATURED_ACHIEVEMENTS } from "@/lib/profile-highlights";
 import { formatFocusMinutes } from "@/lib/profile-format";
 import type { AchievementProgress, UserXP } from "@/types";
 import type { RankTier } from "@/lib/ranks";
+import { PremiumCelebration } from "@/components/premium-celebration";
 
 const FEATURED_SIZE = 92;
 const GRID_SIZE = 104;
@@ -51,6 +52,8 @@ export interface ProfileHeaderProps {
   totalAchievements: number;
   maxRankTier?: number;
   seenRankTier?: number;
+  maxPremiumSinceTier?: number;
+  seenPremiumSinceTier?: number;
   loadingRank?: boolean;
   onMarkRankSeen?: (tier: RankTier) => void | Promise<void>;
   onAvatarUpload?: (file: File) => Promise<void>;
@@ -58,14 +61,13 @@ export interface ProfileHeaderProps {
   bannerSaving?: boolean;
   nameEditor?: ReactNode;
   onStartEditName?: () => void;
+  bio?: string | null;
+  bioEditor?: ReactNode;
+  onStartEditBio?: () => void;
   savedMessage?: string;
   nameError?: string;
   bannerError?: string;
-  onStartEditBio?: () => void;
-    savedMessage?: string;
-    nameError?: string;
-    bannerError?: string;
-    bioError?: string;
+  bioError?: string;
 }
 
 export function ProfileHeader({
@@ -92,10 +94,13 @@ export function ProfileHeader({
   bannerSaving = false,
   nameEditor,
   onStartEditName,
+  bio,
+  bioEditor,
+  onStartEditBio,
   savedMessage,
   nameError,
   bannerError,
-  bioError
+  bioError,
 }: ProfileHeaderProps) {
   const isEditingBio = bioEditor !== undefined;
   const isEditingName = nameEditor !== undefined;

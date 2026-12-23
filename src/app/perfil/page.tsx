@@ -31,6 +31,7 @@ import {
   achievementThresholds,
 } from "@/lib/achievement-ui";
 import { AchievementsGrid, HighlightedAchievements, ProfileHeader, ProfileStats } from "@/components/profile/shared-profile";
+import { PremiumCelebration } from "@/components/premium-celebration";
 import { toggleFeaturedAchievement } from "@/lib/profile-highlights";
 import { APP_TOAST_EVENT } from "@/lib/focus-conflict";
 import { MonthlyRecapPremium } from "@/components/dashboard/monthly-recap-premium";
@@ -218,12 +219,15 @@ export default function PerfilPage() {
   const [saved, setSaved] = useState(false);
   const [nameError, setNameError] = useState("");
   const [bio, setBio] = useState("");
-    const [savingBio, setSavingBio] = useState(false);
-    const [bioError, setBioError] = useState("");
+  const [editingBio, setEditingBio] = useState(false)
+  const [savingBio, setSavingBio] = useState(false);
+
+  const [bioError, setBioError] = useState("");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [equippedDecorationId, setEquippedDecorationId] = useState<string | undefined>();
   const [dashboard, setDashboard] = useState<DashboardSnapshot | null>(null);
   const [dbUser, setDbUser] = useState<User | null>(null);
+  const [showPremiumCelebration, setShowPremiumCelebration] = useState(false);
   const [profileData, setProfileData] = useState<ProfileData | null>(null);
   const [settingsCoins, setSettingsCoins] = useState<number | null>(null);
   const [showPremiumBadge, setShowPremiumBadge] = useState(true);
@@ -267,7 +271,7 @@ export default function PerfilPage() {
     return () => { active = false; };
   }, [user?.uid]);
 
-  if (loading || !user) {
+{
     return (
       <AppShell>
         <div className="flex min-h-screen items-center justify-center">
@@ -299,6 +303,12 @@ export default function PerfilPage() {
   const unlocked = achievements.filter((a) => a.unlockedTier > 0);
   const top1GlobalCount = profileData?.timesTop1Global ?? 0;
 
+  function premiumSinceTierLabel(tier?: number): string {
+    if (tier === 3) return "1 ano";
+    if (tier === 2) return "6 meses";
+    if (tier === 1) return "3 meses";
+    return "";
+  }
   function startEdit() {
     setName(displayName);
     setNameError("");
@@ -561,6 +571,8 @@ export default function PerfilPage() {
             totalAchievements={achievements.length}
             maxRankTier={profileData?.maxRankTier ?? dbUser?.maxRankTier}
             seenRankTier={profileData?.seenRankTier ?? dbUser?.seenRankTier}
+            maxPremiumSinceTier={profileData?.maxPremiumSinceTier ?? dbUser?.maxPremiumSinceTier}
+            seenPremiumSinceTier={profileData?.seenPremiumSinceTier ?? dbUser?.seenPremiumSinceTier}
             loadingRank={!profileData}
             onMarkRankSeen={async (tier) => {
               const result = await api.updateSeenRankTier(tier);
@@ -579,6 +591,20 @@ export default function PerfilPage() {
             bioEditor={bioEditor}
             bioError={bioError}
           />
+          {showPremiumCelebration && (
+            <PremiumCelebration
+              tierLabel={premiumSinceTierLabel(profileData?.maxPremiumSinceTier)}
+              achievementId="premium_since"
+              onDismiss={async () => {
+                setShowPremiumCelebration(false);
+                if (profileData?.maxPremiumSinceTier) {
+                  try {
+                    await api.updateSeenPremiumSinceTier(profileData.maxPremiumSinceTier);
+                  } catch { /* best-effort */ }
+                }
+              }}
+            />
+          )}
           <ProfileStats
             currentStreak={streak}
             longestStreak={longestStreak}

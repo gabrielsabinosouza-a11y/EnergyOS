@@ -105,6 +105,12 @@ export async function POST(request: NextRequest) {
     const result = await recordSubscriptionEvent(subscriptionEvent);
     if (result === "processed" && profileId && event.status) {
       const planLabel = event.plan === "annual" ? "anual" : "mensal";
+      // Instant unlock: assinatura anual concede imediatamente o nível 1 ano
+      // do "Membro Premium desde" achievement
+      if (event.plan === "annual" && profileId) {
+        await ensurePremiumSince(profileId);
+      }
+
       const copy: Record<string, { title: string; body: string; type: "premium" | "payment" }> = {
         order_approved: {
           type: "premium",

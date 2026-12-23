@@ -11,6 +11,7 @@ import { getOwnedAuras } from "./store";
 import { APP_TIMEZONE } from "./dates";
 import { STREAK_TIERS, streakTierForValue } from "../streak-tiers";
 import { tryCreateNotification } from "./notifications";
+import { getPremiumStreak } from "./subscriptions";
 
 export const ACHIEVEMENT_THRESHOLDS: Record<string, number[]> = {
   streak_master: [...STREAK_TIERS],
@@ -24,6 +25,7 @@ export const ACHIEVEMENT_THRESHOLDS: Record<string, number[]> = {
   squad_leader: [3, 10, 20, 35],
   focus_companion: [1, 5, 10, 30],
   flow_state: [90, 120],
+  premium_since: [90, 180, 365],
 };
 
 const META: Record<string, { title: string; description: string; category: string }> = {
@@ -34,6 +36,7 @@ const META: Record<string, { title: string; description: string; category: strin
   consistency_king: { title: "Rei da Consistência", description: "Semanas perfeitas de foco", category: "checkin" },
   xp_olympian: { title: "Olimpiano de XP", description: "Acumule XP ao longo da vida", category: "focus" },
   social_spark: { title: "Faísca Social", description: "Faça amigos e entre em grupos", category: "social" },
+  premium_since: { title: "Membro Premium desde", description: "Tempo como usuário Premium", category: "premium" },
   top_1_global: { title: "Top 1 Global", description: "Termine em 1º lugar na Liga Lendas", category: "league" },
   squad_leader: { title: "Líder de Esquadrão", description: "Tenha o maior grupo onde você é dono", category: "social" },
   focus_companion: { title: "Companheiro de Foco", description: "Conclua sessões focando com outras pessoas", category: "focus" },
@@ -178,6 +181,7 @@ async function computeValues(profileId: string): Promise<Record<string, number>>
     flowState,
     ownedAuras,
     top1Global,
+    premiumStreak,
   ] = await Promise.all([
     safeQuery("streak_master", () =>
       pool.query<{ current_streak: number; longest_streak: number; saved_best_streak: number }>(
@@ -302,6 +306,7 @@ async function computeValues(profileId: string): Promise<Record<string, number>>
         [profileId],
       ),
     ),
+    safeQuery("premium_since", () => getPremiumStreak(profileId)),
   ]);
 
   const longestStreak = Math.max(
@@ -325,6 +330,12 @@ async function computeValues(profileId: string): Promise<Record<string, number>>
     focus_companion: Number(focusCompanion?.rows[0]?.current_value ?? 0),
     flow_state: Number(flowState?.rows[0]?.longest ?? 0),
     aura_collector: (ownedAuras ?? []).filter((type) => knownAuraTypes.has(type)).length,
+    // Dias da sequência Premium atual; plano anual ativo garante o tier
+    // máximo na hora (equivale a 365 dias para efeito de tier).
+    premium_since: Math.max(
+      premiumStreak?.days ?? 0,
+      premiumStreak?.hasActiveAnnual ? ACHIEVEMENT_THRESHOLDS.premium_since.at(-1)! : 0,
+    ),
   };
 }
 
