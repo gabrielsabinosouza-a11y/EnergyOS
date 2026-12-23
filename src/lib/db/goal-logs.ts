@@ -330,15 +330,21 @@ export async function revertGoalCompletion(
   sourceKey: string,
   todayKey: string,
 ): Promise<{ revertedXp: number; revertedCoins: number }> {
+  // A linha do ledger é a chave de idempotência permanente da recompensa:
+  // em vez de apagá-la, invertvemos o sinal. O índice único continua bloqueando
+  // qualquer novo award para o mesmo sourceKey ("u:once" paga uma vez para
+  // sempre), e o guard `xp_amount > 0` torna o próprio estorno idempotente —
+  // uma segunda reversão não encontra linha positiva e não estorna de novo.
   const ledger = await db.query<{ xp_amount: string | number; created_at: Date | string }>(
-    `delete from xp_ledger
-     where profile_id = $1 and source = 'goal' and source_id = $2
+    `update xp_ledger
+     set xp_amount = -xp_amount
+     where profile_id = $1 and source = 'goal' and source_id = $2 and xp_amount > 0
      returning xp_amount, created_at`,
     [profileId, sourceKey],
   );
   if (!ledger.rows[0]) return { revertedXp: 0, revertedCoins: 0 };
 
-  const xp = Number(ledger.rows[0].xp_amount);
+  const xp = Math.abs(Number(ledger.rows[0].xp_amount));
   await db.query(
     `update user_xp set total_xp = greatest(0, total_xp - $2), updated_at = now() where profile_id = $1`,
     [profileId, xp],

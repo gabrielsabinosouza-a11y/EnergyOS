@@ -149,6 +149,7 @@ export const GOAL_SELECT = `
            where reward.profile_id = g.profile_id
              and reward.source = 'goal'
              and reward.source_id like g.id::text || ':%'
+             and reward.xp_amount > 0
          ) as completion_rewarded,
          c.id as category_id, c.user_id as category_user_id, c.name as category_name,
          c.color as category_color, c.icon as category_icon, c.is_custom as category_is_custom,
