@@ -9,6 +9,7 @@ import { xpFromMinutes } from "./league";
 import { getGroupTotalMinutes, getGroupMemberContributions, getGroupGlobalRank, getPeriodRange, type Period } from "./group-leaderboard";
 import { tryCreateNotification } from "./notifications";
 import { getPremiumProfileIds } from "./subscriptions";
+import { deleteGroupMemberTaskShares, deleteGroupTaskShares } from "./task-sharing-cleanup";
 
 const GROUP_EMOJIS = new Set(["⚡", "🔥", "✨", "💎", "🌙", "☀️", "🌊", "🌿", "🎯", "💜", "🌀", "⭐", "🚀", "🧠"]);
 
@@ -162,6 +163,7 @@ export async function setMemberBanned(
     `update group_members set is_banned = $1 where group_id = $2 and profile_id = $3`,
     [banned, groupId, targetProfileId],
   );
+  if (banned) await deleteGroupMemberTaskShares(targetProfileId, groupId);
 }
 
 function normalizeReactions(value: unknown): MessageReactionSummary[] {
@@ -1412,6 +1414,7 @@ export async function leaveGroup(profileId: string, groupId: number): Promise<vo
     `delete from group_members where group_id = $1 and profile_id = $2`,
     [groupId, profileId],
   );
+  await deleteGroupMemberTaskShares(profileId, groupId);
 }
 
 /**
@@ -1492,6 +1495,7 @@ export async function removeMember(
     `delete from group_members where group_id = $1 and profile_id = $2`,
     [groupId, targetProfileId],
   );
+  await deleteGroupMemberTaskShares(targetProfileId, groupId);
 }
 
 /**
@@ -1515,6 +1519,7 @@ export async function deleteGroup(profileId: string, groupId: number): Promise<v
 
   const result = await pool.query(`delete from groups where id = $1`, [groupId]);
   if ((result.rowCount ?? 0) === 0) throw new NotFoundError("Grupo não encontrado.");
+  await deleteGroupTaskShares(groupId);
 }
 
 

@@ -2,6 +2,7 @@ import pool from "../db";
 import { NotFoundError, ForbiddenError, ConflictError } from "../errors";
 import { parseProfileId, parseTitle, ValidationError } from "./validation";
 import { tryCreateNotification } from "./notifications";
+import { deleteGroupMemberTaskShares, deleteGroupTaskShares } from "./task-sharing-cleanup";
 
 /**
  * Camada de dados do painel de administração.
@@ -919,6 +920,7 @@ export async function adminRenameGroup(
 export async function adminDeleteGroup(adminId: string, groupId: number): Promise<void> {
   const group = await getGroupOrThrow(groupId);
   await pool.query(`delete from groups where id = $1`, [groupId]);
+  await deleteGroupTaskShares(groupId);
   await recordAudit(adminId, "group.delete", "group", String(groupId), { name: group.name });
 }
 
@@ -961,6 +963,7 @@ export async function adminRemoveGroupMember(
     [groupId, profileId],
   );
   if (result.rowCount === 0) throw new NotFoundError("Usuário não é membro deste grupo.");
+  await deleteGroupMemberTaskShares(profileId, groupId);
   await recordAudit(adminId, "group.remove_member", "group", String(groupId), { memberId: profileId });
 }
 

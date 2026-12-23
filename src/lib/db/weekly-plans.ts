@@ -5,6 +5,7 @@ import { ValidationError, parseOptionalDate, parseProfileId, parseTitle } from "
 import { assertCategoryForProfile, resolveDefaultCategoryId } from "./categories";
 import { PLAN_NAME_MAX } from "../daily-limits";
 import { grantPlannerCompletionReward, updatePlannerLeagueXP, type PlannerRewardResult } from "./planner-rewards";
+import { deleteTaskSharingForResource } from "./task-sharing-cleanup";
 
 /** Colunas de weekly_plan + categoria resolvida (join com categories). */
 const PLAN_SELECT = `
@@ -288,6 +289,7 @@ export async function deleteWeeklyPlan(profileId: string, planId: number): Promi
   if (!Number.isInteger(planId) || planId <= 0) throw new ValidationError("Plano inválido.");
   const result = await pool.query(`delete from weekly_plans where profile_id = $1 and id = $2`, [profileId, planId]);
   if ((result.rowCount ?? 0) === 0) throw new NotFoundError("Plano não encontrado.");
+  await deleteTaskSharingForResource(profileId, "plan", planId);
 }
 
 /** Lista planos sem data (tarefas na "inbox" ou sem data específica). */

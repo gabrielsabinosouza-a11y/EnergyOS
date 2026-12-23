@@ -5,6 +5,7 @@ import { parseProfileId, parseTitle, ValidationError } from "./validation";
 import { getProfileData } from "./profile-data";
 import { tryCreateNotification } from "./notifications";
 import { getPremiumProfileIds, isPremiumUser } from "./subscriptions";
+import { deleteFriendTaskShares } from "./task-sharing-cleanup";
 
 interface ProfileLiteRow {
   id: string;
@@ -313,12 +314,15 @@ export async function acceptFriendRequest(profileId: string, friendshipId: numbe
 
 export async function declineOrCancelFriendship(profileId: string, friendshipId: number): Promise<void> {
   parseProfileId(profileId);
-  const result = await pool.query(
+  const result = await pool.query<{ requester_id: string; addressee_id: string }>(
     `delete from friendships
-     where id = $1 and (requester_id = $2 or addressee_id = $2)`,
+     where id = $1 and (requester_id = $2 or addressee_id = $2)
+     returning requester_id, addressee_id`,
     [friendshipId, profileId],
   );
-  if ((result.rowCount ?? 0) === 0) throw new NotFoundError("Relação não encontrada.");
+  const friendship = result.rows[0];
+  if (!friendship) throw new NotFoundError("Relação não encontrada.");
+  await deleteFriendTaskShares(friendship.requester_id, friendship.addressee_id);
 }
 
 export async function areFriends(profileId: string, otherId: string): Promise<boolean> {

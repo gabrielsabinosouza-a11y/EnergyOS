@@ -756,6 +756,101 @@ export interface WeeklyPlanItem {
   reminderOffsetMin: number | null;
 }
 
+// ── Task sharing ────────────────────────────────────────────────────────────
+
+export type TaskShareResourceType = "plan" | "series";
+export type TaskShareTargetType = "friend" | "group";
+export type TaskShareRole = "VIEWER" | "COMMENTER" | "EDITOR";
+export type SharedTaskAccessRole = TaskShareRole | "OWNER";
+
+export interface TaskSharingUser {
+  id: string;
+  displayName: string;
+  username?: string | null;
+  photoUrl?: string | null;
+  equippedDecorationId?: string | null;
+}
+
+export interface SharedTaskSource {
+  targetType: TaskShareTargetType;
+  targetId: string;
+  targetName: string;
+}
+
+export interface TaskSharePermissions {
+  canView: boolean;
+  canComment: boolean;
+  canEdit: boolean;
+  canManageShares: boolean;
+  canDelete: boolean;
+}
+
+export interface SharedTaskSummary {
+  owner: TaskSharingUser;
+  resourceType: TaskShareResourceType;
+  resourceId: number;
+  title: string;
+  note: string | null;
+  category: Category;
+  planDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  durationMinutes: number | null;
+  isRecurring: boolean;
+  repeatType: PlanRepeatType | null;
+  repeatDays: number[] | null;
+  repeatInterval: number | null;
+  repeatEndType: PlanEndType | null;
+  repeatEndDate: string | null;
+  repeatEndCount: number | null;
+  completedAt: string | null;
+  createdAt: string;
+  role: SharedTaskAccessRole;
+  sources: SharedTaskSource[];
+  commentsCount: number;
+  sharesCount: number;
+  permissions: TaskSharePermissions;
+}
+
+export interface TaskShareRecord {
+  id: number;
+  ownerId: string;
+  resourceType: TaskShareResourceType;
+  resourceId: number;
+  targetType: TaskShareTargetType;
+  targetId: string;
+  targetName: string;
+  targetUsername: string | null;
+  targetPhotoUrl: string | null;
+  targetAvatarEmoji: string | null;
+  targetAvatarUrl: string | null;
+  role: TaskShareRole;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SharedTaskComment {
+  id: number;
+  ownerId: string;
+  resourceType: TaskShareResourceType;
+  resourceId: number;
+  author: TaskSharingUser;
+  body: string;
+  createdAt: string;
+  canDelete: boolean;
+}
+
+export interface SharedTaskDetail {
+  task: SharedTaskSummary;
+  comments: SharedTaskComment[];
+  shares: TaskShareRecord[];
+}
+
+export interface SharedTasksResponse {
+  incoming: SharedTaskSummary[];
+  outgoing: SharedTaskSummary[];
+}
+
 export interface FocusSession {
   id: number;
   profileId: string;

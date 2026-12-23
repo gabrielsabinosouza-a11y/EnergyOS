@@ -8,6 +8,7 @@ import { grantPlannerCompletionReward, updatePlannerLeagueXP, type PlannerReward
 import { ensureXpLedgerSourceCheck } from "./xp-ledger";
 import { addDays, parseIsoKey, weekStart } from "@/lib/planning/dates";
 import { mergeCompletedOccurrenceDates } from "@/lib/planning/recurrence-form";
+import { deleteTaskSharingForResource } from "./task-sharing-cleanup";
 
 // ── Schema ──────────────────────────────────────────────────────────────────────
 
@@ -436,6 +437,7 @@ export async function convertWeeklyPlanToSeries(
     }
     if (preservedPlanId === null) {
       await client.query("delete from weekly_plans where profile_id = $1 and id = $2", [profileId, planId]);
+      await deleteTaskSharingForResource(profileId, "plan", planId, client);
     }
 
     const result = await client.query<SeriesRow>(`${SERIES_SELECT} where s.id = $1`, [seriesId]);
@@ -551,6 +553,7 @@ export async function deleteWeeklyPlanSeries(profileId: string, seriesId: number
     [profileId, seriesId],
   );
   if ((result.rowCount ?? 0) === 0) throw new NotFoundError("Plano não encontrado.");
+  await deleteTaskSharingForResource(profileId, "series", seriesId);
 }
 
 export async function getWeeklyPlanSeries(profileId: string, seriesId: number): Promise<WeeklyPlanSeries> {
