@@ -357,6 +357,43 @@ export default function JardimPage() {
     setAnchor(new Date());
   };
 
+  // Focused-time distribution panel — shown under the 3D island in Jardim
+  // view and below the energy grid in Lista view (bounded periods only).
+  const chartPanel = range ? (
+    <div
+      className="panel relative p-5 sm:p-6"
+      style={{ boxShadow: "0 0 40px -16px rgba(113,212,255,.4), 0 0 0 1px rgba(113,212,255,.08)" }}
+    >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{ background: "radial-gradient(ellipse at 85% 0%, rgba(113,212,255,.1), transparent 55%)", borderRadius: "inherit" }}
+      />
+      <div className="relative mb-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Timer size={15} className="text-[var(--accent)]" />
+          <span className="eyebrow">DISTRIBUIÇÃO DE TEMPO FOCADO</span>
+        </div>
+        <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] px-2.5 py-1">
+          <Timer size={11} className="text-[#ffb86b]" />
+          <span className="font-mono text-[10px] font-bold text-[#ffb86b]">{formatMinutes(totalMinutes)}</span>
+        </div>
+      </div>
+      <div className="relative">
+        <DistributionChart data={chartData} labelStep={chartLabelStep} />
+        <p className="mt-3 text-center text-[10px] text-[var(--text-faint)]">
+          {period === "day"
+            ? "Minutos de foco por hora do dia"
+            : period === "week"
+              ? "Minutos de foco por dia da semana"
+              : period === "month"
+                ? "Minutos de foco por dia do mês"
+                : "Minutos de foco por mês"}
+        </p>
+      </div>
+    </div>
+  ) : null;
+
   if (loading) return null;
 
   return (
@@ -468,7 +505,7 @@ export default function JardimPage() {
             </div>
           </div>
 
-          {/* Garden view: the 3D island, with the energies of the period listed below */}
+          {/* Garden view: the 3D island with the focus-time chart below; Lista view lists the period's energies */}
           <motion.section variants={stagger} initial="hidden" animate="visible" className="mb-8">
             <div className="mb-3 flex items-center gap-2">
               <SpriteLine count={periodEntries.length} />
@@ -495,10 +532,10 @@ export default function JardimPage() {
                   onEntryClick={setSelectedEntry}
                   flyTarget={flyTarget}
                 />
-                {periodEntries.length > 0 && (
-                  <div className="mt-6">
-                    <GardenTileList entries={periodEntries} onSelect={selectFromList} />
-                  </div>
+                {chartPanel && (
+                  <motion.div variants={fadeUp} className="mt-6">
+                    {chartPanel}
+                  </motion.div>
                 )}
               </>
             ) : periodEntries.length === 0 ? (
@@ -512,41 +549,10 @@ export default function JardimPage() {
             )}
           </motion.section>
 
-          {/* Focused time distribution (needs a bounded period) */}
-          {range && (
+          {/* Focused time distribution in Lista view (needs a bounded period) */}
+          {viewMode === "list" && chartPanel && (
           <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
-            <div
-              className="panel relative p-5 sm:p-6"
-              style={{ boxShadow: "0 0 40px -16px rgba(113,212,255,.4), 0 0 0 1px rgba(113,212,255,.08)" }}
-            >
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0"
-                style={{ background: "radial-gradient(ellipse at 85% 0%, rgba(113,212,255,.1), transparent 55%)", borderRadius: "inherit" }}
-              />
-              <div className="relative mb-4 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Timer size={15} className="text-[var(--accent)]" />
-                  <span className="eyebrow">DISTRIBUIÇÃO DE TEMPO FOCADO</span>
-                </div>
-                <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-tertiary)] px-2.5 py-1">
-                  <Timer size={11} className="text-[#ffb86b]" />
-                  <span className="font-mono text-[10px] font-bold text-[#ffb86b]">{formatMinutes(totalMinutes)}</span>
-                </div>
-              </div>
-              <div className="relative">
-                <DistributionChart data={chartData} labelStep={chartLabelStep} />
-                <p className="mt-3 text-center text-[10px] text-[var(--text-faint)]">
-                  {period === "day"
-                    ? "Minutos de foco por hora do dia"
-                    : period === "week"
-                      ? "Minutos de foco por dia da semana"
-                      : period === "month"
-                        ? "Minutos de foco por dia do mês"
-                        : "Minutos de foco por mês"}
-                </p>
-              </div>
-            </div>
+            {chartPanel}
           </motion.section>
           )}
             </>
