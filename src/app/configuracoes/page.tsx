@@ -20,7 +20,7 @@ import { api } from "@/lib/api-client";
 import { AppShell } from "@/components/app-shell";
 import { Header } from "@/components/navigation";
 import { notificationPermission, requestNotificationPermission } from "@/lib/reminders";
-import { getActiveSeason, SEASONS } from "@/config/seasons";
+import { SEASONS } from "@/config/seasons";
 import { normalizeSettingsTime, sleepDurationMinutes } from "@/lib/settings-time";
 import { GoogleCalendarCard } from "@/components/settings/google-calendar-card";
 import { LanguageSelector } from "@/components/settings/language-selector";
@@ -109,9 +109,6 @@ export default function ConfiguracoesPage() {
 
   const reduceMotion = useReducedMotion() ?? false;
   const isPremium = premiumStatus?.entitlements.isPremium === true;
-  // Season shown on the "Automático" tile logo — the real calendar season, or
-  // null outside any window (the tile then falls back to the app logo).
-  const activeSeasonTile = getActiveSeason();
 
   // Password change state
   const [pwdCurrent, setPwdCurrent] = useState("");
@@ -505,8 +502,7 @@ export default function ConfiguracoesPage() {
                             {
                               id: "auto",
                               label: t("settings.appearance.automatic", "Automático"),
-                              logo: activeSeasonTile ? SEASON_LOGOS[activeSeasonTile.id] : "/premium_icons/logo.png",
-                              logoFallback: activeSeasonTile ? SEASON_LOGO_FALLBACKS[activeSeasonTile.id] : undefined,
+                              logo: "/premium_icons/logo.png",
                               colors: ["#40c9ff", "#9d7bff"] as [string, string],
                             },
                             ...SEASONS.map((season) => ({
