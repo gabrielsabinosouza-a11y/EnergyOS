@@ -6,6 +6,9 @@
     "apps/mobile",
     "packages/*"
   ],
+  "overrides": {
+    "expo-asset": "~57.0.22"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "npm run i18n:validate && next build --webpack",
