@@ -123,6 +123,15 @@ function Toast({
   );
 }
 
+function SectionLoadError({ message, retryLabel, onRetry }: { message: string; retryLabel: string; onRetry: () => void }) {
+  return (
+    <div className="dashboard-load-error" role="alert">
+      <p>{message}</p>
+      <button type="button" onClick={onRetry}>{retryLabel}</button>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   return (
     <DailyQuestsProvider>
@@ -214,6 +223,7 @@ function DashboardContent() {
       if (!res.ok) throw new Error();
       const data = (await res.json()) as DashboardSnapshotResponse;
       setSnapshot(data);
+      setSectionErrors((prev) => { const next = { ...prev }; delete next.metrics; return next; });
     } catch {
       setSectionErrors((prev) => ({ ...prev, metrics: t("dashboard.errorLoadMetrics", "Nao foi possivel carregar as medias.") }));
     } finally {
@@ -230,7 +240,7 @@ function DashboardContent() {
       Promise.allSettled([
         fetch("/api/dashboard", { headers: { Authorization: `Bearer ${token}` } })
           .then((r) => r.ok ? r.json() : Promise.reject())
-          .then((data) => { if (!cancelled) { setSnapshot(data); } })
+          .then((data) => { if (!cancelled) { setSnapshot(data); setSectionErrors((p) => { const next = { ...p }; delete next.metrics; return next; }); } })
           .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, metrics: t("dashboard.errorLoadMetrics", "Nao foi possivel carregar as medias.") })); }),
         api.getGoals()
           .then((bundles) => {
@@ -239,23 +249,25 @@ function DashboardContent() {
             goalsRef.current = loadedGoals;
             goalServerRef.current = new Map(loadedGoals.map((goal) => [goal.id, goal]));
             setGoals(loadedGoals);
+            setSectionErrors((p) => { const next = { ...p }; delete next.goals; return next; });
           })
           .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, goals: t("dashboard.errorLoadGoals", "Erro ao carregar metas.") })); }),
         api.getKanban()
-          .then((data) => { if (!cancelled) { setKanbanTasks(data.tasks); setKanbanLabels(data.labels); } })
+          .then((data) => { if (!cancelled) { setKanbanTasks(data.tasks); setKanbanLabels(data.labels); setSectionErrors((p) => { const next = { ...p }; delete next.kanban; return next; }); } })
           .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, kanban: t("dashboard.errorLoadKanban", "Erro ao carregar kanban.") })); }),
         api.getCategories()
-          .then((data) => { if (!cancelled) setCategories(data.categories); })
-          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, kanban: t("dashboard.errorLoadCategories", "Erro ao carregar categorias.") })); }),
+          .then((data) => { if (!cancelled) { setCategories(data.categories); setSectionErrors((p) => { const next = { ...p }; delete next.categories; return next; }); } })
+          .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, categories: t("dashboard.errorLoadCategories", "Erro ao carregar categorias.") })); }),
         api.getWeeklyPlans(weekStartIso(todayIso()))
-          .then((p) => { if (!cancelled) setWeeklyPlans(p); })
+          .then((p) => { if (!cancelled) { setWeeklyPlans(p); setSectionErrors((prev) => { const next = { ...prev }; delete next.plans; return next; }); } })
           .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, plans: t("dashboard.errorLoadPlans", "Erro ao carregar planos.") })); }),
         api.getFocusData()
-          .then((f) => { if (!cancelled) setFocusData(f); })
+          .then((f) => { if (!cancelled) { setFocusData(f); setSectionErrors((p) => { const next = { ...p }; delete next.focus; return next; }); } })
           .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, focus: t("dashboard.errorLoadFocus", "Erro ao carregar dados de foco.") })); }),
         api.getSettings()
           .then((s) => { if (!cancelled) { 
             setCoins(s.coins ?? 0);
+            setSectionErrors((p) => { const next = { ...p }; delete next.quests; return next; });
             // Remove redundant call - streak info comes from dashboard snapshot
           } })
           .catch(() => { if (!cancelled) setSectionErrors((p) => ({ ...p, quests: t("dashboard.errorLoadCoins", "Erro ao carregar moedas.") })); }),
@@ -998,6 +1010,36 @@ function DashboardContent() {
     }
   }
 
+  async function retrySection(section: "metrics" | "goals" | "kanban" | "categories" | "plans" | "focus" | "quests") {
+    try {
+      if (section === "metrics") return await fetchDashboard();
+      if (section === "goals") {
+        const bundles = await api.getGoals();
+        const loadedGoals = bundles.flatMap((bundle) => bundle?.goal ? [bundle.goal] : []);
+        goalsRef.current = loadedGoals;
+        goalServerRef.current = new Map(loadedGoals.map((goal) => [goal.id, goal]));
+        setGoals(loadedGoals);
+      } else if (section === "kanban") {
+        const data = await api.getKanban();
+        setKanbanTasks(data.tasks);
+        setKanbanLabels(data.labels);
+      } else if (section === "categories") {
+        const data = await api.getCategories();
+        setCategories(data.categories);
+      } else if (section === "plans") {
+        setWeeklyPlans(await api.getWeeklyPlans(weekStartIso(todayIso())));
+      } else if (section === "focus") {
+        setFocusData(await api.getFocusData());
+      } else {
+        const settings = await api.getSettings();
+        setCoins(settings.coins ?? 0);
+      }
+      setSectionErrors((prev) => { const next = { ...prev }; delete next[section]; return next; });
+    } catch {
+      // Preserve the existing error text and data until a later retry succeeds.
+    }
+  }
+
   const displayName = user?.displayName ?? snapshot?.user.displayName ?? t("dashboard.you", "você");
 
   if (loading || !user) {
@@ -1020,9 +1062,9 @@ function DashboardContent() {
 
   return (
     <AppShell>
-      <main className="min-h-screen w-full max-w-none px-4 py-7 sm:px-6 sm:py-8 lg:px-8 lg:py-10 xl:px-12">
+      <main className="dashboard-main min-h-screen w-full max-w-none px-4 py-5 sm:px-6 sm:py-8 lg:px-8 lg:py-10 xl:px-12">
         {/* Header */}
-        <header className="relative z-50 mb-8 flex flex-wrap items-start justify-between gap-2">
+        <header className="dashboard-header relative z-50 mb-6 flex flex-wrap items-start justify-between gap-3 sm:mb-8">
           <motion.div variants={fadeUp} initial="hidden" animate="visible" className="min-w-0">
             <p className="mb-2 text-[10px] uppercase tracking-[.2em] text-[var(--accent)]">{todayLabel()}</p>
             <h1 className="font-display text-2xl tracking-[-.04em] sm:text-3xl text-[var(--text)]">
@@ -1040,6 +1082,8 @@ function DashboardContent() {
             {xpBoostUntil && <XpBoostIndicator expiresAt={xpBoostUntil} />}
           </div>
         </header>
+
+        {sectionErrors.metrics && <SectionLoadError message={sectionErrors.metrics} retryLabel={t("common.tryAgain", "Tentar novamente")} onRetry={() => void retrySection("metrics")} />}
 
         {/* Check-in + Streak */}
         <motion.section
@@ -1078,6 +1122,7 @@ function DashboardContent() {
                     key={opt.label}
                     onClick={() => setSleepAnswer(opt.label)}
                     disabled={checkinSaved}
+                    aria-pressed={isSelected}
                     whileTap={reduced ? undefined : { scale: 0.97 }}
                     whileHover={reduced ? undefined : { y: -1 }}
                     transition={{ type: "spring", stiffness: 400, damping: 25 }}
@@ -1114,6 +1159,7 @@ function DashboardContent() {
 
         {/* Daily Quests */}
         <section className="mb-8">
+          {sectionErrors.quests && <SectionLoadError message={sectionErrors.quests} retryLabel={t("common.tryAgain", "Tentar novamente")} onRetry={() => void retrySection("quests")} />}
           <DailyQuestsWidget
             coins={coins}
             onCoinsChange={setCoins}
@@ -1131,7 +1177,9 @@ function DashboardContent() {
 
         {/* Kanban */}
         <section className="mb-8">
-          <KanbanBoard
+          {sectionErrors.kanban && <SectionLoadError message={sectionErrors.kanban} retryLabel={t("common.tryAgain", "Tentar novamente")} onRetry={() => void retrySection("kanban")} />}
+          {sectionErrors.categories && <SectionLoadError message={sectionErrors.categories} retryLabel={t("common.tryAgain", "Tentar novamente")} onRetry={() => void retrySection("categories")} />}
+          {!sectionErrors.kanban && !sectionErrors.categories && <KanbanBoard
             tasks={kanbanTasks}
             labels={kanbanLabels}
             categories={categories}
@@ -1141,12 +1189,12 @@ function DashboardContent() {
             onDelete={deleteKanbanTask}
             onCreateLabel={createKanbanLabel}
             onDeleteLabel={deleteKanbanLabel}
-          />
+          />}
         </section>
 
         {/* Focus + Goals - stacked on mobile/tablet, side-by-side on xl+ */}
         <section className="mb-8 grid items-start gap-5 xl:grid-cols-2">
-          <FocusTimer
+          {sectionErrors.focus ? <SectionLoadError message={sectionErrors.focus} retryLabel={t("common.tryAgain", "Tentar novamente")} onRetry={() => void retrySection("focus")} /> : <FocusTimer
             todayStats={focusData?.todayStats ?? { minutesFocused: 0, coinsEarned: 0 }}
             history={focusData?.history ?? []}
             boostActive={!!xpBoostUntil}
@@ -1155,8 +1203,8 @@ function DashboardContent() {
             onCancel={cancelFocus}
             onPause={pauseFocus}
             onResume={resumeFocus}
-          />
-          <GoalsCard goals={goals} categories={categories} onProgress={goalProgressAction} onDelete={deleteGoal} onUpdate={updateGoal} onUncomplete={uncompleteGoal} onCreate={createGoal} />
+          />}
+          {sectionErrors.goals ? <SectionLoadError message={sectionErrors.goals} retryLabel={t("common.tryAgain", "Tentar novamente")} onRetry={() => void retrySection("goals")} /> : <GoalsCard goals={goals} categories={categories} onProgress={goalProgressAction} onDelete={deleteGoal} onUpdate={updateGoal} onUncomplete={uncompleteGoal} onCreate={createGoal} />}
         </section>
       </main>
 

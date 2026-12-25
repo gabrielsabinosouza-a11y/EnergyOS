@@ -15,10 +15,10 @@ import {
   ErrorState,
   Screen,
   Skeleton,
-  StatCard,
   Text,
 } from '@/shared/components';
 import { HabitItem } from '@/features/dashboard/habit-item';
+import { HomeOverview } from '@/features/dashboard/home-overview';
 import type {
   CheckinResponse,
   DailyHabit,
@@ -31,8 +31,6 @@ import type {
 import { useTheme } from '@/hooks/use-theme';
 
 const ENERGY_OPTIONS = [1, 2, 3, 4, 5] as const;
-const streakIcon = require('../../../assets/energyos/streak/alive.png');
-const focusIcon = require('../../../assets/energyos/stats/focus.png');
 
 function getErrorMessage(error: unknown) {
   return error instanceof ApiError
@@ -259,30 +257,7 @@ export default function TodayScreen() {
           tintColor={theme.accent}
         />
       }>
-      <View style={styles.heading}>
-        <Text color={theme.accent} variant="eyebrow">
-          ENERGYOS · HOJE
-        </Text>
-        <Text variant="title">Seu dia, no seu ritmo.</Text>
-        <Text color={theme.textSecondary}>
-          Um passo de cada vez. Seu progresso é atualizado pela sua conta.
-        </Text>
-      </View>
-
-      <View style={styles.stats}>
-        <StatCard
-          color={theme.orange}
-          icon={streakIcon}
-          label="SEQUÊNCIA"
-          value={`${snapshot.streak.currentStreak} dias`}
-        />
-        <StatCard
-          color={theme.purple}
-          icon={focusIcon}
-          label="FOCO NA SEMANA"
-          value={`${snapshot.weeklyFocusMinutes} min`}
-        />
-      </View>
+      <HomeOverview snapshot={snapshot} />
 
       <Card style={styles.section}>
         <Text variant="sectionTitle">Como está sua energia?</Text>
@@ -468,7 +443,6 @@ export default function TodayScreen() {
 
 const styles = StyleSheet.create({
   heading: { gap: 10, paddingTop: 8 },
-  stats: { flexDirection: 'row', gap: 12 },
   section: { gap: 14 },
   energyOptions: { flexDirection: 'row', gap: 10 },
   energyOption: {

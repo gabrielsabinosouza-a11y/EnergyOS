@@ -24,6 +24,7 @@ const csp = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  transpilePackages: ["@energyos/energy-domain"],
   // Image optimization
   images: {
     // Disable image optimization for local development on network drives

@@ -2,11 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { ENERGY_TYPES } from "./energy-assets";
+import { ENERGY_TYPES, isEnergyType, resolveDefaultEnergy } from "./energy-assets";
 import { auraStageImageCandidates } from "./aura-images";
 import type { TimerGrowthStage } from "./focus-growth";
 
 const STAGES: Array<TimerGrowthStage | "die"> = ["begin", "mid", "full", "die"];
+
+test("energy defaults only select valid owned auras", () => {
+  assert.equal(isEnergyType("flame"), true);
+  assert.equal(isEnergyType("not-an-energy"), false);
+  assert.equal(resolveDefaultEnergy(["water", "unknown"]), "water");
+  assert.equal(resolveDefaultEnergy(["unknown", "ice"]), "ice");
+  assert.equal(resolveDefaultEnergy([]), "flame");
+});
 
 test("every aura/stage resolves to a candidate with a fallback", () => {
   for (const auraId of ENERGY_TYPES) {

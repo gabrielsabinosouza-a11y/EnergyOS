@@ -738,6 +738,53 @@ body { overflow-wrap: break-word; }
   .bottom-tabbar-scroll { scroll-behavior: auto; }
   .bottom-tabbar .tab-item { transition: none; }
 }
+
+/* Dashboard responsive finishing: preserve the desktop density while giving
+   small screens a calmer reading rhythm and clear section recovery controls. */
+.dashboard-main { min-width: 0; }
+.dashboard-header > * { min-width: 0; }
+.dashboard-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--red, #f87171) 28%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--red, #f87171) 8%, var(--bg-surface));
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.dashboard-load-error p { min-width: 0; margin: 0; }
+.dashboard-load-error button {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--red, #f87171) 30%, transparent);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+}
+.dashboard-load-error button:hover { background: color-mix(in srgb, var(--red, #f87171) 12%, transparent); }
+.dashboard-load-error button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 639px) {
+  .dashboard-main { padding-top: 18px; }
+  .dashboard-header { align-items: flex-start; }
+  .dashboard-header > div:last-child { width: 100%; justify-content: flex-start; }
+  .question-panel { padding: 18px 15px; border-radius: 18px; }
+  .sleep-pill { min-height: 122px; padding: 12px 8px; gap: 6px; }
+  .sleep-pill .sleep-pill-icon { width: 52px; height: 52px; }
+  .dashboard-load-error { align-items: flex-start; flex-direction: column; }
+  .dashboard-load-error button { width: 100%; }
+}
+@media (pointer: coarse) {
+  .focus-notification-trigger,
+  .focus-ambient-trigger { min-height: 44px; padding-inline: 12px; }
+}
 /* ═══════════════════════════════════════════════════════════════════════════
    GARDEN — view "Jardim" (grid do Meu jardim): vida ambiente do terreno.
    Apenas transform/opacity, poucos elementos; desligado p/ reduced-motion.

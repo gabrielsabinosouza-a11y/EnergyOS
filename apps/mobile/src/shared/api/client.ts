@@ -97,6 +97,13 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+function describeNetworkError(url: string, error: unknown): string {
+  if (error instanceof Error && error.name === 'AbortError') {
+    return `A conexão com a API do EnergyOS demorou demais (${url}). Tente novamente.`;
+  }
+  return `Não foi possível acessar a API do EnergyOS em ${url}. Verifique se o servidor da API está em execução e se EXPO_PUBLIC_API_BASE_URL está correto para este ambiente.`;
+}
+
 async function send(
   url: string,
   options: RequestInit,
@@ -113,11 +120,8 @@ async function send(
     return await fetch(url, { ...options, headers });
   } catch (error) {
     if (error instanceof TypeError || (error instanceof Error && error.name === 'AbortError')) {
-      console.error('[mobile-api] Falha ao acessar a API do EnergyOS:', error);
-      throw new ApiError(
-        'Não foi possível acessar a API do EnergyOS. Verifique o endereço do servidor e tente novamente.',
-        'network',
-      );
+      console.error(`[mobile-api] Falha ao acessar a API do EnergyOS (${url}):`, error);
+      throw new ApiError(describeNetworkError(url, error), 'network');
     }
     throw error;
   }

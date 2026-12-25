@@ -121,7 +121,7 @@ export function AmbientSoundButton({ sessionActive }: { sessionActive: boolean }
         aria-pressed={anyEnabled}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+        className={`focus-ambient-trigger flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
           anyEnabled
             ? "border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)]"
             : "border-[var(--border-subtle)] text-[var(--text-faint)] hover:text-[var(--text)]"

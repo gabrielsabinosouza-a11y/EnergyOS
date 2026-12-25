@@ -1065,7 +1065,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
           {notifPermission === "default" && (
             <button
               onClick={() => void activateNotifications()}
-              className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] px-2.5 py-1 text-[10px] text-[var(--text-faint)] transition hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="focus-notification-trigger flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] px-2.5 py-1 text-[10px] text-[var(--text-faint)] transition hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             >
               <Bell size={10} /> {t("dashboard.activateNotifications", "Ativar notificações")}
             </button>
