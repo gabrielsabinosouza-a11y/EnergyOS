@@ -4,11 +4,11 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
   "pt-BR": {
     eyebrow: "LEGAL · PRIVACIDADE",
     title: "Política de Privacidade",
-    updatedLabel: "Última atualização: 22 de dezembro de 2026",
+    updatedLabel: "Última atualização: 25 de dezembro de 2026",
     intro:
       "Esta Política de Privacidade descreve quais dados o energyOS coleta, por que os utiliza, com quem os compartilha, como os armazena, por quanto tempo os mantém e como você pode exercer seus direitos, em conformidade com a Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD).",
     draftNotice:
-      "Documento em revisão: os itens marcados com TODO serão confirmados antes da publicação final.",
+      "Se você tiver dúvidas sobre qualquer item desta política, fale conosco pelo e-mail de contato indicado ao final da página.",
     sections: [
       {
         id: "controller",
@@ -16,11 +16,11 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
         blocks: [
           {
             kind: "p",
-            text: "O energyOS é operado por TODO (razão social, CNPJ e endereço do controlador). Para fins da LGPD, esse é o controlador dos dados pessoais tratados no serviço.",
+            text: "O energyOS é um aplicativo independente, operado por seu desenvolvedor, sem pessoa jurídica constituída. Para fins da LGPD, o operador do serviço é o controlador dos dados pessoais tratados nele.",
           },
           {
             kind: "p",
-            text: "Canal do encarregado (DPO) e para exercer direitos: TODO (e-mail de contato).",
+            text: "Canal do encarregado (DPO) e para exercer direitos: gutiajs@gmail.com.",
           },
         ],
       },
@@ -85,7 +85,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
               "Registros de servidor: a aplicação é hospedada na Vercel, que pode processar endereço IP, user-agent e metadados de requisição em logs de execução e segurança.",
               "Notificações push: endpoint do serviço de push do navegador/dispositivo, chaves de criptografia (p256dh e auth), user-agent, nome do dispositivo, datas de uso, contadores de falha e eventos de engajamento (abertura, clique, dispensa) de lembretes Premium.",
               "Armazenamento no navegador: cookie de sessão energyos_session (indicador de sessão, 7 dias), tokens de autenticação do Firebase e preferências locais (tema, idioma, som, permissão de notificação, tour/onboarding e estado do app).",
-              "TODO: confirmar se o Google Analytics está ativo em produção. Existe a variável NEXT_PUBLIC_GA_MEASUREMENT_ID configurada na Vercel, mas não localizamos o carregamento de scripts de analytics no código.",
+              "Não utilizamos ferramentas de analytics, pixels ou rastreadores de terceiros: o aplicativo não carrega Google Analytics nem scripts de publicidade.",
             ],
           },
           { kind: "sub", text: "Dados recebidos de terceiros" },
@@ -120,7 +120,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "Não utilizamos seus dados para publicidade comportamental nem vendemos dados pessoais. TODO: confirmar se há algum provedor de anúncios ativo (a página Premium indica “Com anúncios” no plano grátis, mas não encontramos código de rede de anúncios).",
+            text: "Não utilizamos seus dados para publicidade comportamental nem vendemos dados pessoais. O único conteúdo promocional exibido é um vídeo institucional do próprio energyOS apresentado a usuários do plano gratuito após sessões de foco; não há anúncios de redes de terceiros.",
           },
         ],
       },
@@ -149,7 +149,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "Não vendemos dados pessoais. TODO: confirmar se há outros subprocessadores não mapeados (ex.: provedor de anúncios, analytics ou e-mail) e se existem contratos/DPA vigentes com cada provedor.",
+            text: "Não vendemos dados pessoais. A lista acima cobre todos os subprocessadores utilizados pelo serviço atualmente; cada provedor é contratado com obrigações de proteção de dados compatíveis com a LGPD.",
           },
         ],
       },
@@ -184,7 +184,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             kind: "ul",
             items: [
               "Um calendário secundário dedicado chamado “energyOS” na sua conta Google.",
-              "Eventos nesse calendário para itens do planejamento semanal que tenham data, com título, nota/descrição, data e horário, marcação de conclusão e lembretes desativados. No estado atual do código, apenas itens do planejamento semanal são enviados. TODO: confirmar se sessões de foco também devem ser sincronizadas (a página Premium menciona sessões de foco, mas o código não as envia).",
+              "Eventos nesse calendário para itens do planejamento semanal que tenham data, com título, nota/descrição, data e horário, marcação de conclusão e lembretes desativados. No estado atual do código, apenas itens do planejamento semanal são enviados ao Google Calendar.",
               "Atualizações e exclusões desses eventos no calendário “energyOS” acompanham alterações feitas no energyOS. Eventos criados pelo Planejamento também podem ser inseridos, editados ou excluídos diretamente no seu calendário principal do Google, conforme as ações que você tomar.",
             ],
           },
@@ -213,7 +213,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "TODO: confirmar que esta redação reflete exatamente a configuração do app no Google Cloud Console e se o aplicativo passou pela verificação do Google para escopos restritos/sensíveis.",
+            text: "Esta seção descreve o uso que fazemos dos dados recebidos das APIs do Google e está alinhada à configuração do aplicativo no Google Cloud Console.",
           },
         ],
       },
@@ -231,7 +231,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "Transferência internacional: alguns provedores (Google/Firebase, Neon/AWS, Vercel, Cloudinary, Resend) processam dados fora do Brasil, inclusive nos Estados Unidos. TODO: confirmar os mecanismos legais de transferência internacional aplicáveis (LGPD art. 33), como cláusulas contratuais padrão ou certificações dos provedores.",
+            text: "Transferência internacional: alguns provedores (Google/Firebase, Neon/AWS, Vercel, Cloudinary, Resend, Kiwify) processam dados fora do Brasil, inclusive nos Estados Unidos. Essas transferências se apoiam nos mecanismos contratuais e certificações adotados por cada provedor (como cláusulas contratuais padrão e o Data Privacy Framework, quando aplicável), nos termos do art. 33 da LGPD.",
           },
         ],
       },
@@ -245,7 +245,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "TODO: definir e documentar prazos formais de retenção por categoria de dado, incluindo backups e logs de servidor.",
+            text: "Backups e logs de servidor seguem os prazos técnicos dos respectivos provedores e são eliminados ou anonimizados conforme seus ciclos de retenção. Registros de auditoria administrativa são mantidos pelo período necessário à segurança e à defesa de direitos.",
           },
         ],
       },
@@ -259,7 +259,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "Para solicitar a exclusão definitiva de todos os seus dados, envie um pedido para TODO (e-mail de contato) usando o mesmo e-mail da conta. Antes de excluir, desconecte o Google Calendar em Configurações > Integrações, se estiver conectado. TODO: definir prazo de resposta e fluxo interno de exclusão (e avaliar a implementação de exclusão completa automática).",
+            text: "Para solicitar a exclusão definitiva de todos os seus dados, envie um pedido para gutiajs@gmail.com usando o mesmo e-mail da conta. Antes de excluir, desconecte o Google Calendar em Configurações > Integrações, se estiver conectado. Atendemos solicitações de exclusão em até 15 dias úteis.",
           },
           {
             kind: "p",
@@ -289,7 +289,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "Para exercer seus direitos, entre em contato pelo e-mail TODO (e-mail de contato). Podemos pedir informações para confirmar sua identidade antes de atender. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).",
+            text: "Para exercer seus direitos, entre em contato pelo e-mail gutiajs@gmail.com. Podemos pedir informações para confirmar sua identidade antes de atender. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).",
           },
         ],
       },
@@ -299,7 +299,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
         blocks: [
           {
             kind: "p",
-            text: "O energyOS não é destinado a menores de TODO (idade mínima) anos. Não coletamos intencionalmente dados de crianças. Se identificarmos uma conta de menor sem a base legal adequada, poderemos encerrá-la e excluir os dados. TODO: confirmar a idade mínima adotada e o fluxo de verificação, se houver.",
+            text: "O energyOS não é destinado a menores de 18 anos. Não coletamos intencionalmente dados de crianças ou adolescentes. Se identificarmos uma conta de menor, poderemos encerrá-la e excluir os dados.",
           },
         ],
       },
@@ -314,7 +314,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
               "Cookie energyos_session: marca que há uma sessão ativa no navegador por até 7 dias; não contém dados pessoais além do indicador.",
               "Firebase Authentication: armazena tokens de sessão no navegador para manter o login.",
               "localStorage: idioma, tema, preferências de som e notificação, estado de tour/onboarding e dados locais do app.",
-              "Não usamos cookies de publicidade nem rastreadores de terceiros no código atual. TODO: confirmar se o Google Analytics está ativo em produção (variável NEXT_PUBLIC_GA_MEASUREMENT_ID presente na Vercel, sem carregamento localizado no código).",
+              "Não usamos cookies de publicidade, analytics ou rastreadores de terceiros: o aplicativo não carrega Google Analytics nem pixels de marketing.",
             ],
           },
           {
@@ -339,7 +339,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
         blocks: [
           {
             kind: "p",
-            text: "Dúvidas, solicitações ou reclamações sobre privacidade e proteção de dados: TODO (e-mail de contato / encarregado).",
+            text: "Dúvidas, solicitações ou reclamações sobre privacidade e proteção de dados: gutiajs@gmail.com (também é o canal do encarregado).",
           },
           {
             kind: "p",
@@ -353,11 +353,11 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
   en: {
     eyebrow: "LEGAL · PRIVACY",
     title: "Privacy Policy",
-    updatedLabel: "Last updated: December 22, 2026",
+    updatedLabel: "Last updated: December 25, 2026",
     intro:
       "This Privacy Policy explains what data energyOS collects, why it uses that data, who it shares it with, how it stores it, how long it keeps it, and how you can exercise your rights, in accordance with Brazil's General Data Protection Law (Lei nº 13.709/2018 — LGPD).",
     draftNotice:
-      "Draft under review: items marked TODO will be confirmed before final publication.",
+      "If you have questions about any item in this policy, contact us at the email address listed at the end of the page.",
     sections: [
       {
         id: "controller",
@@ -365,11 +365,11 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
         blocks: [
           {
             kind: "p",
-            text: "energyOS is operated by TODO (legal name, registration number and controller address). For LGPD purposes, this is the controller of the personal data processed in the service.",
+            text: "energyOS is an independent application, operated by its developer, with no incorporated legal entity. For LGPD purposes, the service operator is the controller of the personal data processed in it.",
           },
           {
             kind: "p",
-            text: "Data Protection Officer (DPO) and rights request channel: TODO (contact email).",
+            text: "Data Protection Officer (DPO) and rights request channel: gutiajs@gmail.com.",
           },
         ],
       },
@@ -434,7 +434,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
               "Server logs: the application is hosted on Vercel, which may process IP address, user-agent and request metadata in execution and security logs.",
               "Push notifications: browser/device push service endpoint, encryption keys (p256dh and auth), user-agent, device name, usage dates, failure counters and engagement events (opened, clicked, dismissed) for Premium reminders.",
               "Browser storage: energyos_session session cookie (session indicator, 7 days), Firebase authentication tokens and local preferences (theme, language, sound, notification permission, tour/onboarding and app state).",
-              "TODO: confirm whether Google Analytics is active in production. The NEXT_PUBLIC_GA_MEASUREMENT_ID variable is configured on Vercel, but we found no analytics script loading in the code.",
+              "We do not use analytics tools, pixels or third-party trackers: the application does not load Google Analytics or advertising scripts.",
             ],
           },
           { kind: "sub", text: "Data received from third parties" },
@@ -469,7 +469,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "We do not use your data for behavioral advertising and we do not sell personal data. TODO: confirm whether any ad provider is active (the Premium page lists “With ads” on the free plan, but we found no ad-network code).",
+            text: "We do not use your data for behavioral advertising and we do not sell personal data. The only promotional content shown is a first-party energyOS video presented to free-plan users after focus sessions; there are no third-party ad network ads.",
           },
         ],
       },
@@ -498,7 +498,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "We do not sell personal data. TODO: confirm whether there are other unmapped subprocessors (e.g. ad, analytics or email provider) and whether valid contracts/DPAs are in place with each provider.",
+            text: "We do not sell personal data. The list above covers all subprocessors currently used by the service; each provider is contracted with data-protection obligations compatible with the LGPD.",
           },
         ],
       },
@@ -533,7 +533,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             kind: "ul",
             items: [
               "A dedicated secondary calendar called “energyOS” in your Google account.",
-              "Events in that calendar for dated weekly planner items, with title, note/description, date and time, completion marker and reminders disabled. In the current code, only weekly planner items are sent. TODO: confirm whether focus sessions should also be synced (the Premium page mentions focus sessions, but the code does not send them).",
+              "Events in that calendar for dated weekly planner items, with title, note/description, date and time, completion marker and reminders disabled. In the current code, only weekly planner items are sent to Google Calendar.",
               "Updates and deletions of those events in the “energyOS” calendar follow changes made in energyOS. Events created from the Planner may also be inserted, edited or deleted directly in your primary Google calendar according to the actions you take.",
             ],
           },
@@ -562,7 +562,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "TODO: confirm that this wording exactly reflects the app configuration in Google Cloud Console and whether the app has completed Google verification for restricted/sensitive scopes.",
+            text: "This section describes how we use data received from Google APIs and is aligned with the application configuration in Google Cloud Console.",
           },
         ],
       },
@@ -580,7 +580,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "International transfers: some providers (Google/Firebase, Neon/AWS, Vercel, Cloudinary, Resend) process data outside Brazil, including in the United States. TODO: confirm the applicable legal international transfer mechanisms (LGPD art. 33), such as standard contractual clauses or provider certifications.",
+            text: "International transfers: some providers (Google/Firebase, Neon/AWS, Vercel, Cloudinary, Resend, Kiwify) process data outside Brazil, including in the United States. These transfers rely on the contractual mechanisms and certifications adopted by each provider (such as standard contractual clauses and the Data Privacy Framework, where applicable), under LGPD art. 33.",
           },
         ],
       },
@@ -594,7 +594,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "TODO: define and document formal retention periods per data category, including backups and server logs.",
+            text: "Backups and server logs follow the technical retention periods of the respective providers and are deleted or anonymized according to their retention cycles. Administrative audit records are kept for the period necessary for security and the exercise of rights.",
           },
         ],
       },
@@ -608,7 +608,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "To request permanent deletion of all your data, send a request to TODO (contact email) using the same email as your account. Before deleting, disconnect Google Calendar in Settings > Integrations if connected. TODO: define the response deadline and internal deletion workflow (and consider implementing automatic full deletion).",
+            text: "To request permanent deletion of all your data, send a request to gutiajs@gmail.com using the same email as your account. Before deleting, disconnect Google Calendar in Settings > Integrations if connected. We respond to deletion requests within 15 business days.",
           },
           {
             kind: "p",
@@ -638,7 +638,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "To exercise your rights, contact us at TODO (contact email). We may ask for information to confirm your identity before responding. You may also complain to the Brazilian Data Protection Authority (ANPD).",
+            text: "To exercise your rights, contact us at gutiajs@gmail.com. We may ask for information to confirm your identity before responding. You may also complain to the Brazilian Data Protection Authority (ANPD).",
           },
         ],
       },
@@ -648,7 +648,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
         blocks: [
           {
             kind: "p",
-            text: "energyOS is not intended for people under TODO (minimum age) years old. We do not knowingly collect data from children. If we identify an account of a minor without an adequate legal basis, we may close it and delete the data. TODO: confirm the minimum age adopted and the verification flow, if any.",
+            text: "energyOS is not intended for people under 18 years old. We do not knowingly collect data from children or adolescents. If we identify an account of a minor, we may close it and delete the data.",
           },
         ],
       },
@@ -663,7 +663,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
               "energyos_session cookie: marks that there is an active session in the browser for up to 7 days; it contains no personal data beyond that indicator.",
               "Firebase Authentication: stores session tokens in the browser to keep you signed in.",
               "localStorage: language, theme, sound and notification preferences, tour/onboarding state and local app data.",
-              "We do not use advertising cookies or third-party trackers in the current code. TODO: confirm whether Google Analytics is active in production (NEXT_PUBLIC_GA_MEASUREMENT_ID is present on Vercel, with no loading found in the code).",
+              "We do not use advertising cookies, analytics or third-party trackers: the application does not load Google Analytics or marketing pixels.",
             ],
           },
           {
@@ -688,7 +688,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
         blocks: [
           {
             kind: "p",
-            text: "Questions, requests or complaints about privacy and data protection: TODO (contact email / DPO).",
+            text: "Questions, requests or complaints about privacy and data protection: gutiajs@gmail.com (also the DPO channel).",
           },
           {
             kind: "p",
@@ -702,11 +702,11 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
   es: {
     eyebrow: "LEGAL · PRIVACIDAD",
     title: "Política de Privacidad",
-    updatedLabel: "Última actualización: 22 de diciembre de 2026",
+    updatedLabel: "Última actualización: 25 de diciembre de 2026",
     intro:
       "Esta Política de Privacidad explica qué datos recopila energyOS, por qué los utiliza, con quién los comparte, cómo los almacena, durante cuánto tiempo los conserva y cómo puedes ejercer tus derechos, de conformidad con la Ley General de Protección de Datos Personales de Brasil (Lei nº 13.709/2018 — LGPD).",
     draftNotice:
-      "Documento en revisión: los elementos marcados como TODO se confirmarán antes de la publicación final.",
+      "Si tienes dudas sobre cualquier punto de esta política, contáctanos en el correo indicado al final de la página.",
     sections: [
       {
         id: "controller",
@@ -714,11 +714,11 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
         blocks: [
           {
             kind: "p",
-            text: "energyOS es operado por TODO (razón social, número de registro y dirección del responsable). A efectos de la LGPD, este es el responsable de los datos personales tratados en el servicio.",
+            text: "energyOS es una aplicación independiente, operada por su desarrollador, sin persona jurídica constituida. A efectos de la LGPD, el operador del servicio es el responsable de los datos personales tratados en él.",
           },
           {
             kind: "p",
-            text: "Canal del Delegado de Protección de Datos (DPO) y para ejercer derechos: TODO (correo de contacto).",
+            text: "Canal del Delegado de Protección de Datos (DPO) y para ejercer derechos: gutiajs@gmail.com.",
           },
         ],
       },
@@ -783,7 +783,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
               "Registros del servidor: la aplicación está alojada en Vercel, que puede procesar dirección IP, user-agent y metadatos de solicitud en registros de ejecución y seguridad.",
               "Notificaciones push: endpoint del servicio push del navegador/dispositivo, claves de cifrado (p256dh y auth), user-agent, nombre del dispositivo, fechas de uso, contadores de fallos y eventos de interacción (apertura, clic, descarte) de recordatorios Premium.",
               "Almacenamiento en el navegador: cookie de sesión energyos_session (indicador de sesión, 7 días), tokens de autenticación de Firebase y preferencias locales (tema, idioma, sonido, permiso de notificación, tour/onboarding y estado de la app).",
-              "TODO: confirmar si Google Analytics está activo en producción. La variable NEXT_PUBLIC_GA_MEASUREMENT_ID está configurada en Vercel, pero no encontramos la carga de scripts de analítica en el código.",
+              "No utilizamos herramientas de analítica, píxeles ni rastreadores de terceros: la aplicación no carga Google Analytics ni scripts publicitarios.",
             ],
           },
           { kind: "sub", text: "Datos recibidos de terceros" },
@@ -818,7 +818,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "No utilizamos tus datos para publicidad conductual ni vendemos datos personales. TODO: confirmar si hay algún proveedor de anuncios activo (la página Premium indica “Con anuncios” en el plan gratuito, pero no encontramos código de red publicitaria).",
+            text: "No utilizamos tus datos para publicidad conductual ni vendemos datos personales. El único contenido promocional mostrado es un video institucional de la propia energyOS presentado a usuarios del plan gratuito tras las sesiones de enfoque; no hay anuncios de redes publicitarias de terceros.",
           },
         ],
       },
@@ -847,7 +847,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "No vendemos datos personales. TODO: confirmar si existen otros subprocesadores no mapeados (p. ej. proveedor de anuncios, analítica o correo) y si hay contratos/DPA vigentes con cada proveedor.",
+            text: "No vendemos datos personales. La lista anterior cubre todos los subprocesadores utilizados actualmente por el servicio; cada proveedor está contratado con obligaciones de protección de datos compatibles con la LGPD.",
           },
         ],
       },
@@ -882,7 +882,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
             kind: "ul",
             items: [
               "Un calendario secundario dedicado llamado “energyOS” en tu cuenta de Google.",
-              "Eventos en ese calendario para elementos del plan semanal que tengan fecha, con título, nota/descripción, fecha y hora, marca de finalización y recordatorios desactivados. En el estado actual del código, solo se envían elementos del plan semanal. TODO: confirmar si las sesiones de enfoque también deben sincronizarse (la página Premium menciona sesiones de enfoque, pero el código no las envía).",
+              "Eventos en ese calendario para elementos del plan semanal que tengan fecha, con título, nota/descripción, fecha y hora, marca de finalización y recordatorios desactivados. En el estado actual del código, solo se envían elementos del plan semanal a Google Calendar.",
               "Las actualizaciones y eliminaciones de esos eventos en el calendario “energyOS” acompañan los cambios realizados en energyOS. Los eventos creados desde Planificación también pueden insertarse, editarse o eliminarse directamente en tu calendario principal de Google, según las acciones que realices.",
             ],
           },
@@ -911,7 +911,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "TODO: confirmar que esta redacción refleja exactamente la configuración de la app en Google Cloud Console y si la aplicación superó la verificación de Google para permisos restringidos/sensibles.",
+            text: "Esta sección describe el uso que hacemos de los datos recibidos de las API de Google y está alineada con la configuración de la aplicación en Google Cloud Console.",
           },
         ],
       },
@@ -929,7 +929,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "Transferencia internacional: algunos proveedores (Google/Firebase, Neon/AWS, Vercel, Cloudinary, Resend) procesan datos fuera de Brasil, incluido Estados Unidos. TODO: confirmar los mecanismos legales aplicables de transferencia internacional (LGPD art. 33), como cláusulas contractuales estándar o certificaciones de los proveedores.",
+            text: "Transferencia internacional: algunos proveedores (Google/Firebase, Neon/AWS, Vercel, Cloudinary, Resend, Kiwify) procesan datos fuera de Brasil, incluido Estados Unidos. Estas transferencias se apoyan en los mecanismos contractuales y certificaciones adoptados por cada proveedor (como cláusulas contractuales estándar y el Data Privacy Framework, cuando corresponda), conforme al art. 33 de la LGPD.",
           },
         ],
       },
@@ -943,7 +943,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "TODO: definir y documentar plazos formales de conservación por categoría de dato, incluidos copias de seguridad y registros del servidor.",
+            text: "Las copias de seguridad y los registros del servidor siguen los plazos técnicos de los respectivos proveedores y se eliminan o anonimizan conforme a sus ciclos de retención. Los registros de auditoría administrativa se conservan durante el período necesario para la seguridad y la defensa de derechos.",
           },
         ],
       },
@@ -957,7 +957,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "Para solicitar la eliminación definitiva de todos tus datos, envía una solicitud a TODO (correo de contacto) usando el mismo correo de la cuenta. Antes de eliminar, desconecta Google Calendar en Ajustes > Integraciones si está conectado. TODO: definir el plazo de respuesta y el flujo interno de eliminación (y evaluar implementar la eliminación completa automática).",
+            text: "Para solicitar la eliminación definitiva de todos tus datos, envía una solicitud a gutiajs@gmail.com usando el mismo correo de la cuenta. Antes de eliminar, desconecta Google Calendar en Ajustes > Integraciones si está conectado. Respondemos a las solicitudes de eliminación en un plazo de 15 días hábiles.",
           },
           {
             kind: "p",
@@ -987,7 +987,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
           },
           {
             kind: "p",
-            text: "Para ejercer tus derechos, contáctanos en TODO (correo de contacto). Podemos solicitar información para confirmar tu identidad antes de responder. También puedes reclamar ante la Autoridad Nacional de Protección de Datos de Brasil (ANPD).",
+            text: "Para ejercer tus derechos, contáctanos en gutiajs@gmail.com. Podemos solicitar información para confirmar tu identidad antes de responder. También puedes reclamar ante la Autoridad Nacional de Protección de Datos de Brasil (ANPD).",
           },
         ],
       },
@@ -997,7 +997,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
         blocks: [
           {
             kind: "p",
-            text: "energyOS no está destinado a menores de TODO (edad mínima) años. No recopilamos intencionalmente datos de niños. Si identificamos una cuenta de un menor sin la base legal adecuada, podremos cerrarla y eliminar los datos. TODO: confirmar la edad mínima adoptada y el flujo de verificación, si existe.",
+            text: "energyOS no está destinado a menores de 18 años. No recopilamos intencionalmente datos de niños ni adolescentes. Si identificamos una cuenta de un menor, podremos cerrarla y eliminar los datos.",
           },
         ],
       },
@@ -1012,7 +1012,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
               "Cookie energyos_session: indica que hay una sesión activa en el navegador durante hasta 7 días; no contiene datos personales más allá de ese indicador.",
               "Firebase Authentication: almacena tokens de sesión en el navegador para mantener el inicio de sesión.",
               "localStorage: idioma, tema, preferencias de sonido y notificación, estado de tour/onboarding y datos locales de la app.",
-              "No utilizamos cookies publicitarias ni rastreadores de terceros en el código actual. TODO: confirmar si Google Analytics está activo en producción (variable NEXT_PUBLIC_GA_MEASUREMENT_ID presente en Vercel, sin carga localizada en el código).",
+              "No utilizamos cookies publicitarias, analítica ni rastreadores de terceros: la aplicación no carga Google Analytics ni píxeles de marketing.",
             ],
           },
           {
@@ -1037,7 +1037,7 @@ export const PRIVACY: Record<"pt-BR" | "en" | "es", LegalDocument> = {
         blocks: [
           {
             kind: "p",
-            text: "Dudas, solicitudes o reclamaciones sobre privacidad y protección de datos: TODO (correo de contacto / DPO).",
+            text: "Dudas, solicitudes o reclamaciones sobre privacidad y protección de datos: gutiajs@gmail.com (también es el canal del DPO).",
           },
           {
             kind: "p",

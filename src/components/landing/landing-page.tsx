@@ -169,7 +169,7 @@ export function LandingPage() {
       <footer className="landing-footer">
         <Link href="/" className="landing-brand"><span>energy<span>OS</span></span></Link>
         <span>Seu ritmo, com clareza.</span>
-        <div><a href="#como-funciona">Como funciona</a><a href="#recursos">Recursos</a><Link href="/privacy">Privacidade</Link><Link href="/terms">Termos</Link><a href="/login">Entrar</a></div>
+        <div><a href="#como-funciona">Como funciona</a><a href="#recursos">Recursos</a><Link href="/privacy">Política de Privacidade</Link><Link href="/terms">Termos</Link><a href="/login">Entrar</a></div>
         <small>© {new Date().getFullYear()} energyOS</small>
       </footer>
     </main>

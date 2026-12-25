@@ -32,6 +32,9 @@ export const metadata: Metadata = {
     shortcut: "/premium_icons/logo.png",
     apple: "/premium_icons/logo.png",
   },
+  verification: {
+    google: "NE75A4jW77TzzK-PhzKTPnZ01j40fFKYbK-LK_sNeSk",
+  },
 };
 
 export const viewport: Viewport = {

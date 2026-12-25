@@ -271,14 +271,16 @@ export default function PerfilPage() {
     return () => { active = false; };
   }, [user?.uid]);
 
-{
-    return (
-      <AppShell>
-        <div className="flex min-h-screen items-center justify-center">
-          <Loader2 size={28} className="animate-spin text-[var(--accent)]" />
-        </div>
-      </AppShell>
-    );
+
+    if (loading || !user) {
+      return (
+        <AppShell>
+          <div className="flex min-h-screen items-center justify-center">
+            <Loader2 size={28} className="animate-spin text-[var(--accent)]" />
+          </div>
+        </AppShell>
+      );
+    }
   }
 
   const displayName = profileData?.displayName ?? user.displayName ?? t("profile.defaultName", "Usuário");
