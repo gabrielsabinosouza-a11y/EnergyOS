@@ -503,6 +503,7 @@ export default function ConfiguracoesPage() {
                               id: "auto",
                               label: t("settings.appearance.automatic", "Automático"),
                               logo: "/premium_icons/logo.png",
+                              logoFallback: undefined as string | undefined,
                               colors: ["#40c9ff", "#9d7bff"] as [string, string],
                             },
                             ...SEASONS.map((season) => ({
