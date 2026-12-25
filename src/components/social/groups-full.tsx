@@ -18,6 +18,7 @@ import { ChatThread, ChatComposer, ConversationContextMenu, convActions } from "
 import { AvatarWithFrame } from "@/components/avatar";
 import { groupPinnedToChatMessage, groupToChatMessage } from "@/types";
 import { useAuthRedirect } from "@/lib/auth-context";
+import { useProfile } from "@/lib/profile-context";
 import { streakIconSource } from "@/lib/energy-assets";
 import { api } from "@/lib/api-client";
 import { PremiumBadge } from "@/components/premium-badge";
@@ -416,6 +417,12 @@ function GroupAchievementCard({ status }: { status: GroupAchievementStatus }) {
 
 function MemberContributions({ groupId, period }: { groupId: number; period: StatsPeriod }) {
   const [data, setData] = useState<{ members: MemberContribution[]; groupTotal: number } | null>(null);
+  const {
+    profileId: currentProfileId,
+    displayName: currentDisplayName,
+    photoUrl: currentPhotoUrl,
+    equippedDecorationId: currentEquippedDecorationId,
+  } = useProfile();
 
   useEffect(() => {
     api.getGroupMemberContributions(groupId, period).then(setData).catch(() => {});
@@ -425,12 +432,17 @@ function MemberContributions({ groupId, period }: { groupId: number; period: Sta
 
   return (
     <div className="space-y-2">
-      {data.members.map((m, i) => (
+      {data.members.map((m, i) => {
+        const isMe = currentProfileId !== null && m.profileId === currentProfileId;
+        const displayName = isMe ? (currentDisplayName ?? m.displayName) : m.displayName;
+        const photoUrl = isMe ? (currentPhotoUrl ?? m.photoUrl) : m.photoUrl;
+        const equippedDecorationId = isMe ? (currentEquippedDecorationId ?? m.equippedDecorationId) : m.equippedDecorationId;
+        return (
         <div key={m.profileId} className="flex items-center gap-3">
           <span className="w-4 text-center font-mono text-[10px] text-[var(--text-faint)]">{i + 1}</span>
-          <UserAvatar user={{ displayName: m.displayName, photoUrl: m.photoUrl, equippedDecorationId: m.equippedDecorationId }} size={28} />
+          <UserAvatar user={{ displayName, photoUrl, equippedDecorationId }} size={28} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[11px] text-[var(--text)]">{m.displayName}</p>
+            <p className="truncate text-[11px] text-[var(--text)]">{displayName}</p>
             <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-[var(--bg-surface-hover)]">
               <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${m.percentage}%` }} />
             </div>
@@ -438,7 +450,8 @@ function MemberContributions({ groupId, period }: { groupId: number; period: Sta
           <span className="font-mono text-[10px] text-[var(--accent)]">{fmtMinutes(m.minutes)}</span>
           <span className="text-[9px] text-[var(--text-faint)]">{m.percentage.toFixed(0)}%</span>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -470,29 +483,35 @@ function accentColor(id: number, alpha = 1): string {
 }
 
 function AvatarStack({ members, total, size = 26 }: { members: GroupMemberPreview[]; total: number; size?: number }) {
+  const { profileId, displayName: currentDisplayName, photoUrl: currentPhotoUrl } = useProfile();
   const shown = members.slice(0, 4);
   const extra = Math.max(0, total - shown.length);
   return (
     <div className="flex items-center" aria-label={`${total} membros`}>
-      {shown.map((m, i) => (
+      {shown.map((m, i) => {
+        const isMe = profileId !== null && m.id === profileId;
+        const displayName = isMe ? (currentDisplayName ?? m.displayName) : m.displayName;
+        const photoUrl = isMe ? (currentPhotoUrl ?? m.photoUrl) : m.photoUrl;
+        return (
         <span
           key={m.id}
-          title={m.displayName}
+          title={displayName}
           className="relative rounded-full ring-2 ring-[#0b1220] transition-transform hover:z-10 hover:scale-110"
           style={{ marginLeft: i === 0 ? 0 : -size / 3.2, zIndex: shown.length - i }}
         >
-          {m.photoUrl ? (
+          {photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={m.photoUrl} alt={m.displayName} width={size} height={size}
+            <img src={photoUrl} alt={displayName} width={size} height={size}
               className="rounded-full object-cover" style={{ width: size, height: size }} />
           ) : (
             <span className="flex items-center justify-center rounded-full bg-[var(--accent-bg)] font-semibold text-[var(--accent)]"
               style={{ width: size, height: size, fontSize: size * 0.42 }}>
-              {m.displayName.slice(0, 1).toUpperCase()}
+              {displayName.slice(0, 1).toUpperCase()}
             </span>
           )}
         </span>
-      ))}
+        );
+      })}
       {extra > 0 && (
         <span className="flex items-center justify-center rounded-full bg-[var(--bg-surface-hover)] font-mono font-semibold text-[var(--text-muted)] ring-2 ring-[#0b1220]"
           style={{ width: size, height: size, fontSize: size * 0.36, marginLeft: -size / 3.2 }}>
@@ -1567,6 +1586,11 @@ function CreateGroupModal({ open, onClose, onCreated }: {
 
 export default function GruposPage({ initialGroupId }: { initialGroupId?: number }) {
   const { user, loading: authLoading } = useAuthRedirect({ ifGuest: "/" });
+  const {
+    profileId: contextProfileId,
+    displayName: currentDisplayName,
+    photoUrl: currentPhotoUrl,
+  } = useProfile();
   const reduced = useReducedMotion() ?? false;
 
   const [groups, setGroups] = useState<GroupSummary[]>([]);
@@ -1589,7 +1613,15 @@ export default function GruposPage({ initialGroupId }: { initialGroupId?: number
     const [myProfileId, setMyProfileId] = useState<string | null>(null);
   const [profileIdReady, setProfileIdReady] = useState(false);
 
-  const currentUserId = myProfileId ?? "";
+  const currentUserId = myProfileId ?? contextProfileId ?? "";
+  const effectiveProfileIdReady = profileIdReady || Boolean(contextProfileId);
+
+  useEffect(() => {
+    if (contextProfileId) {
+      setMyProfileId(contextProfileId);
+      setProfileIdReady(true);
+    }
+  }, [contextProfileId]);
 
   /* Conversation list context menu */
   const [listMenu, setListMenu] = useState<{ x: number; y: number; group: GroupSummary } | null>(null);
@@ -1688,9 +1720,15 @@ export default function GruposPage({ initialGroupId }: { initialGroupId?: number
         avatarUrl: group.avatarUrl, description: group.description,
         memberCount: group.members.length, weeklyFocusMinutes: group.weeklyFocusMinutes,
         todayFocusMinutes: 0,
-        membersPreview: group.members.slice(0, 4).map((m) => ({
-          id: m.id, displayName: m.displayName, photoUrl: m.photoUrl, role: m.role,
-        })),
+        membersPreview: group.members.slice(0, 4).map((m) => {
+          const isMe = m.id === currentUserId;
+          return {
+            id: m.id,
+            displayName: isMe ? (currentDisplayName ?? m.displayName) : m.displayName,
+            photoUrl: isMe ? (currentPhotoUrl ?? m.photoUrl) : m.photoUrl,
+            role: m.role,
+          };
+        }),
         unreadCount: 0, mentionCount: 0,
       },
       ...prev.filter((g) => g.id !== group.id),
@@ -1698,7 +1736,7 @@ export default function GruposPage({ initialGroupId }: { initialGroupId?: number
     setUserGroupIds((prev) => (prev.includes(group.id) ? prev : [...prev, group.id]));
     setActiveGroup(group);
     setTab("meus");
-  }, []);
+  }, [contextProfileId, currentDisplayName, currentPhotoUrl, currentUserId]);
 
   const openGroup = useCallback((id: number) => {
     api.getGroup(id).then(({ group }) => setActiveGroup(group)).catch(() => {});
@@ -1738,7 +1776,7 @@ export default function GruposPage({ initialGroupId }: { initialGroupId?: number
               key={`detail-${activeGroup.id}`}
               group={activeGroup}
               currentUserId={currentUserId}
-              profileIdReady={profileIdReady}
+              profileIdReady={effectiveProfileIdReady}
               reduced={reduced}
               onBack={() => setActiveGroup(null)}
               onRead={(groupId) => setGroups((prev) => prev.map((g) => g.id === groupId ? { ...g, unreadCount: 0, mentionCount: 0 } : g))}
@@ -1892,9 +1930,25 @@ function GroupDetailPanel({
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>("ALL_TIME");
   const [milestones, setMilestones] = useState<GroupMilestoneStatus[]>([]);
   const [totalMinutes, setTotalMinutes] = useState(0);
+  const {
+    displayName: ownDisplayName,
+    photoUrl: ownPhotoUrl,
+    equippedDecorationId: ownEquippedDecorationId,
+  } = useProfile();
+
+  const withOwnOverride = <T extends { id: string; displayName: string; photoUrl?: string; equippedDecorationId?: string }>(member: T): T => {
+    if (member.id !== currentUserId) return member;
+    return {
+      ...member,
+      displayName: ownDisplayName ?? member.displayName,
+      photoUrl: ownPhotoUrl ?? member.photoUrl,
+      equippedDecorationId: ownEquippedDecorationId ?? member.equippedDecorationId,
+    };
+  };
 
   /* Member/role derived */
-  const me = group.members.find((m) => m.id === currentUserId);
+  const rawMe = group.members.find((m) => m.id === currentUserId);
+  const me = rawMe ? withOwnOverride(rawMe) : undefined;
   const myRole = me?.role ?? "MEMBER";
   const isOwner = myRole === "OWNER";
   const isAdmin = myRole === "ADMIN";
@@ -2014,7 +2068,16 @@ function GroupDetailPanel({
      then swap in the server-confirmed copy. Failures restore the input + error
      by rethrowing so the composer can surface them. */
 
-  const chatMessages = messages.map((m) => groupToChatMessage(m));
+  const chatMessages = messages.map((m) => {
+    const message = groupToChatMessage(m);
+    if (m.senderId !== currentUserId) return message;
+    return {
+      ...message,
+      senderName: ownDisplayName ?? message.senderName,
+      senderPhotoUrl: ownPhotoUrl ?? message.senderPhotoUrl,
+      senderEquippedDecorationId: ownEquippedDecorationId ?? message.senderEquippedDecorationId,
+    };
+  });
   const pinnedChatMessages = pinnedMessages.map(groupPinnedToChatMessage);
 
   function makeOptimistic(opts: { body?: string; messageType?: GroupMessage["messageType"]; replyToId?: number; mediaUrl?: string; mediaDurationSeconds?: number; mediaFileName?: string; mediaMimeType?: string; mediaSizeBytes?: number }): GroupMessage {
@@ -2024,6 +2087,7 @@ function GroupDetailPanel({
       senderId: currentUserId,
       senderName: me?.displayName ?? currentUserId,
       senderPhotoUrl: me?.photoUrl,
+      senderEquippedDecorationId: me?.equippedDecorationId,
       senderRole: myRole,
       body: opts.body,
       messageType: opts.messageType ?? "TEXT",
@@ -2258,6 +2322,16 @@ function GroupDetailPanel({
   const sortedMembers = group.members.slice().sort(
     (a, b) => (ROLE_ORDER[a.role] ?? 2) - (ROLE_ORDER[b.role] ?? 2) || a.displayName.localeCompare(b.displayName),
   );
+  const mentionMembers = group.members.map((m) => {
+    const member = withOwnOverride(m);
+    return {
+      id: member.id,
+      displayName: member.displayName,
+      username: member.username,
+      photoUrl: member.photoUrl,
+      equippedDecorationId: member.equippedDecorationId,
+    };
+  });
 
   return (
     <motion.div variants={slideLeft} initial="hidden" animate="visible" exit="exit"
@@ -2325,7 +2399,7 @@ function GroupDetailPanel({
             : isAdmin
               ? (["MEMBER"] as const)
               : undefined}
-          mentionMembers={group.members.map((m) => ({ id: m.id, displayName: m.displayName, username: m.username, photoUrl: m.photoUrl, equippedDecorationId: m.equippedDecorationId }))}
+          mentionMembers={mentionMembers}
           onSend={handleSend}
           onReply={handleReply}
           onEdit={handleEditMessage}
@@ -2345,7 +2419,7 @@ function GroupDetailPanel({
           inputSlot={
             <ChatComposer
               replying={Boolean(replyingTo)}
-              mentionMembers={group.members.map((m) => ({ id: m.id, displayName: m.displayName, username: m.username, photoUrl: m.photoUrl, equippedDecorationId: m.equippedDecorationId }))}
+              mentionMembers={mentionMembers}
               currentUserId={currentUserId}
               onSendText={handleComposerSend}
               onSendMedia={handleComposerSendMedia}
@@ -2381,12 +2455,13 @@ function GroupDetailPanel({
           </div>
           <motion.div variants={stagger} initial="hidden" animate="visible" className="space-y-2">
             {sortedMembers.map((m) => {
+              const displayMember = withOwnOverride(m);
               return (
                 <motion.div key={m.id} variants={fadeUp} className="glass-card flex items-center gap-3 px-4 py-3">
-                  <UserAvatar user={{ displayName: m.displayName, photoUrl: m.photoUrl, equippedDecorationId: m.equippedDecorationId }} size={40} />
+                  <UserAvatar user={{ displayName: displayMember.displayName, photoUrl: displayMember.photoUrl, equippedDecorationId: displayMember.equippedDecorationId }} size={40} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-medium text-[var(--text)]">{m.displayName}</p>
+                      <p className="truncate text-sm font-medium text-[var(--text)]">{displayMember.displayName}</p>
                       {m.isPremium && <PremiumBadge compact />}
                       {m.role === "OWNER" && <Image src="/tags/owner.png" alt="Dono do grupo" width={28} height={28} className="h-7 w-7 shrink-0 object-contain" unoptimized />}
                       {m.role === "ADMIN" && <Image src="/tags/admin.png" alt="Administrador" width={28} height={28} className="h-7 w-7 shrink-0 object-contain" unoptimized />}

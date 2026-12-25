@@ -10,8 +10,7 @@ import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
 import { api } from "@/lib/api-client";
 import type { DashboardSnapshot } from "@/lib/api-client";
-import type { AchievementProgress, ProfileData, User } from "@/types";
-import { AVATAR_UPDATED_EVENT } from "@/components/avatar";
+import type { AchievementProgress, User } from "@/types";
 import { CoinIcon } from "@/components/coin-icon";
 import { XpIcon } from "@/components/xp-icon";
 import { uploadToCloudinary } from "@/lib/media";
@@ -39,6 +38,7 @@ import type { MonthlyRecap as MonthlyRecapType } from "@/types";
 import { formatStat } from "@/lib/format";
 import { todayIso } from "@/lib/db/dates";
 import { useLanguage } from "@/lib/language-context";
+import { useProfile } from "@/lib/profile-context";
 
 // Lê a imagem escolhida e a comprime para uma thumbnail compacta (data URL),
 // evitando depender de serviços externos de upload.
@@ -213,6 +213,17 @@ function labelMes(anoMes: string): string {
 export default function PerfilPage() {
   const { user, loading } = useAuthRedirect({ ifGuest: "/" });
   const { t } = useLanguage();
+  const {
+    profile: profileData,
+    displayName: profileDisplayName,
+    photoUrl: contextPhotoUrl,
+    equippedDecorationId: contextEquippedDecorationId,
+    loading: profileLoading,
+    ready: profileReady,
+    updatePhotoUrl,
+    updateDisplayName,
+    updateProfileData,
+  } = useProfile();
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -223,16 +234,14 @@ export default function PerfilPage() {
   const [savingBio, setSavingBio] = useState(false);
 
   const [bioError, setBioError] = useState("");
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const [equippedDecorationId, setEquippedDecorationId] = useState<string | undefined>();
   const [dashboard, setDashboard] = useState<DashboardSnapshot | null>(null);
   const [dbUser, setDbUser] = useState<User | null>(null);
   const [showPremiumCelebration, setShowPremiumCelebration] = useState(false);
-  const [profileData, setProfileData] = useState<ProfileData | null>(null);
   const [settingsCoins, setSettingsCoins] = useState<number | null>(null);
   const [showPremiumBadge, setShowPremiumBadge] = useState(true);
-  const [featuredAchievementIds, setFeaturedAchievementIds] = useState<string[]>([]);
   const [featuredSaving, setFeaturedSaving] = useState(false);
+  const [pageLoading, setPageLoading] = useState(true);
+  const premiumCelebrationCheckedRef = useRef<string | null>(null);
   const [selectedAchievement, setSelectedAchievement] = useState<AchievementProgress | null>(null);
   const [recaps, setRecaps] = useState<MonthlyRecapType[]>([]);
   const [generatingRecap, setGeneratingRecap] = useState(false);
@@ -246,46 +255,51 @@ export default function PerfilPage() {
   useEffect(() => {
     if (!user?.uid) return;
     let active = true;
+    setPageLoading(true);
     Promise.all([
       api.getDashboard().catch((e) => { console.error("[perfil] falha ao carregar dashboard:", e); return null; }),
       api.getRecaps().catch((e) => { console.error("[perfil] falha ao carregar recaps:", e); return null; }),
       api.getProfile().catch((e) => { console.error("[perfil] falha ao carregar perfil:", e); return null; }),
-      api.getProfileData().catch((e) => { console.error("[perfil] falha ao carregar dados do perfil:", e); return null; }),
       api.getSettings().catch((e) => { console.error("[perfil] falha ao carregar configurações:", e); return null; }),
-    ]).then(([dash, recapResult, profileResult, profileDataResult, settingsResult]) => {
+    ]).then(([dash, recapResult, profileResult, settingsResult]) => {
       if (!active) return;
       if (dash) setDashboard(dash);
-      if (profileDataResult?.profile) {
-        setProfileData(profileDataResult.profile);
-        setFeaturedAchievementIds(profileDataResult.profile.featuredAchievementIds);
-      }
       if (recapResult?.recaps) setRecaps(recapResult.recaps);
-      if (profileResult?.user?.photoUrl) setPhotoUrl(profileResult.user.photoUrl);
       if (profileResult?.user) setDbUser(profileResult.user);
-      setEquippedDecorationId(profileDataResult?.profile.equippedDecorationId ?? profileResult?.user?.equippedDecorationId);
       if (settingsResult) {
         setSettingsCoins(settingsResult.coins);
         setShowPremiumBadge(settingsResult.showPremiumBadge !== false);
       }
+    }).finally(() => {
+      if (active) setPageLoading(false);
     });
     return () => { active = false; };
   }, [user?.uid]);
 
-
-    if (loading || !user) {
-      return (
-        <AppShell>
-          <div className="flex min-h-screen items-center justify-center">
-            <Loader2 size={28} className="animate-spin text-[var(--accent)]" />
-          </div>
-        </AppShell>
-      );
+  useEffect(() => {
+    if (!profileData) return;
+    if (premiumCelebrationCheckedRef.current === profileData.id) return;
+    premiumCelebrationCheckedRef.current = profileData.id;
+    if ((profileData.maxPremiumSinceTier ?? 0) > (profileData.seenPremiumSinceTier ?? 0)) {
+      setShowPremiumCelebration(true);
     }
+  }, [profileData]);
+
+  if (loading || !user || profileLoading || !profileReady || pageLoading) {
+    return (
+      <AppShell>
+        <div className="flex min-h-screen items-center justify-center">
+          <Loader2 size={28} className="animate-spin text-[var(--accent)]" />
+        </div>
+      </AppShell>
+    );
   }
 
-  const displayName = profileData?.displayName ?? user.displayName ?? t("profile.defaultName", "Usuário");
+  const displayName = profileDisplayName ?? dbUser?.displayName ?? user.displayName ?? t("profile.defaultName", "Usuário");
   const currentRecapMonth = `${todayIso().slice(0, 7)}-01`;
-  const avatarSrc = profileData?.photoUrl ?? photoUrl ?? user.photoURL ?? undefined;
+  const avatarSrc = contextPhotoUrl;
+  const equippedDecorationId = contextEquippedDecorationId ?? profileData?.equippedDecorationId;
+  const featuredAchievementIds = profileData?.featuredAchievementIds ?? [];
   const createdRaw = profileData?.createdAt ?? dbUser?.createdAt ?? user.metadata.creationTime ?? undefined;
   const createdAt = createdRaw
     ? new Date(createdRaw).toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })
@@ -325,7 +339,8 @@ export default function PerfilPage() {
     try {
       await updateProfile(auth.currentUser, { displayName: name.trim() });
       await api.updateDisplayName(name.trim());
-      setProfileData((current) => current ? { ...current, displayName: name.trim() } : current);
+      updateDisplayName(name.trim());
+      updateProfileData((current) => current ? { ...current, displayName: name.trim() } : current);
       setSaved(true);
       setEditingName(false);
       setTimeout(() => setSaved(false), 2000);
@@ -352,7 +367,7 @@ export default function PerfilPage() {
     setBioError("");
     try {
       await api.updateBio(trimmed);
-      setProfileData((current) => current ? { ...current, bio: trimmed } : current);
+      updateProfileData((current) => current ? { ...current, bio: trimmed } : current);
       setSaved(true);
       setEditingBio(false);
       setTimeout(() => setSaved(false), 2000);
@@ -366,12 +381,7 @@ export default function PerfilPage() {
   async function uploadPhoto(file: File) {
     const nextPhotoUrl = await fileToDataUrl(file);
     await api.updatePhotoUrl(nextPhotoUrl);
-    if (auth?.currentUser) {
-      try { await updateProfile(auth.currentUser, { photoURL: nextPhotoUrl }); } catch { /* best-effort */ }
-    }
-    setPhotoUrl(nextPhotoUrl);
-    setProfileData((current) => current ? { ...current, photoUrl: nextPhotoUrl } : current);
-    window.dispatchEvent(new CustomEvent(AVATAR_UPDATED_EVENT, { detail: { photoUrl: nextPhotoUrl } }));
+    updatePhotoUrl(nextPhotoUrl);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -389,7 +399,7 @@ export default function PerfilPage() {
       const { secureUrl } = await uploadToCloudinary(file);
       await api.updateBannerImage(secureUrl);
       setDbUser((u) => (u ? { ...u, bannerImageUrl: secureUrl, hasCustomBanner: true } : u));
-      setProfileData((current) => current ? { ...current, bannerImageUrl: secureUrl, hasCustomBanner: true } : current);
+      updateProfileData((current) => current ? { ...current, bannerImageUrl: secureUrl, hasCustomBanner: true } : current);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (uploadError) {
@@ -407,7 +417,7 @@ export default function PerfilPage() {
   async function handleToggleFeatured(achievementId: string): Promise<boolean> {
     if (featuredSaving) return false;
     const update = toggleFeaturedAchievement(
-      featuredAchievementIds,
+      profileData?.featuredAchievementIds ?? [],
       achievementId,
       new Set(unlocked.map((achievement) => achievement.id)),
     );
@@ -429,8 +439,7 @@ export default function PerfilPage() {
       }
 
       const savedIds = result.featuredAchievementIds;
-      setFeaturedAchievementIds(savedIds);
-      setProfileData((current) => {
+      updateProfileData((current) => {
         if (!current) return current;
         const selected = new Set(savedIds);
         const nextAchievements: AchievementProgress[] = current.achievements.map((achievement) => ({
@@ -562,7 +571,7 @@ export default function PerfilPage() {
             username={username}
             createdAt={createdRaw}
             photoUrl={avatarSrc}
-            equippedDecorationId={profileData?.equippedDecorationId ?? equippedDecorationId}
+            equippedDecorationId={equippedDecorationId}
             hasCustomBanner={hasBanner}
             bannerImageUrl={bannerImageUrl}
             role={profileData?.role ?? dbUser?.role ?? dashboard?.user?.role}
@@ -573,13 +582,13 @@ export default function PerfilPage() {
             totalAchievements={achievements.length}
             maxRankTier={profileData?.maxRankTier ?? dbUser?.maxRankTier}
             seenRankTier={profileData?.seenRankTier ?? dbUser?.seenRankTier}
-            maxPremiumSinceTier={profileData?.maxPremiumSinceTier ?? dbUser?.maxPremiumSinceTier}
+            maxPremiumSinceTier={profileData?.maxPremiumSinceTier}
             seenPremiumSinceTier={profileData?.seenPremiumSinceTier ?? dbUser?.seenPremiumSinceTier}
             loadingRank={!profileData}
             onMarkRankSeen={async (tier) => {
               const result = await api.updateSeenRankTier(tier);
               setDbUser(result.user);
-              setProfileData((current) => current ? { ...current, seenRankTier: result.user.seenRankTier } : current);
+              updateProfileData((current) => current ? { ...current, seenRankTier: result.user.seenRankTier } : current);
             }}
             onAvatarUpload={uploadPhoto}
             onEditBanner={() => bannerFileRef.current?.click()}
@@ -596,12 +605,15 @@ export default function PerfilPage() {
           {showPremiumCelebration && (
             <PremiumCelebration
               tierLabel={premiumSinceTierLabel(profileData?.maxPremiumSinceTier)}
+              tier={profileData?.maxPremiumSinceTier ?? 1}
               achievementId="premium_since"
               onDismiss={async () => {
                 setShowPremiumCelebration(false);
                 if (profileData?.maxPremiumSinceTier) {
+                  const tier = profileData.maxPremiumSinceTier;
+                  updateProfileData((current) => current ? { ...current, seenPremiumSinceTier: tier } : current);
                   try {
-                    await api.updateSeenPremiumSinceTier(profileData.maxPremiumSinceTier);
+                    await api.updateSeenPremiumSinceTier(tier);
                   } catch { /* best-effort */ }
                 }
               }}
@@ -700,7 +712,7 @@ export default function PerfilPage() {
                     status={recap.status}
                     isLive={recap.recapMonth === currentRecapMonth}
                     userName={displayName}
-                    userPhotoUrl={user.photoURL ?? undefined}
+                    userPhotoUrl={avatarSrc}
                     onCoinsAwarded={(_amount, _newBalance) => {
                       // coin balance lives in dashboard page state
                     }}

@@ -13,6 +13,7 @@ import type { DailyFocusLeaderboardResponse } from "@/lib/daily-focus-leaderboar
 import { LevelBadge } from "@/components/level-badge";
 import type { FriendSummary, GroupSummary, User } from "@/types";
 import { useSocialChat } from "@/components/social/social-chat-provider";
+import { useProfile } from "@/lib/profile-context";
 
 const VISIBLE_TOP = 10;
 const LEVEL_BY_RANK_NAME: Record<string, number> = { Explorador: 1, Aprendiz: 2, Veterano: 3, Mestre: 4 };
@@ -31,6 +32,12 @@ export default function SocialHome() {
   const reduced = useReducedMotion() ?? false;
   const { t } = useLanguage();
   const { friends, setFriends, setContactsError, setCurrentUserId, openContacts, openConversation } = useSocialChat();
+  const {
+    profileId: currentProfileId,
+    photoUrl: currentPhotoUrl,
+    displayName: currentDisplayName,
+    equippedDecorationId: currentEquippedDecorationId,
+  } = useProfile();
   const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [profile, setProfile] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -279,28 +286,33 @@ export default function SocialHome() {
               <>
                 <div className="max-h-[500px] space-y-1 overflow-y-auto p-3" aria-label="Ranking diário de foco">
                   <AnimatePresence initial={false}>
-                    {leaderboard?.top.map((entry) => (
+                    {leaderboard?.top.map((entry) => {
+                      const isMe = entry.isCurrentUser || (!!currentProfileId && entry.userId === currentProfileId);
+                      const entryName = isMe ? (currentDisplayName ?? entry.displayName) : entry.displayName;
+                      const entryPhoto = isMe ? (currentPhotoUrl ?? entry.avatarUrl ?? undefined) : (entry.avatarUrl ?? undefined);
+                      return (
                       <motion.div
                         key={entry.userId}
                         layout={!reduced}
                         initial={reduced ? false : { opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0, transition: { duration: reduced ? 0 : 0.25 } }}
                         exit={reduced ? undefined : { opacity: 0, transition: { duration: 0.15 } }}
-                        className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-2 ${entry.isCurrentUser ? "border-cyan-200/20 bg-cyan-200/[.07]" : "border-transparent hover:bg-white/[.035]"}`}
+                        className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-2 ${isMe ? "border-cyan-200/20 bg-cyan-200/[.07]" : "border-transparent hover:bg-white/[.035]"}`}
                       >
                         <RankMark rank={entry.rank} />
-                        <Link href={`/perfil/${encodeURIComponent(entry.userId)}`} aria-label={`Abrir perfil de ${entry.displayName}`} className="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-cyan-200">
-                          <AvatarWithFrame photoUrl={entry.avatarUrl ?? undefined} name={entry.displayName} size={34} />
+                        <Link href={`/perfil/${encodeURIComponent(entry.userId)}`} aria-label={`Abrir perfil de ${entryName}`} className="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-cyan-200">
+                          <AvatarWithFrame photoUrl={entryPhoto} name={entryName} size={34} equippedDecorationId={isMe ? currentEquippedDecorationId : undefined} />
                         </Link>
                         <Link href={`/perfil/${encodeURIComponent(entry.userId)}`} className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text)] hover:text-cyan-100">
-                          {entry.displayName}
+                          {entryName}
                         </Link>
                         {entry.rankTitle && LEVEL_BY_RANK_NAME[entry.rankTitle] ? <LevelBadge level={LEVEL_BY_RANK_NAME[entry.rankTitle]} size="xs" glow={false} className="hidden sm:inline-grid" /> : null}
                         {entry.rankTitle && <span className="hidden shrink-0 rounded-full border border-cyan-100/15 bg-cyan-100/[.06] px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-cyan-100/80 sm:inline">{entry.rankTitle}</span>}
                         {entry.badge && <span className="hidden shrink-0 rounded-full border border-amber-200/20 bg-amber-200/[.08] px-1.5 py-0.5 text-[8px] font-bold tracking-wide text-amber-100 sm:inline">{entry.badge}</span>}
                         <span className="shrink-0 text-right text-[11px] font-semibold tabular-nums text-emerald-100">{formatFocusTime(entry.totalMinutes)}</span>
                       </motion.div>
-                    ))}
+                      );
+                    })}
                   </AnimatePresence>
                   {leaderboard?.top.length === 0 && leaderboard.yourPosition && !leaderboard.yourPosition.visible && (
                     <p className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">{t("social.hiddenProfile", "Seu perfil está oculto para outras pessoas.")}</p>
@@ -312,7 +324,7 @@ export default function SocialHome() {
                     <div className="flex items-center gap-2.5 rounded-xl border border-cyan-100/15 bg-[#0a1c26] px-2.5 py-2">
                       <RankMark rank={pinnedPosition.rank} />
                       <Link href={`/perfil/${encodeURIComponent(pinnedPosition.userId)}`} className="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-cyan-200" aria-label="Abrir seu perfil">
-                        <AvatarWithFrame photoUrl={pinnedPosition.avatarUrl ?? undefined} name={pinnedPosition.displayName} size={34} />
+                        <AvatarWithFrame photoUrl={currentPhotoUrl ?? pinnedPosition.avatarUrl ?? undefined} name={currentDisplayName ?? pinnedPosition.displayName} size={34} equippedDecorationId={currentEquippedDecorationId} />
                       </Link>
                       <Link href={`/perfil/${encodeURIComponent(pinnedPosition.userId)}`} className="min-w-0 flex-1 truncate text-xs font-semibold text-cyan-50">Você{pinnedPosition.rankTitle && LEVEL_BY_RANK_NAME[pinnedPosition.rankTitle] ? <LevelBadge level={LEVEL_BY_RANK_NAME[pinnedPosition.rankTitle]} size="xs" glow={false} className="ml-1.5 inline-grid align-middle" /> : null}{pinnedPosition.rankTitle ? <span className="ml-1.5 rounded-full border border-cyan-100/15 bg-cyan-100/[.06] px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-cyan-100/80 align-middle">{pinnedPosition.rankTitle}</span> : null}</Link>
                       <span className="shrink-0 text-right text-[11px] font-semibold tabular-nums text-emerald-100">{formatFocusTime(pinnedPosition.totalMinutes)}</span>

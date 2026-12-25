@@ -7,6 +7,7 @@ import { Sidebar, MobileNav } from "./navigation";
 import { AppExtras } from "./app-extras";
 import { RewardNotificationStack } from "./reward-notification-stack";
 import { NotificationCenter } from "./notification-center";
+import { FocusRoomWidget } from "./focus-room-widget";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -16,6 +17,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen theme-bg">
       <AppExtras />
       <RewardNotificationStack />
+      <FocusRoomWidget />
       <Sidebar pathname={pathname} />
       {/* Mobile: fixed bottom tab bar (with safe-area padding); the content
           reserves room for the tab bar below lg. */}

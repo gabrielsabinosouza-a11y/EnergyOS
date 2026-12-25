@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { DM_Mono, IBM_Plex_Mono, Instrument_Serif, Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
+import { ProfileProvider } from "@/lib/profile-context";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { LanguageProvider } from "@/lib/language-context";
 import { SeasonProvider } from "@/components/seasonal/season-provider";
@@ -60,13 +61,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={inter.className} suppressHydrationWarning>
         <ThemeProvider>
           <AuthProvider>
-            <LanguageProvider>
-              <SeasonProvider>
-                <RewardNotificationProvider>
-                  {children}
-                </RewardNotificationProvider>
-              </SeasonProvider>
-            </LanguageProvider>
+            <ProfileProvider>
+              <LanguageProvider>
+                <SeasonProvider>
+                  <RewardNotificationProvider>
+                    {children}
+                  </RewardNotificationProvider>
+                </SeasonProvider>
+              </LanguageProvider>
+            </ProfileProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>

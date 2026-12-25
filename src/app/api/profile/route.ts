@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { handleRoute, jsonOk, readJsonBody, routeContext } from "@/lib/http";
-import { getProfile, upsertAndGetProfile, updateDisplayName, updatePhotoUrl, updateFeaturedAchievements, updateSeenRankTier, updateBio } from "@/lib/db/profiles";
+import { getProfile, upsertAndGetProfile, updateDisplayName, updatePhotoUrl, updateFeaturedAchievements, updateSeenRankTier, updateSeenPremiumSinceTier, updateBio } from "@/lib/db/profiles";
 import { assertObject, parseTitle, ValidationError } from "@/lib/db/validation";
 import type { UpdateFeaturedAchievementsInput } from "@/lib/profile-highlights";
 
@@ -37,6 +37,9 @@ export async function PATCH(request: NextRequest) {
     }
     if (typeof body.seenRankTier === "number") {
       return jsonOk({ user: await updateSeenRankTier(profileId, body.seenRankTier) });
+    }
+    if (typeof body.seenPremiumSinceTier === "number") {
+      return jsonOk({ user: await updateSeenPremiumSinceTier(profileId, body.seenPremiumSinceTier) });
     }
     return jsonOk({ user: await getProfile(profileId) });
   }, routeContext(request, "/api/profile"));

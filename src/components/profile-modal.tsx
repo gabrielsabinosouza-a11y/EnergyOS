@@ -15,6 +15,7 @@ import { AchievementBadge, Top1GlobalBadge } from "@/lib/achievement-ui";
 import { PremiumBadge } from "@/components/premium-badge";
 import { ProfileRoleBadge } from "@/components/profile/role-badge";
 import { formatFocusMinutes } from "@/lib/profile-format";
+import { useProfile } from "@/lib/profile-context";
 
 interface ProfileModalProps {
   profileId: string;
@@ -22,6 +23,12 @@ interface ProfileModalProps {
 }
 
 export function ProfileModal({ profileId, onClose }: ProfileModalProps) {
+  const {
+    profileId: currentProfileId,
+    displayName: currentDisplayName,
+    photoUrl: currentPhotoUrl,
+    equippedDecorationId: currentEquippedDecorationId,
+  } = useProfile();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +69,7 @@ export function ProfileModal({ profileId, onClose }: ProfileModalProps) {
   }, [profileId]);
 
   const hasBanner = profile?.hasCustomBanner === true;
+  const isOwnProfile = Boolean(profile && currentProfileId && profile.id === currentProfileId);
 
   return (
     <Modal onClose={onClose}>
@@ -91,7 +99,7 @@ export function ProfileModal({ profileId, onClose }: ProfileModalProps) {
               <motion.div variants={bannerV} className="relative z-0">
                 <ProfileBanner
                   imageUrl={profile.bannerImageUrl}
-                  alt={`Banner de ${profile.displayName}`}
+                  alt={`Banner de ${isOwnProfile ? (currentDisplayName ?? profile.displayName) : profile.displayName}`}
                 />
               </motion.div>
             )}
@@ -103,15 +111,15 @@ export function ProfileModal({ profileId, onClose }: ProfileModalProps) {
               >
                 <div className="shrink-0 rounded-full bg-[var(--bg-primary)] p-[3px] shadow-lg ring-1 ring-[var(--border-subtle)]">
                   <Avatar
-                    photoUrl={profile.photoUrl}
-                    name={profile.displayName}
+                    photoUrl={(isOwnProfile ? currentPhotoUrl ?? profile.photoUrl : profile.photoUrl)}
+                    name={isOwnProfile ? (currentDisplayName ?? profile.displayName) : profile.displayName}
                     size={56}
-                    equippedDecorationId={profile.equippedDecorationId}
+                    equippedDecorationId={isOwnProfile ? (currentEquippedDecorationId ?? profile.equippedDecorationId) : profile.equippedDecorationId}
                   />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h3 className="font-display text-lg tracking-tight">{profile.displayName}</h3>
+                    <h3 className="font-display text-lg tracking-tight">{isOwnProfile ? (currentDisplayName ?? profile.displayName) : profile.displayName}</h3>
                     {(profile.timesTop1Global ?? 0) > 0 && (
                       <Top1GlobalBadge count={profile.timesTop1Global ?? 0} compact />
                     )}

@@ -27,8 +27,11 @@ import { addVacationDays, type VacationStatus } from "@/lib/vacation";
 import { runVacationActivationAfterConfirmation } from "@/lib/vacation-confirmation";
 import { VacationStartConfirmation } from "@/components/vacation/vacation-start-confirmation";
 
+import { XP_BALANCE_EVENT } from "@/lib/profile-events";
+import { useProfile } from "@/lib/profile-context";
+
+export { XP_BALANCE_EVENT };
 export const COIN_BALANCE_EVENT = "energyos:coin-balance";
-export const XP_BALANCE_EVENT = "energyos:xp-balance";
 const HEADER_POPOVER_OPEN_EVENT = "energyos:header-popover-open";
 type XpBoostConfirmation = "buy" | "activate";
 
@@ -65,7 +68,7 @@ interface HeaderPillsProps {
 
 export function HeaderPills({
   coins,
-  xp,
+  xp: xpProp = null,
   onCoinsChange,
   onXpChange,
   onBoostChange,
@@ -74,6 +77,8 @@ export function HeaderPills({
   const navigate = useRouter();
   const { t, language } = useLanguage();
   const reduced = useReducedMotion();
+  const { totalXP, updateTotalXP } = useProfile();
+  const xp = totalXP ?? xpProp;
   const [xpOpen, setXpOpen] = useState(false);
   const [vacation, setVacation] = useState<VacationStatus | null>(null);
   const [vacationLoading, setVacationLoading] = useState(true);
@@ -100,7 +105,7 @@ export function HeaderPills({
   const boostActionLockRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const levelInfo = xp ? levelFromXP(xp) : null;
+  const levelInfo = xp !== null ? levelFromXP(xp) : null;
 
   useEffect(() => {
     let active = true;
@@ -220,8 +225,9 @@ export function HeaderPills({
   useEffect(() => {
     const onXpBalance = (e: Event) => {
       const next = (e as CustomEvent<{ xp?: number }>).detail?.xp;
-      if (typeof next === "number" && onXpChange) {
-        onXpChange(next);
+      if (typeof next === "number") {
+        updateTotalXP(next);
+        onXpChange?.(next);
         setXpPulse((p) => p + 1);
         if (xpPulseTimer.current) clearTimeout(xpPulseTimer.current);
         xpPulseTimer.current = setTimeout(() => setXpPulse(0), 700);
@@ -232,7 +238,7 @@ export function HeaderPills({
       window.removeEventListener(XP_BALANCE_EVENT, onXpBalance);
       if (xpPulseTimer.current) clearTimeout(xpPulseTimer.current);
     };
-  }, [onXpChange]);
+  }, [onXpChange, updateTotalXP]);
 
   // Close XP menu when clicking outside
   useEffect(() => {

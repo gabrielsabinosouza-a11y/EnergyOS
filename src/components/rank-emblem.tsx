@@ -15,7 +15,7 @@ interface RankEmblemProps {
 }
 
 /**
- * Rank emblem from public/Niveis, identical in every surface (LevelCard,
+ * Rank emblem from public/niveis, identical in every surface (LevelCard,
  * RankBadge, LevelBadge/sidebar). If the file for a rank is missing, renders
  * a neutral medallion with the rank glyph instead of crashing, and warns in
  * development.

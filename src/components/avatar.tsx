@@ -329,7 +329,7 @@ interface AvatarUploaderProps extends Omit<AvatarWithFrameProps, "overlay"> {
   onUpload: (file: File) => Promise<void>;
 }
 
-export const AVATAR_UPDATED_EVENT = "energyos:avatar-updated";
+export { AVATAR_UPDATED_EVENT } from "@/lib/profile-events";
 
 export function AvatarUploader({
   onUpload,

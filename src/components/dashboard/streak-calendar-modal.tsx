@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import Image from "next/image";
 import { Modal } from "@/components/modal";
 import { api } from "@/lib/api-client";
-import { useAuth } from "@/lib/auth-context";
+import { useProfile } from "@/lib/profile-context";
 import { StreakIcon } from "@/components/streak-icon";
 import type { StreakCalendarDayState } from "@/lib/streak-day-states";
 import { todayIso } from "@/lib/db/dates";
@@ -82,9 +82,9 @@ export function StreakCalendarModal({
   onShieldPurchased,
 }: StreakCalendarModalProps) {
   const reduced = useReducedMotion();
-  const { user } = useAuth();
-  const avatarUrl = user?.photoURL ?? null;
-  const userName = user?.displayName ?? null;
+  const { photoUrl, displayName } = useProfile();
+  const avatarUrl = photoUrl ?? null;
+  const userName = displayName ?? null;
   const today = todayIso();
   const [cursorYear, setCursorYear] = useState(Number(today.slice(0, 4)));
   const [cursorMonth, setCursorMonth] = useState(Number(today.slice(5, 7)) - 1);

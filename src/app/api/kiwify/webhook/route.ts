@@ -6,6 +6,7 @@ import {
 } from "@/lib/db/subscriptions";
 import { normalizeKiwifyEvent, verifyKiwifySignature } from "@/lib/kiwify-webhook";
 import { tryCreateNotification } from "@/lib/db/notifications";
+import { ensurePremiumSince } from "@/lib/db/profiles";
 import pool from "@/lib/db";
 
 export const dynamic = "force-dynamic";

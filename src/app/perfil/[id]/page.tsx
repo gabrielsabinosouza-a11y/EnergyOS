@@ -20,6 +20,7 @@ import Link from "next/link";
 import { CATEGORY_COLORS, AchievementIcon, achievementThresholds } from "@/lib/achievement-ui";
 import { AchievementsGrid, HighlightedAchievements, ProfileHeader, ProfileStats } from "@/components/profile/shared-profile";
 import { useLanguage } from "@/lib/language-context";
+import { useProfile } from "@/lib/profile-context";
 
 /* ------------------------------------------------------------------ */
 /*  Achievement Modal (read-only)                                     */
@@ -138,6 +139,12 @@ export default function FriendProfilePage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuthRedirect({ ifGuest: "/" });
   const { t } = useLanguage();
+  const {
+    profileId: currentProfileId,
+    displayName: currentDisplayName,
+    photoUrl: currentPhotoUrl,
+    equippedDecorationId: currentEquippedDecorationId,
+  } = useProfile();
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -221,7 +228,12 @@ export default function FriendProfilePage() {
     );
   }
 
-  const displayName = profile.displayName;
+  const isOwnProfile = profile.isOwner || (currentProfileId !== null && profile.id === currentProfileId);
+  const displayName = (isOwnProfile ? currentDisplayName : undefined) ?? profile.displayName;
+  const profilePhotoUrl = isOwnProfile ? (currentPhotoUrl ?? profile.photoUrl) : profile.photoUrl;
+  const profileEquippedDecorationId = isOwnProfile
+    ? (currentEquippedDecorationId ?? profile.equippedDecorationId)
+    : profile.equippedDecorationId;
   const achievements = profile.achievements ?? [];
   const featuredAchievementIds = profile.featuredAchievementIds ?? [];
   const unlocked = achievements.filter((achievement) => achievement.unlockedTier > 0);
@@ -271,8 +283,8 @@ export default function FriendProfilePage() {
             displayName={displayName}
             username={profile.username}
             createdAt={profile.createdAt}
-            photoUrl={profile.photoUrl}
-            equippedDecorationId={profile.equippedDecorationId}
+            photoUrl={profilePhotoUrl}
+            equippedDecorationId={profileEquippedDecorationId}
             hasCustomBanner={profile.hasCustomBanner}
             bannerImageUrl={profile.bannerImageUrl}
             role={profile.role}

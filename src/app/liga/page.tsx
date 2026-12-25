@@ -29,6 +29,7 @@ import {
   nextLeagueTier,
 } from "@/lib/league-new-meta";
 import type { LeagueNewSnapshot } from "@/lib/db/league-new";
+import { useProfile } from "@/lib/profile-context";
 
 const TIER_CONFIG = NEW_TIER_META;
 
@@ -105,6 +106,12 @@ function Avatar({ photoUrl, name, size = 32, equippedDecorationId }: { photoUrl?
 export default function LigaPage() {
   const { user, loading } = useAuthRedirect({ ifGuest: "/" });
   const { t } = useLanguage();
+  const {
+    profileId: contextProfileId,
+    displayName: contextDisplayName,
+    photoUrl: contextPhotoUrl,
+    equippedDecorationId: contextEquippedDecorationId,
+  } = useProfile();
   const [snapshot, setSnapshot] = useState<LeagueNewSnapshot | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -182,7 +189,9 @@ export default function LigaPage() {
   const isObsidian = snapshot.currentTier === "OBSIDIAN";
   const isRewardOnlyTier = isLegends || isObsidian;
   const rewards = LEAGUE_REWARDS[snapshot.currentTier];
-  const userMember = snapshot.members.find((m) => m.profileId === user.uid);
+  const currentUserId = contextProfileId ?? user.uid;
+  const isCurrentMember = (profileId: string) => profileId === currentUserId || profileId === user.uid;
+  const userMember = snapshot.members.find((m) => isCurrentMember(m.profileId));
   const displayRank = snapshot.userRank > 0 ? snapshot.userRank : null;
   const groupSize = snapshot.members.length;
   const userZone = displayRank !== null
@@ -319,21 +328,27 @@ export default function LigaPage() {
               <span className="eyebrow" style={{ color: "#fbbf24" }}>{t("league.focusingNow", "FOCANDO AGORA")}</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              {snapshot.liveCohort!.members.map((m, i) => (
+              {snapshot.liveCohort!.members.map((m, i) => {
+                const isMe = isCurrentMember(m.profileId);
+                const memberName = isMe ? (contextDisplayName ?? m.displayName) : m.displayName;
+                const memberPhoto = isMe ? (contextPhotoUrl ?? m.photoUrl) : m.photoUrl;
+                const memberFrame = isMe ? (contextEquippedDecorationId ?? m.equippedDecorationId) : m.equippedDecorationId;
+                return (
                 <motion.div
                   key={m.profileId}
                   initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}
                   transition={{ delay: i * 0.05 }}
                   className="flex items-center gap-2 rounded-xl border border-amber-400/20 bg-[var(--bg-surface-hover)] px-3 py-2"
                 >
-                  <Avatar photoUrl={m.photoUrl} name={m.displayName} size={28} equippedDecorationId={m.equippedDecorationId} />
-                  <span className="text-[10px] text-[var(--text)]">{m.displayName}</span>
+                  <Avatar photoUrl={memberPhoto} name={memberName} size={28} equippedDecorationId={memberFrame} />
+                  <span className="text-[10px] text-[var(--text)]">{memberName}</span>
                   <motion.div
                     animate={{ opacity: [1, 0.4, 1] }} transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
                     className="h-2 w-2 rounded-full bg-green-400"
                   />
                 </motion.div>
-              ))}
+                );
+              })}
             </div>
           </motion.section>
         )}
@@ -355,13 +370,16 @@ export default function LigaPage() {
 
             <div className="divide-y divide-[var(--border-subtle)]">
               {snapshot.members.map((member, index) => {
-                const isMe = member.profileId === user.uid;
+                const isMe = isCurrentMember(member.profileId);
                 // rank from DB is 1-indexed (calculateGroupRanks uses i+1)
                 // but guard against legacy 0 values
                 const displayMemberRank = member.rank > 0 ? member.rank : index + 1;
                 const zone = getLeagueZone(snapshot.currentTier, displayMemberRank, groupSize);
-                const photoUrl = member.profile?.photoUrl;
-                const name = member.profile?.displayName ?? member.displayName ?? "Anônimo";
+                const photoUrl = isMe ? (contextPhotoUrl ?? member.profile?.photoUrl) : member.profile?.photoUrl;
+                const name = (isMe ? contextDisplayName : undefined) ?? member.profile?.displayName ?? member.displayName ?? "Anônimo";
+                const equippedDecorationId = isMe
+                  ? (contextEquippedDecorationId ?? member.profile?.equippedDecorationId)
+                  : member.profile?.equippedDecorationId;
 
                 const zoneClass =
                   zone === "promotion" || zone === "reward"
@@ -387,7 +405,7 @@ export default function LigaPage() {
 
                     {/* Avatar + name */}
                     <div className="flex items-center gap-2 min-w-0">
-                      <Avatar photoUrl={photoUrl} name={name} size={32} equippedDecorationId={member.profile?.equippedDecorationId} />
+                      <Avatar photoUrl={photoUrl} name={name} size={32} equippedDecorationId={equippedDecorationId} />
                       <div className="min-w-0">
                         <p className="flex items-center gap-1 truncate text-[11px] font-medium text-[var(--text)]">
                           <span className="truncate">{name}</span>

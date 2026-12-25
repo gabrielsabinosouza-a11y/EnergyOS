@@ -32,6 +32,7 @@ import { useSeason } from "@/components/seasonal/season-provider";
 import { HeaderPills } from "@/components/header-pills";
 import { useRewardNotifications } from "@/lib/reward-notification-context";
 import { useLanguage } from "@/lib/language-context";
+import { useProfile } from "@/lib/profile-context";
 
 import type { Variants } from "framer-motion";
 
@@ -139,6 +140,7 @@ export default function DashboardPage() {
 function DashboardContent() {
   const { t } = useLanguage();
   const { user, loading } = useAuthRedirect({ ifGuest: "/" });
+  const { displayName: profileDisplayName, updateTotalXP } = useProfile();
   const reduced = useReducedMotion();
   const { season, isActive: seasonActive, themesEnabled } = useSeason();
   // Centralized, reactive quest state — shared with DailyQuestsWidget,
@@ -275,6 +277,14 @@ function DashboardContent() {
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, user?.uid]);
+
+  // Keep the shared profile XP in sync with every focus/dashboard refresh.
+  const focusTotalXP = focusData?.xp?.totalXP;
+  useEffect(() => {
+    if (typeof focusTotalXP === "number" && Number.isFinite(focusTotalXP)) {
+      updateTotalXP(focusTotalXP);
+    }
+  }, [focusTotalXP, updateTotalXP]);
 
   // The check-in state is authoritative on the server. Re-derive the button
   // ("Check-in salvo") and the selected sleep option from the snapshot so a
@@ -1003,7 +1013,7 @@ function DashboardContent() {
     }
   }
 
-  const displayName = user?.displayName ?? snapshot?.user.displayName ?? t("dashboard.you", "você");
+  const displayName = profileDisplayName ?? snapshot?.user.displayName ?? user?.displayName ?? t("dashboard.you", "você");
 
   if (loading || !user) {
     return (

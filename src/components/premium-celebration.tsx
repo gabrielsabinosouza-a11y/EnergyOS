@@ -3,18 +3,19 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { AchievementIcon } from "@/lib/achievement-ui";
 
 interface PremiumCelebrationProps {
   tierLabel: string; // e.g. "1 ano"
+  tier?: number; // 1 = 3 meses, 2 = 6 meses, 3 = 1 ano
   achievementId?: string;
   onDismiss: () => void;
 }
 
 const PARTICLE_COUNT = 18;
 
-export function PremiumCelebration({ tierLabel, achievementId, onDismiss }: PremiumCelebrationProps) {
+export function PremiumCelebration({ tierLabel, tier = 1, achievementId, onDismiss }: PremiumCelebrationProps) {
   const reduced = useReducedMotion() ?? false;
   const router = useRouter();
 
@@ -78,13 +79,13 @@ function handleContinue() {
             className="relative flex h-20 w-20 items-center justify-center rounded-2xl"
             style={{ boxShadow: "0 0 40px -6px rgba(182,156,255,0.6)" }}
           >
-            <Image
-              src="/achievements/premium/1year.png"
-              alt=""
-              width={80}
-              height={80}
-              className="drop-shadow-[0_0_18px_rgba(182,156,255,0.5)]"
-              priority
+            <AchievementIcon
+              id={achievementId ?? "premium_since"}
+              tier={tier}
+              size={80}
+              color="#b69cff"
+              fill
+              style={{ filter: "drop-shadow(0 0 18px rgba(182,156,255,0.5))" }}
             />
           </motion.div>
         </div>
@@ -93,8 +94,7 @@ function handleContinue() {
           Membro Premium desde: {tierLabel}!
         </h2>
         <p className="relative mb-6 text-sm text-[var(--text-muted)]">
-          Sua assinatura anual desbloqueou imediatamente o nível máximo de
-          &quot;Membro Premium desde&quot;.
+          Você desbloqueou o nível {tierLabel} de &quot;Membro Premium desde&quot;.
         </p>
 
         <button

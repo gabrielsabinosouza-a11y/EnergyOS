@@ -69,10 +69,10 @@ test("lifetime focus formatting includes hours and leftover minutes", () => {
   assert.equal(formatFocusMinutes(45), "45min");
 });
 
-test("rank badges resolve to the authored Niveis image for every rank", () => {
+test("rank badges resolve to the authored niveis PNG image for every rank", () => {
   for (const [index, rank] of RANK_ORDER.entries()) {
     const asset = getRankImage(rank.id);
-    assert.equal(asset, `/Niveis/derivatives/nivel${index + 1}-256.webp`);
+    assert.equal(asset, `/niveis/nivel${index + 1}.png`);
     assert.ok(existsSync(join(process.cwd(), "public", asset)));
   }
 });

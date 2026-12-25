@@ -7,10 +7,10 @@ export const XP_DOUBLE_IMAGE = "/xp/xp_double_thunder.png";
 
 /** Ícone de nível (1–4) correspondente ao XP total do usuário. */
 const XP_LEVEL_IMAGES = [
-  "/Niveis/derivatives/nivel1-128.webp",
-  "/Niveis/derivatives/nivel2-128.webp",
-  "/Niveis/derivatives/nivel3-128.webp",
-  "/Niveis/derivatives/nivel4-128.webp",
+  "/niveis/nivel1.png",
+  "/niveis/nivel2.png",
+  "/niveis/nivel3.png",
+  "/niveis/nivel4.png",
 ];
 
 export function xpLevelImage(level: number): string {
@@ -21,7 +21,7 @@ export function xpLevelImage(level: number): string {
  * Ícone de XP do energyOS usando o asset customizado (cristal de raio low-poly),
  * em vez do Zap genérico do lucide. `variant="double"` troca para a versão roxa
  * usada nos indicadores de "XP em dobro". Quando `level` (1–4) é passado, usa o
- * ícone do nível correspondente da pasta `/Niveis/`.
+ * ícone do nível correspondente da pasta `/niveis/`.
  */
 export function XpIcon({ size = 14, variant = "normal", level, className, style }: {
   size?: number;

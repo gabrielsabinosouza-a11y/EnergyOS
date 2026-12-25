@@ -31,7 +31,7 @@ interface LevelBadgeProps {
 }
 
 /**
- * Level icon (public/Niveis) with the rank title as alt text.
+ * Level icon (public/niveis) with the rank title as alt text.
  * Fixed width/height — no layout shift. Respects reduced motion (static).
  */
 export function LevelBadge({ level, xp, size = "md", glow, className }: LevelBadgeProps) {

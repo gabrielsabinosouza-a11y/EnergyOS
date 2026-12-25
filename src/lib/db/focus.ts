@@ -658,6 +658,7 @@ export async function endFocusSession(
   pausedCount: number = 0,
   endedAt?: string | Date,
   endReason: FocusSessionEndReason = "completed",
+  options?: { allowEarlyCompletion?: boolean },
 ): Promise<{ session: FocusSession; xpAwarded: number; coinsAwarded: number; questsUpdated: number; streak: { previousStreak: number; currentStreak: number } | null; unlockedGroupAchievements: GroupAchievementUnlock[] }> {
   parseProfileId(profileId);
   if (!Number.isInteger(sessionId) || sessionId <= 0) throw new ValidationError("Sessão inválida.");
@@ -718,7 +719,7 @@ export async function endFocusSession(
       sessionRow.paused_at ? timestampMs(sessionRow.paused_at) : null,
     );
     const targetSeconds = targetCap * 60;
-    if (endReason === "completed" && actualFocusedSeconds < targetSeconds - 3) {
+    if (endReason === "completed" && !options?.allowEarlyCompletion && actualFocusedSeconds < targetSeconds - 3) {
       throw new ConflictError("A sessão ainda não atingiu a duração planejada.");
     }
     durationMinutes = Math.min(finalizedFocusMinutes(actualFocusedSeconds), targetCap);

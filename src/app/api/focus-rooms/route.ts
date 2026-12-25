@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const rooms = await getUserFocusRooms(profileId);
-    return jsonOk({ rooms });
+    return jsonOk({ rooms, serverTime: new Date().toISOString() });
   });
 }
 

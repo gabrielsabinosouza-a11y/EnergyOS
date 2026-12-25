@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User as FirebaseUser } from "firebase/auth";
 import { auth } from "./firebase";
 import { getAuthCookieName } from "./route-access";
+import { clearAllProfileCaches } from "./profile-cache";
 
 const COOKIE = getAuthCookieName();
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 dias
@@ -124,6 +125,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // post-logout navigation runs — not just whenever Firebase's auth-state
     // listener happens to fire.
     clearSessionCookie();
+    // Drop the cached profile(s) so the next account/session always starts
+    // from the database instead of a stale cached avatar.
+    clearAllProfileCaches();
     if (auth) {
       try {
         await signOut(auth);

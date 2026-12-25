@@ -84,6 +84,11 @@ export const ACHIEVEMENT_IMAGES: Record<string, string[]> = {
     "/achievements/aura_collector/aura_collector2.png",
     "/achievements/aura_collector/aura_collector3.png",
   ],
+  premium_since: [
+    "/achievements/premium/3months.png",
+    "/achievements/premium/6months.png",
+    "/achievements/premium/1year.png",
+  ],
 };
 
 

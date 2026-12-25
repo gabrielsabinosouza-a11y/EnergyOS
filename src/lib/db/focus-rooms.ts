@@ -4,7 +4,7 @@ import { ValidationError, parseProfileId } from "./validation";
 import { recordMissionProgress } from "./daily-quests";
 import { todayIso } from "./dates";
 import { endFocusSession } from "./focus";
-import { clearAllGroupRoomPresence, clearGroupRoomPresence, ensureGroupRoomPresenceSchema } from "./group-room-presence";
+import { clearAllGroupRoomPresence, clearGroupRoomPresence } from "./group-room-presence";
 import { FOCUS_DURATION_MIN_MINUTES, FOCUS_DURATION_MAX_MINUTES, isValidFocusDurationMinutes } from "../focus-duration";
 import { assertPremiumAuraAccess } from "./store";
 import {
@@ -220,8 +220,20 @@ export async function getFocusRoomById(profileId: string, roomId: number): Promi
 
   if (!result.rows[0]) return null;
 
-  const row = result.rows[0];
-  
+  let row = result.rows[0];
+  // Server-authoritative finish: an active room whose ends_at already passed is
+  // completed here even when no client ever noticed — the stored start time,
+  // duration and pause state decide, not the countdown on someone's screen.
+  if (await finalizeRoomIfTimerEnded(row)) {
+    const refreshed = await pool.query<FocusRoomRow>(
+      `select id, code, host_profile_id, status, duration_minutes, energy_type, created_at, started_at, ended_at, ends_at, paused_at, remaining_seconds, elapsed_seconds, last_resumed_at
+       from focus_rooms where id = $1`,
+      [roomId],
+    );
+    if (!refreshed.rows[0]) return null;
+    row = refreshed.rows[0];
+  }
+
   // Authorization check: user must be the host or a participant
   if (row.host_profile_id !== parsedProfileId) {
     const participants = await getRoomParticipants(roomId);
@@ -312,12 +324,9 @@ export async function getFocusRoomById(profileId: string, roomId: number): Promi
           `select status, duration_minutes, elapsed_seconds, last_resumed_at from focus_rooms where id = $1 for update`, [roomId]);
         if (!room.rows[0]) throw new NotFoundError("Room not found");
         const state = room.rows[0];
-        if (!["waiting", "active", "paused"].includes(state.status)) throw new ConflictError("Cannot join a room that has already started or completed");
-        if (state.status === "active" || state.status === "paused") {
-          let elapsed = state.elapsed_seconds ?? 0;
-          if (state.status === "active" && state.last_resumed_at) elapsed += Math.max(0, Math.floor((Date.now() - new Date(state.last_resumed_at).getTime()) / 1000));
-          if (Math.max(0, state.duration_minutes * 60 - elapsed) < state.duration_minutes * 30) throw new ConflictError("O tempo está muito curto para focar, tente outra sala");
-        }
+        // Joining is only allowed while the room is waiting — once the session
+        // starts, new users are rejected even with the code or link.
+        if (state.status !== "waiting") throw new ConflictError("A sala já começou — não é mais possível entrar.");
         const existing = await client.query<{ id: string | number }>(`select id from room_participants where room_id = $1 and profile_id = $2`, [roomId, profileId]);
         if (existing.rows[0]) {
           throw new ConflictError("Você já participa desta sala.");
@@ -352,10 +361,12 @@ export async function getFocusRoomById(profileId: string, roomId: number): Promi
         if (!accept) {
           await client.query(`update room_join_requests set status = 'rejected', responded_at = now(), responded_by_profile_id = $2 where id = $1`, [requestId, ownerProfileId]);
         } else {
-          if (!["waiting", "active", "paused"].includes(row.room_status)) {
+          // Requests are only honored while the room is still waiting — a
+          // started session admits nobody new.
+          if (row.room_status !== "waiting") {
             await client.query(`update room_join_requests set status = 'rejected', responded_at = now(), responded_by_profile_id = $2 where id = $1`, [requestId, ownerProfileId]);
             await client.query("commit");
-            throw new ConflictError("A sala não está mais disponível.");
+            throw new ConflictError("A sala já começou — não é mais possível entrar.");
           }
           const count = await client.query<{ count: string }>(`select count(*)::int as count from room_participants where room_id = $1`, [row.room_id]);
           if (Number(count.rows[0]?.count ?? 0) >= 10) {
@@ -363,19 +374,9 @@ export async function getFocusRoomById(profileId: string, roomId: number): Promi
             await client.query("commit");
             throw new ConflictError("Esta sala está cheia, tente outra ou crie a sua");
           }
-          if (row.room_status === "active" || row.room_status === "paused") {
-            let elapsed = row.elapsed_seconds ?? 0;
-            if (row.room_status === "active" && row.last_resumed_at) elapsed += Math.max(0, Math.floor((Date.now() - new Date(row.last_resumed_at).getTime()) / 1000));
-            if (Math.max(0, row.duration_minutes * 60 - elapsed) < row.duration_minutes * 30) {
-              await client.query(`update room_join_requests set status = 'rejected', responded_at = now(), responded_by_profile_id = $2 where id = $1`, [requestId, ownerProfileId]);
-              await client.query("commit");
-              throw new ConflictError("O tempo está muito curto para focar, tente outra sala");
-            }
-          }
           const req = await client.query<{ requester_profile_id: string; selected_energy_type: string | null }>(`select requester_profile_id, selected_energy_type from room_join_requests where id = $1`, [requestId]);
           await assertPremiumAuraAccess(req.rows[0].requester_profile_id, req.rows[0].selected_energy_type);
-          const participantStatus = row.room_status === "waiting" ? "waiting" : "focusing";
-          await client.query(`insert into room_participants (room_id, profile_id, session_status, selected_energy_type) values ($1, $2, $3, $4) on conflict (room_id, profile_id) do update set selected_energy_type = coalesce(excluded.selected_energy_type, room_participants.selected_energy_type)`, [row.room_id, req.rows[0].requester_profile_id, participantStatus, req.rows[0].selected_energy_type]);
+          await client.query(`insert into room_participants (room_id, profile_id, session_status, selected_energy_type) values ($1, $2, $3, $4) on conflict (room_id, profile_id) do update set selected_energy_type = coalesce(excluded.selected_energy_type, room_participants.selected_energy_type)`, [row.room_id, req.rows[0].requester_profile_id, "waiting", req.rows[0].selected_energy_type]);
           await client.query(`update room_join_requests set status = 'accepted', responded_at = now(), responded_by_profile_id = $2 where id = $1`, [requestId, ownerProfileId]);
         }
         const result = await client.query(joinRequestSelect + ` where r.id = $1`, [requestId]);
@@ -397,8 +398,19 @@ export async function findFocusRoomByCode(code: string): Promise<FocusRoom | nul
 
   if (!result.rows[0]) return null;
 
-  const participants = await getRoomParticipants(Number(result.rows[0].id));
-  return mapFocusRoom(result.rows[0], participants);
+  let row = result.rows[0];
+  if (await finalizeRoomIfTimerEnded(row)) {
+    const refreshed = await pool.query<FocusRoomRow>(
+      `select id, code, host_profile_id, status, duration_minutes, energy_type, created_at, started_at, ended_at, ends_at, paused_at, remaining_seconds, elapsed_seconds, last_resumed_at
+       from focus_rooms where id = $1`,
+      [Number(row.id)],
+    );
+    if (!refreshed.rows[0]) return null;
+    row = refreshed.rows[0];
+  }
+
+  const participants = await getRoomParticipants(Number(row.id));
+  return mapFocusRoom(row, participants);
 }
 
 // Get a focus room by code (auth-restricted: host or participant only)
@@ -549,29 +561,21 @@ export async function addParticipantToRoom(roomId: number, profileId: string, se
     }
 
     const roomState = room.rows[0];
-    if (roomState.status === "active" || roomState.status === "paused") {
-      const totalSeconds = roomState.duration_minutes * 60;
-      let elapsedSeconds = roomState.elapsed_seconds ?? 0;
-      if (roomState.status === "active" && roomState.last_resumed_at) {
-        const resumedAt = new Date(roomState.last_resumed_at).getTime();
-        elapsedSeconds += Math.max(0, Math.floor((Date.now() - resumedAt) / 1000));
-      }
-
-      const remainingSeconds = Math.max(0, totalSeconds - elapsedSeconds);
-      if (remainingSeconds < totalSeconds / 2) {
-        throw new ConflictError("O tempo está muito curto para focar, tente outra sala");
-      }
-    }
-
-    if (roomState.status !== "waiting") {
-      throw new ConflictError("Cannot join a room that has already started or completed");
-    }
 
     const existing = await client.query<{ id: string | number }>(
       `select id from room_participants where room_id = $1 and profile_id = $2`,
       [roomId, profileId]
     );
-    if (existing.rows.length === 0) {
+    const isExistingParticipant = existing.rows.length > 0;
+
+    // New participants may only join while the room is waiting — once the
+    // session starts, the code/link stops admitting people. Existing
+    // participants always reconnect (reload, tab close, logout).
+    if (!isExistingParticipant && roomState.status !== "waiting") {
+      throw new ConflictError("A sala já começou — não é mais possível entrar.");
+    }
+
+    if (!isExistingParticipant) {
       const count = await client.query<{ count: string }>(
         `select count(*)::int as count from room_participants where room_id = $1`,
         [roomId]
@@ -872,37 +876,47 @@ export async function resumeFocusRoom(roomId: number, hostProfileId: string): Pr
   return resumedRoom!;
 }
 
-// End a focus room
+// End a focus room (host "Encerrar sala"). Transitions active/paused →
+// completed for EVERYONE and credits each participant only the minutes they
+// actually focused — endFocusSession derives real per-session elapsed time
+// from started_at → endedAt, so an early end pays proportionally.
 export async function endFocusRoom(roomId: number): Promise<FocusRoom> {
-  const now = new Date().toISOString();
-
-  await pool.query(
-    `update focus_rooms set status = 'completed', ended_at = $1 where id = $2 and status in ('active', 'paused')`,
-    [now, roomId]
+  const info = await pool.query<{
+    status: RoomStatus;
+    duration_minutes: number;
+    ends_at: Date | string | null;
+    remaining_seconds: number | null;
+  }>(
+    `select status, duration_minutes, ends_at, remaining_seconds from focus_rooms where id = $1`,
+    [roomId],
   );
-  await clearAllGroupRoomPresence(roomId);
-  await closePendingJoinRequests(roomId);
+  if (!info.rows[0]) throw new NotFoundError("Room not found");
 
-  // Update participants who are still focusing to completed
-  await pool.query(
-    `update room_participants 
-     set session_status = 'completed', completed_at = $1
-     where room_id = $2 and session_status = 'focusing'`,
-    [now, roomId]
-  );
-
-  // Fetch room details - we need a profile_id to get the room
-  const room = await pool.query<{ id: string | number; host_profile_id: string }>(
-    `select id, host_profile_id from focus_rooms where id = $1`,
-    [roomId]
-  );
-
-  if (!room.rows[0]) {
-    throw new NotFoundError("Room not found");
+  const row = info.rows[0];
+  if (row.status !== "active" && row.status !== "paused") {
+    throw new ConflictError("A sala não está em andamento.");
+  }
+  const totalSeconds = Math.max(0, Number(row.duration_minutes) * 60);
+  let focusedSeconds = totalSeconds;
+  if (row.status === "active" && row.ends_at) {
+    const remainingMs = new Date(row.ends_at).getTime() - Date.now();
+    focusedSeconds = Math.max(0, totalSeconds - Math.max(0, Math.ceil(remainingMs / 1000)));
+  } else if (row.status === "paused" && typeof row.remaining_seconds === "number") {
+    focusedSeconds = Math.max(0, totalSeconds - Math.max(0, Number(row.remaining_seconds)));
   }
 
-  const completedRoom = await getFocusRoomById(room.rows[0].host_profile_id, roomId);
-  return completedRoom!;
+  const ended = await finalizeRoomCompletion(roomId, {
+    endedAt: new Date().toISOString(),
+    focusedSeconds,
+    grantRewards: true,
+    allowEarlyCompletion: true,
+  });
+  if (!ended) {
+    // The room exists but isn't running (waiting/finished) — the completion
+    // transition is a no-op for those states.
+    throw new ConflictError("A sala não está em andamento.");
+  }
+  return ended;
 }
 
 // "Parar" (host only, verified by the route). This is a GIVE-UP action scoped
@@ -1131,13 +1145,25 @@ export async function getActiveRoomsForUser(profileId: string): Promise<FocusRoo
 }
 
 // Get a room's current status (no auth, no participant fetch). Used by
-// status-sensitive helpers such as the leave route.
+// status-sensitive helpers such as the leave route. Applies the same
+// server-side timer finalization as the detail reads so callers never see a
+// stale "active" room whose ends_at already passed.
 export async function getFocusRoomStatus(roomId: number): Promise<RoomStatus | null> {
-  const result = await pool.query<{ status: RoomStatus }>(
-    `select status from focus_rooms where id = $1`,
+  const result = await pool.query<FocusRoomRow>(
+    `select id, code, host_profile_id, status, duration_minutes, energy_type, created_at, started_at, ended_at, ends_at, paused_at, remaining_seconds, elapsed_seconds, last_resumed_at
+     from focus_rooms where id = $1`,
     [roomId],
   );
-  return result.rows[0]?.status ?? null;
+  const row = result.rows[0];
+  if (!row) return null;
+  if (await finalizeRoomIfTimerEnded(row)) {
+    const refreshed = await pool.query<{ status: RoomStatus }>(
+      `select status from focus_rooms where id = $1`,
+      [roomId],
+    );
+    return refreshed.rows[0]?.status ?? null;
+  }
+  return row.status;
 }
 
 // Permanently delete a focus room and its participants (cascade).
@@ -1186,32 +1212,31 @@ export async function expireFocusRoom(roomId: number): Promise<boolean> {
   return Boolean(result.rows[0]);
 }
 
-// Mark a room as completed (idempotent). Anyone who finished a session may call
-// this — it transitions the room and marks any still-"focusing" participants as
-// completed so the historical record is accurate.
-export async function completeFocusRoom(roomId: number): Promise<FocusRoom | null> {
-  const now = new Date().toISOString();
+// Rooms whose timer ended more than this long ago are finalized WITHOUT
+// rewards — they are stale records, not sessions anyone is still waiting on.
+const ROOM_STALE_REWARD_GRACE_MS = 24 * 60 * 60 * 1000;
 
-  // Get room info first to know the duration
-  const roomInfo = await pool.query<{ duration_minutes: number; host_profile_id: string }>(
-    `select duration_minutes, host_profile_id from focus_rooms where id = $1`,
-    [roomId],
-  );
-  
-  if (!roomInfo.rows[0]) return null;
-  
-  const durationMinutes = roomInfo.rows[0].duration_minutes;
+interface RoomCompletionOptions {
+  /** Real end instant (ISO) — the room's ends_at for timer-end, now() for early end. */
+  endedAt: string;
+  /** Focused seconds billed per session (full duration for timer-end). */
+  focusedSeconds: number;
+  /** False for ancient stale rooms: mark finished, close sessions, no XP/coins. */
+  grantRewards: boolean;
+  /** Server-side early end (host "Encerrar sala"): skip the min-duration guard. */
+  allowEarlyCompletion?: boolean;
+}
 
-  // Only an ACTIVE or PAUSED room can be completed, and side effects (mission
-  // progress, garden plants) run exactly once — when the transition happens.
-  // Re-calling this on an already-completed room returns the room unchanged,
-  // closing the duplicate-garden-planting hole.
+// Shared completion core: transitions active/paused → completed exactly once
+// (the UPDATE ... WHERE status IN (...) guard is the idempotency key), updates
+// participants, and runs reward side-effects only on the winning transition.
+async function finalizeRoomCompletion(roomId: number, opts: RoomCompletionOptions): Promise<FocusRoom | null> {
   const transition = await pool.query<{ id: string | number }>(
     `update focus_rooms
      set status = 'completed', ended_at = coalesce(ended_at, $1)
      where id = $2 and status in ('active', 'paused')
      returning id`,
-    [now, roomId],
+    [opts.endedAt, roomId],
   );
   const transitioned = Boolean(transition.rows[0]);
 
@@ -1222,60 +1247,77 @@ export async function completeFocusRoom(roomId: number): Promise<FocusRoom | nul
       `update room_participants
        set session_status = 'completed', completed_at = coalesce(completed_at, $1)
        where room_id = $2 and session_status = 'focusing'`,
-      [now, roomId],
+      [opts.endedAt, roomId],
     );
 
-    // Advance the "participate in N different rooms today" mission (DISTINCT_ROOMS)
-    // for every participant who just finished in this room.
     const participants = await pool.query<{ profile_id: string; session_status: string; selected_energy_type: string | null }>(
       `select profile_id, session_status, selected_energy_type from room_participants
        where room_id = $1 and session_status = 'completed'`,
       [roomId],
     );
-    const today = todayIso();
-    const dayStart = new Date(`${today}T00:00:00-03:00`).toISOString();
-    
-    for (const p of participants.rows) {
-      // Update DISTINCT_ROOMS mission
-      const cnt = await pool.query<{ n: string | number }>(
-        `select count(distinct room_id) as n from room_participants
-         where profile_id = $1 and completed_at is not null and completed_at >= $2`,
-        [p.profile_id, dayStart],
-      );
-      await recordMissionProgress(p.profile_id, "DISTINCT_ROOMS", { setTo: Number(cnt.rows[0]?.n || 0) });
-      
 
-    }
+    if (opts.grantRewards) {
+      // Advance the "participate in N different rooms today" mission (DISTINCT_ROOMS)
+      // for every participant who just finished in this room.
+      const today = todayIso();
+      const dayStart = new Date(`${today}T00:00:00-03:00`).toISOString();
 
-    // Finalize the individual open focus_sessions of every participant who just
-    // completed the room. Each participant creates their own session via
-    // startFocus when the room starts; normally their own client calls endFocus
-    // when the countdown hits zero. If that never ran (tab closed, missed
-    // tick), the session stays open (dur=0, ended_at null) and the participant
-    // gets no XP, coins, streak or focus event — so rooms silently never
-    // counted toward their streak. Billing those sessions at the full room
-    // duration gives every completing participant the same payout, and makes a
-    // single focus session — room or dashboard — advance the streak. Already
-    // finalized sessions are skipped by endFocusSession's atomic claim, so
-    // there is no double-award for the participant whose client ended first.
-    const unbilled = await pool.query<{ profile_id: string; id: string | number }>(
-      `select s.id, s.profile_id
-         from focus_sessions s
-         join room_participants rp
-           on rp.profile_id = s.profile_id and rp.room_id = s.room_id
-        where s.room_id = $1 and s.ended_at is null and rp.session_status = 'completed'`,
-      [roomId],
-    );
-    for (const s of unbilled.rows) {
-      try {
-        // Bill at the room's actual completion instant (`now` was captured when
-        // the transition fired) so the streak and daily missions are credited on
-        // the day the focus really happened — not the day someone finally came
-        // back and triggered this fallback.
-        await endFocusSession(s.profile_id, Number(s.id), Math.round(durationMinutes * 60), true, 0, now);
-      } catch (err) {
-        console.error(`[completeFocusRoom] finalize open session ${s.id} for ${s.profile_id}:`, err);
+      for (const p of participants.rows) {
+        const cnt = await pool.query<{ n: string | number }>(
+          `select count(distinct room_id) as n from room_participants
+           where profile_id = $1 and completed_at is not null and completed_at >= $2`,
+          [p.profile_id, dayStart],
+        );
+        await recordMissionProgress(p.profile_id, "DISTINCT_ROOMS", { setTo: Number(cnt.rows[0]?.n || 0) });
       }
+
+      // Finalize the individual open focus_sessions of every participant who just
+      // completed the room. Each participant creates their own session via
+      // startFocus when the room starts; normally their own client calls endFocus
+      // when the countdown hits zero. If that never ran (tab closed, missed
+      // tick), the session stays open (dur=0, ended_at null) and the participant
+      // gets no XP, coins, streak or focus event — so rooms silently never
+      // counted toward their streak. Billing those sessions at the room's
+      // duration gives every completing participant the same payout, and makes a
+      // single focus session — room or dashboard — advance the streak. Already
+      // finalized sessions are skipped by endFocusSession's atomic claim, so
+      // there is no double-award for the participant whose client ended first.
+      // For early ends, endFocusSession derives each session's REAL focused
+      // time from its own started_at → endedAt, so partial minutes are credited.
+      const unbilled = await pool.query<{ profile_id: string; id: string | number }>(
+        `select s.id, s.profile_id
+           from focus_sessions s
+           join room_participants rp
+             on rp.profile_id = s.profile_id and rp.room_id = s.room_id
+          where s.room_id = $1 and s.ended_at is null and rp.session_status = 'completed'`,
+        [roomId],
+      );
+      for (const s of unbilled.rows) {
+        try {
+          await endFocusSession(
+            s.profile_id,
+            Number(s.id),
+            Math.round(opts.focusedSeconds),
+            true,
+            0,
+            opts.endedAt,
+            "completed",
+            { allowEarlyCompletion: opts.allowEarlyCompletion },
+          );
+        } catch (err) {
+          console.error(`[finalizeRoomCompletion] finalize open session ${s.id} for ${s.profile_id}:`, err);
+        }
+      }
+    } else {
+      // Stale room sweep: close any still-open sessions WITHOUT awarding
+      // XP/coins — the data stays, the rewards don't.
+      await pool.query(
+        `update focus_sessions
+         set ended_at = coalesce(ended_at, $2), end_reason = 'completed',
+             duration_minutes = 0, focused_seconds = 0, xp_earned = 0
+         where room_id = $1 and ended_at is null`,
+        [roomId, opts.endedAt],
+      );
     }
   }
 
@@ -1288,6 +1330,56 @@ export async function completeFocusRoom(roomId: number): Promise<FocusRoom | nul
   return getFocusRoomById(room.rows[0].host_profile_id, roomId);
 }
 
+// Server-authoritative finish: an ACTIVE room whose ends_at has passed is
+// completed even when nobody has it open. Rewards are granted only when the
+// room ended within the stale grace window; older rooms are just marked done.
+// Returns true when this call performed the transition.
+async function finalizeRoomIfTimerEnded(row: FocusRoomRow): Promise<boolean> {
+  if (row.status !== "active") return false;
+
+  // Effective deadline: ends_at for modern rooms; for legacy rows created
+  // before ends_at existed, derive it the same way the client fallback does —
+  // the current run segment started at last_resumed_at (or started_at) and has
+  // (duration - elapsed_seconds) left to run.
+  let endsAtMs: number | null = null;
+  if (row.ends_at) {
+    endsAtMs = timestampMs(row.ends_at);
+  } else {
+    const anchorValue = row.last_resumed_at ?? row.started_at;
+    const anchor = anchorValue ? timestampMs(anchorValue) : null;
+    if (anchor !== null && Number.isFinite(anchor)) {
+      const remainingSec = Math.max(0, Number(row.duration_minutes) * 60 - Number(row.elapsed_seconds ?? 0));
+      endsAtMs = anchor + remainingSec * 1000;
+    }
+  }
+  if (endsAtMs === null || endsAtMs > Date.now()) return false;
+
+  const overdueMs = Date.now() - endsAtMs;
+  const completed = await finalizeRoomCompletion(Number(row.id), {
+    endedAt: new Date(endsAtMs).toISOString(),
+    focusedSeconds: Math.max(0, Math.round(Number(row.duration_minutes) * 60)),
+    grantRewards: overdueMs <= ROOM_STALE_REWARD_GRACE_MS,
+  });
+  return completed !== null;
+}
+
+// Mark a room as completed (idempotent). Anyone who finished a session may call
+// this — it transitions the room and marks any still-"focusing" participants as
+// completed so the historical record is accurate.
+export async function completeFocusRoom(roomId: number): Promise<FocusRoom | null> {
+  const roomInfo = await pool.query<{ duration_minutes: number }>(
+    `select duration_minutes from focus_rooms where id = $1`,
+    [roomId],
+  );
+  if (!roomInfo.rows[0]) return null;
+
+  return finalizeRoomCompletion(roomId, {
+    endedAt: new Date().toISOString(),
+    focusedSeconds: Math.round(Number(roomInfo.rows[0].duration_minutes) * 60),
+    grantRewards: true,
+  });
+}
+
 // Restart a COMPLETED focus room for another round (host only, "Play Again").
 // Instead of immediately flipping the room back to ACTIVE, the restart now
 // enters a "confirming" state: every still-present participant is notified and
@@ -1297,67 +1389,19 @@ export async function completeFocusRoom(roomId: number): Promise<FocusRoom | nul
 // out of the voting. The host is auto-confirmed (they were the one who asked).
 export async function restartFocusRoom(roomId: number, hostProfileId: string): Promise<FocusRoom> {
   parseProfileId(hostProfileId);
-  await ensureGroupRoomPresenceSchema();
 
-  // Transaction with a row lock: guards restart vs restart/complete races so
-  // the completed→confirming transition can't be double-applied.
-  const client = await pool.connect();
-  try {
-    await client.query("begin");
-    const room = await client.query<{ host_profile_id: string; status: RoomStatus }>(
-      `select host_profile_id, status from focus_rooms where id = $1 for update`,
-      [roomId],
-    );
-
-    if (!room.rows[0]) {
-      await client.query("rollback");
-      throw new NotFoundError("Sala não encontrada.");
-    }
-
-    if (room.rows[0].host_profile_id !== hostProfileId) {
-      await client.query("rollback");
-      throw new ForbiddenError("Only the host can restart the room");
-    }
-
-    if (room.rows[0].status !== "completed") {
-      await client.query("rollback");
-      throw new ConflictError("A sala só pode ser reiniciada após a conclusão");
-    }
-
-    // Mark the room as awaiting confirmation.
-    await client.query(
-      `update focus_rooms set status = 'confirming' where id = $1`,
-      [roomId],
-    );
-    await client.query(`delete from group_focus_room_presence where room_id = $1`, [roomId]);
-
-    // Everyone still in the room is pending; the host (the initiator) is
-    // already confirmed. Participants who left stay out (declined).
-    await client.query(
-      `update room_participants
-       set restart_choice = case
-             when profile_id = $2 then 'confirmed'
-             when session_status = 'left' then 'declined'
-             else 'pending'
-           end
-       where room_id = $1`,
-      [roomId, hostProfileId],
-    );
-
-    // If every participant already answered before this call flocked through
-    // (e.g. the host is the only member), finalize the confirmation right away.
-    await maybeFinalizeConfirmation(client, roomId);
-
-    await client.query("commit");
-  } catch (error) {
-    await client.query("rollback");
-    throw error;
-  } finally {
-    client.release();
+  const room = await pool.query<{ host_profile_id: string }>(
+    `select host_profile_id from focus_rooms where id = $1`,
+    [roomId],
+  );
+  if (!room.rows[0]) throw new NotFoundError("Sala não encontrada.");
+  if (room.rows[0].host_profile_id !== hostProfileId) {
+    throw new ForbiddenError("Only the host can restart the room");
   }
 
-  const restartedRoom = await getFocusRoomById(hostProfileId, roomId);
-  return restartedRoom!;
+  // Finished is final: the room lifecycle is waiting → in progress →
+  // finished, and a completed room never reopens.
+  throw new ConflictError("Uma sala concluída é final e não pode ser reiniciada.");
 }
 
 /**
@@ -1718,23 +1762,84 @@ export async function cancelRestart(roomId: number, hostProfileId: string): Prom
   return room!;
 }
 
+// Finalize every ACTIVE room whose ends_at has passed — the server decides a
+// room is finished even when nobody has it open. Rooms overdue by more than
+// the stale grace window are marked completed WITHOUT rewards; recent ones get
+// the normal completion payout. Returns how many rooms were finalized.
+export async function finalizeDueFocusRooms(): Promise<number> {
+  const due = await pool.query<{ id: string | number; ends_at: Date | string; duration_minutes: number }>(
+    `select id, ends_at, duration_minutes
+     from focus_rooms
+     where status = 'active' and ends_at is not null and ends_at <= now()`,
+  );
+  // Legacy rows predate ends_at: their deadline is derived from the last resume
+  // anchor plus whatever the elapsed counter says is left. Fetch candidates and
+  // filter in JS since the expression isn't a simple column comparison.
+  const legacy = await pool.query<{
+    id: string | number;
+    duration_minutes: number;
+    elapsed_seconds: number | null;
+    started_at: Date | string | null;
+    last_resumed_at: Date | string | null;
+  }>(
+    `select id, duration_minutes, elapsed_seconds, started_at, last_resumed_at
+     from focus_rooms
+     where status = 'active' and ends_at is null and started_at is not null`,
+  );
+
+  let finalized = 0;
+  const candidates: { id: number; endsAtMs: number; durationMinutes: number }[] = [];
+  for (const row of due.rows) {
+    candidates.push({
+      id: Number(row.id),
+      endsAtMs: timestampMs(row.ends_at),
+      durationMinutes: Number(row.duration_minutes),
+    });
+  }
+  for (const row of legacy.rows) {
+    const anchorValue = row.last_resumed_at ?? row.started_at;
+    if (!anchorValue) continue;
+    const anchor = timestampMs(anchorValue);
+    if (!Number.isFinite(anchor)) continue;
+    const remainingSec = Math.max(0, Number(row.duration_minutes) * 60 - Number(row.elapsed_seconds ?? 0));
+    const endsAtMs = anchor + remainingSec * 1000;
+    if (endsAtMs <= Date.now()) {
+      candidates.push({ id: Number(row.id), endsAtMs, durationMinutes: Number(row.duration_minutes) });
+    }
+  }
+
+  for (const c of candidates) {
+    try {
+      await finalizeRoomCompletion(c.id, {
+        endedAt: new Date(c.endsAtMs).toISOString(),
+        focusedSeconds: Math.max(0, Math.round(c.durationMinutes * 60)),
+        grantRewards: Date.now() - c.endsAtMs <= ROOM_STALE_REWARD_GRACE_MS,
+      });
+      finalized += 1;
+    } catch (err) {
+      console.error(`[finalizeDueFocusRooms] room ${c.id}:`, err);
+    }
+  }
+  return finalized;
+}
+
 /**
  * Clean up focus rooms:
+ *  - ACTIVE rooms whose timer already ended are finalized (completed) — recent
+ *    ones with rewards, ancient stale ones without.
  *  - WAITING rooms older than `waitingTimeoutMs` (default 45 min) are marked "expired"
  *    so stale rooms that were never started don't accumulate.
- *  - RESTARTING rooms are reverted to 'completed' after `waitingTimeoutMs`: a
- *    restart nobody ever answered shouldn't block the room forever — the host
- *    can simply ask again.
- *  - COMPLETED/EXPIRED rooms older than `retentionMs` (default 24h) are hard-deleted.
- *    (They are already hidden from the default list after `listRetentionMs`.)
+ *  - RESTARTING/CONFIRMING rooms are reverted to 'completed' after `waitingTimeoutMs`.
+ * Room rows are never hard-deleted here — finished rooms stay as history.
  * Returns a summary for logging.
  */
 export async function cleanupStaleRooms(
   waitingTimeoutMs = 45 * 60 * 1000,
-  retentionMs = 24 * 60 * 60 * 1000,
-): Promise<{ expired: number; deleted: number }> {
+  _retentionMs = 24 * 60 * 60 * 1000,
+): Promise<{ expired: number; finalized: number }> {
   const waitingCutoff = new Date(Date.now() - waitingTimeoutMs).toISOString();
-  const retentionCutoff = new Date(Date.now() - retentionMs).toISOString();
+
+  const finalized = await finalizeDueFocusRooms();
 
   const exp = await pool.query(
     `update focus_rooms
@@ -1753,11 +1858,5 @@ export async function cleanupStaleRooms(
     [waitingCutoff],
   );
 
-  const del = await pool.query(
-    `delete from focus_rooms
-     where status in ('completed', 'expired') and coalesce(ended_at, created_at) < $1`,
-    [retentionCutoff],
-  );
-
-  return { expired: exp.rowCount ?? 0, deleted: del.rowCount ?? 0 };
+  return { expired: exp.rowCount ?? 0, finalized };
 }

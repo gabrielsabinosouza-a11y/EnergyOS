@@ -134,6 +134,8 @@ interface ApiRequestInit extends RequestInit {
    * transient failures (with exponential backoff); mutations never retry.
    */
   retry?: boolean;
+  /** Client hint that the endpoint requires Premium; the server enforces it regardless. */
+  requirePremium?: boolean;
 }
 
 /**
@@ -146,7 +148,7 @@ interface ApiRequestInit extends RequestInit {
  */
 async function request<T>(input: RequestInfo, init?: ApiRequestInit): Promise<T> {
   const token = await authToken();
-  const { retry, ...requestInit } = init ?? {};
+  const { retry, requirePremium: _requirePremium, ...requestInit } = init ?? {};
   const method = (requestInit.method ?? "GET").toUpperCase();
   const shouldRetry = retry ?? method === "GET";
   const maxRetries = shouldRetry ? MAX_RETRIES : 0;
@@ -277,6 +279,8 @@ export const api = {
   },
   updateSeenRankTier: (seenRankTier: number) =>
     request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ seenRankTier }) }),
+  updateSeenPremiumSinceTier: (seenPremiumSinceTier: number) =>
+    request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ seenPremiumSinceTier }) }),
 
   // Check-ins
 
@@ -636,7 +640,7 @@ export const api = {
   // Focus Rooms
   createFocusRoom: (durationMinutes: number, energyType?: string) =>
     request<{ room: import("@/lib/db/focus-rooms").FocusRoom; serverTime?: string }>("/api/focus-rooms", { method: "POST", body: JSON.stringify({ durationMinutes, energyType }) }),
-  getFocusRooms: () => request<{ rooms: import("@/lib/db/focus-rooms").FocusRoom[] }>("/api/focus-rooms"),
+  getFocusRooms: () => request<{ rooms: import("@/lib/db/focus-rooms").FocusRoom[]; serverTime?: string }>("/api/focus-rooms"),
   getFocusRoomById: (id: number) => request<{ room: import("@/lib/db/focus-rooms").FocusRoom; watchingAdCount?: number; serverTime?: string }>(`/api/focus-rooms/${id}`),
   getFocusRoomByCode: (code: string) => request<{ room: import("@/lib/db/focus-rooms").FocusRoom; serverTime?: string }>(`/api/focus-rooms/${code}`),
   heartbeatFocusRoomPresence: (roomId: number) =>

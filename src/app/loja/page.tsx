@@ -35,6 +35,7 @@ import { AppShell } from "@/components/app-shell";
 import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
 import { useAuthRedirect } from "@/lib/auth-context";
+import { useProfile } from "@/lib/profile-context";
 import { api } from "@/lib/api-client";
 import { uploadToCloudinary } from "@/lib/media";
 import { MAX_SHIELDS, SHIELD_COST } from "@/lib/streak-shields";
@@ -492,7 +493,7 @@ function DecorationModal({
   balance,
 }: {
   item: StoreItem;
-  user: { photoURL: string | null; displayName: string | null };
+  user: { photoUrl?: string; displayName?: string | null };
   onClose: () => void;
   onBuy: () => void;
   onEquip: () => void;
@@ -526,7 +527,7 @@ function DecorationModal({
         <div className="mb-5 flex flex-col items-center text-center">
           <div className="relative mb-4 flex items-center justify-center" style={{ width: ringSize, height: ringSize }}>
             <AvatarWithFrame
-              photoUrl={user.photoURL ?? undefined}
+              photoUrl={user.photoUrl}
               name={user.displayName ?? undefined}
               size={avatarSize}
               equippedDecorationId={item.id}
@@ -1047,6 +1048,11 @@ function SeasonalFrameCard({
 export default function LojaPage() {
   const { user, loading: authLoading } = useAuthRedirect({ ifGuest: "/" });
   const { t } = useLanguage();
+  const {
+    photoUrl: profilePhotoUrl,
+    displayName: profileDisplayName,
+    updateEquippedDecorationId,
+  } = useProfile();
   const [store, setStore] = useState<{
     items: StoreItem[];
     balance: number;
@@ -1407,6 +1413,7 @@ export default function LojaPage() {
       setStore((s) =>
         s ? { ...s, items: s.items.map((it) => ({ ...it, equipped: it.id === id ? true : false })) } : s,
       );
+      updateEquippedDecorationId(id);
       flash(t("store.toasts.equipped", "Equipado!"));
     } catch (e) {
       setCardError({ id, message: e instanceof Error ? e.message : t("store.errors.equipDecoration", "Erro ao equipar decoração.") });
@@ -1424,6 +1431,7 @@ export default function LojaPage() {
     try {
       await api.equipDecoration(null);
       setStore((s) => (s ? { ...s, items: s.items.map((it) => ({ ...it, equipped: false })) } : s));
+      updateEquippedDecorationId(null);
       flash(t("store.toasts.unequipped", "Desquipado!"));
     } catch (e) {
       setCardError({ id: equipped.id, message: e instanceof Error ? e.message : t("store.errors.unequipDecoration", "Erro ao desquipar decoração.") });
@@ -2264,7 +2272,7 @@ export default function LojaPage() {
       {selectedItem && user && (
         <DecorationModal
           item={selectedItem}
-          user={{ photoURL: user.photoURL, displayName: user.displayName }}
+          user={{ photoUrl: profilePhotoUrl, displayName: profileDisplayName }}
           onClose={() => setSelectedItem(null)}
           error={cardError?.id === selectedItem.id ? cardError.message : null}
           onBuy={() => {
