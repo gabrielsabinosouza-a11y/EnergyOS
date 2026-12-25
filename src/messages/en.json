@@ -169,9 +169,6 @@
       "saving": "Saving...",
       "saved": "Saved ✓",
       "error": "Failed to save",
-      "labelPortuguese": "Portuguese (Brazil)",
-      "labelSpanish": "Spanish",
-      "labelEnglish": "English",
       "updated": "Language updated.",
       "updateFailed": "Could not save the language."
     },
@@ -1407,7 +1404,6 @@
     "menuButtonAriaLabel": "Premium menu",
     "headerTitle": "Premium",
     "subtitle": "Benefits & integrations",
-    "managePremium": "Manage Premium",
     "calendar": {
       "title": "Sync with Google Calendar",
       "rowDescription": "Tasks, focus sessions and Google Calendar events in your planner.",

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
-  ArrowUpRight,
   CalendarClock,
   ChevronDown,
   Loader2,
@@ -835,19 +834,6 @@ export function PremiumMenu({
                   );
                 })}
               </div>
-
-              {/* Footer */}
-              <footer className="border-t border-white/[.07] px-4 py-2.5">
-                <Link
-                  href="/premium"
-                  onClick={closeMenu}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-[var(--text-muted)] transition hover:bg-white/[.05] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200"
-                >
-                  <PremiumIcon size={14} alt="" />
-                  {t("premiumMenu.managePremium", "Manage Premium")}
-                  <ArrowUpRight size={13} aria-hidden="true" />
-                </Link>
-              </footer>
             </div>
           </motion.div>
         )}

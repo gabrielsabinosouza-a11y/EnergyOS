@@ -169,9 +169,6 @@
       "saving": "Guardando...",
       "saved": "Guardado ✓",
       "error": "Error al guardar",
-      "labelPortuguese": "Portugués (Brasil)",
-      "labelSpanish": "Español",
-      "labelEnglish": "Inglés",
       "updated": "Idioma actualizado.",
       "updateFailed": "No se pudo guardar el idioma."
     },
@@ -1407,7 +1404,6 @@
     "menuButtonAriaLabel": "Menú Premium",
     "headerTitle": "Premium",
     "subtitle": "Beneficios e integraciones",
-    "managePremium": "Gestionar Premium",
     "calendar": {
       "title": "Sincronizar con Google Calendar",
       "rowDescription": "Tareas, sesiones de enfoque y eventos de Google Calendar en tu planificación.",

@@ -53,6 +53,28 @@ const defaultSettings: SettingsForm = {
   showPremiumBadge: true,
 };
 
+// Seasonal theme tile assets. Primary logos live in /Icons_energy_OS/; the
+// /themes/ images are the fallback when a primary asset is missing.
+const SEASON_LOGOS: Record<string, string> = {
+  halloween: "/Icons_energy_OS/logo-halloween.png",
+  christmas: "/Icons_energy_OS/logo-christmas.png",
+  newyear: "/Icons_energy_OS/logo-newyear.png",
+  easter: "/Icons_energy_OS/logo-easter.png",
+};
+const SEASON_LOGO_FALLBACKS: Record<string, string> = {
+  halloween: "/themes/hallowen.png",
+  christmas: "/themes/christmas.png",
+  newyear: "/themes/new_year.png",
+  easter: "/themes/easter_egg.png",
+};
+// Per-season accent pair for the tile glow/selection ring.
+const SEASON_TILE_COLORS: Record<string, [string, string]> = {
+  halloween: ["#ff8a3d", "#17110c"],   // black/orange
+  christmas: ["#ff5a5a", "#e8f4ff"],   // red + white snow
+  newyear: ["#ffd76b", "#fff3c4"],     // yellow
+  easter: ["#f0a6c8", "#8b5cf6"],      // pink + multicolor accent
+};
+
 export default function ConfiguracoesPage() {
   const { user, loading, logout } = useAuthRedirect({ ifGuest: "/" });
   const userId = user?.uid;
@@ -87,6 +109,9 @@ export default function ConfiguracoesPage() {
 
   const reduceMotion = useReducedMotion() ?? false;
   const isPremium = premiumStatus?.entitlements.isPremium === true;
+  // Season shown on the "Automático" tile logo — the real calendar season, or
+  // null outside any window (the tile then falls back to the app logo).
+  const activeSeasonTile = getActiveSeason();
 
   // Password change state
   const [pwdCurrent, setPwdCurrent] = useState("");
@@ -449,47 +474,77 @@ export default function ConfiguracoesPage() {
               <>
                 <SettingsSection id="appearance" title={t("settings.appearance.title", "Aparência")} kicker={t("settings.appearance.kicker", "PERSONALIZE SEU ESPAÇO")} icon={<Palette size={18} />} delay={0} reducedMotion={reduceMotion}>
                   <LanguageSelector />
-                  <ToggleRow
-                    label={t("settings.appearance.seasonalThemes", "Temas sazonais")}
-                    description={t("settings.appearance.seasonalThemesDesc", "Cores e decorações acompanham as datas comemorativas; a loja continua ligada à temporada real.")}
-                    checked={form.seasonalThemesEnabled ?? true}
-                    status={saveStates.seasonalThemesEnabled}
-                    onChange={(value) => persistField("seasonalThemesEnabled", value)}
-                  />
-                  {isPremium ? (
-                  <>
                   <div className="settings-control-group">
                     <div className="settings-control-heading">
                       <div>
-                        <h3>{t("settings.appearance.seasonalTheme", "Tema sazonal")}</h3>
-                        <p>{t("settings.appearance.seasonalThemeDesc", "Automático acompanha o calendário. Temas manuais mudam a decoração e a prévia, sem liberar compras fora da temporada.")}</p>
+                        <h3>{t("settings.appearance.seasonalThemes", "Temas sazonais")}</h3>
+                        <p>{t("settings.appearance.seasonalThemesDesc", "Cores e decorações acompanham as datas comemorativas; a loja continua ligada à temporada real.")}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <SaveStatus state={saveStates.seasonalThemesEnabled} />
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={form.seasonalThemesEnabled ?? true}
+                          aria-label={t("settings.appearance.seasonalThemes", "Temas sazonais")}
+                          onClick={() => persistField("seasonalThemesEnabled", !(form.seasonalThemesEnabled ?? true))}
+                          className={`settings-switch ${(form.seasonalThemesEnabled ?? true) ? "is-on" : ""}`}
+                        >
+                          <motion.span
+                            className="settings-switch-thumb"
+                            animate={{ x: (form.seasonalThemesEnabled ?? true) ? 20 : 0 }}
+                            transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 32 }}
+                          />
+                        </button>
                       </div>
                     </div>
-                    <div className="season-cards">
-                      {[
-                        { id: "auto", label: t("settings.appearance.automatic", "Automático"), colors: ["#40c9ff", "#9d7bff"], icon: <Sparkles size={19} />, description: `Calendário real${getActiveSeason() ? ` · ${getActiveSeason()?.name} agora` : " · sem temporada ativa"}` },
-                        ...SEASONS.map((season) => ({
-                          id: season.id,
-                          label: season.name,
-                          colors: [season.accent, season.id === "christmas" ? "#4ade80" : season.id === "halloween" ? "#8b5cf6" : "#ffd76b"],
-                          icon: <span aria-hidden="true">{season.id === "christmas" ? "🎄" : season.id === "halloween" ? "🎃" : season.id === "newyear" ? "✨" : "🐣"}</span>,
-                          description: `Prévia ${season.name}`,
-                        })),
-                      ].map((season) => (
-                        <SeasonCard
-                          key={season.id}
-                          label={season.label}
-                          description={season.description}
-                          colors={season.colors}
-                          icon={season.icon}
-                          selected={(form.seasonalTheme ?? "auto") === season.id}
-                          disabled={season.id !== "auto" && form.seasonalThemesEnabled === false}
-                          onClick={() => persistField("seasonalTheme", season.id)}
-                        />
-                      ))}
-                    </div>
-                    <SaveStatus state={saveStates.seasonalTheme} />
+                    {isPremium ? (
+                      <>
+                        <div className="season-cards">
+                          {[
+                            {
+                              id: "auto",
+                              label: t("settings.appearance.automatic", "Automático"),
+                              logo: activeSeasonTile ? SEASON_LOGOS[activeSeasonTile.id] : "/premium_icons/logo.png",
+                              logoFallback: activeSeasonTile ? SEASON_LOGO_FALLBACKS[activeSeasonTile.id] : undefined,
+                              colors: ["#40c9ff", "#9d7bff"] as [string, string],
+                            },
+                            ...SEASONS.map((season) => ({
+                              id: season.id,
+                              label: season.name,
+                              logo: SEASON_LOGOS[season.id],
+                              logoFallback: SEASON_LOGO_FALLBACKS[season.id],
+                              colors: SEASON_TILE_COLORS[season.id],
+                              variant: season.id === "christmas" ? ("snow" as const) : season.id === "easter" ? ("multi" as const) : undefined,
+                            })),
+                          ].map((season) => (
+                            <SeasonCard
+                              key={season.id}
+                              label={season.label}
+                              logo={season.logo}
+                              logoFallback={season.logoFallback}
+                              colors={season.colors}
+                              variant={"variant" in season ? season.variant : undefined}
+                              selected={(form.seasonalTheme ?? "auto") === season.id}
+                              disabled={form.seasonalThemesEnabled === false}
+                              onClick={() => persistField("seasonalTheme", season.id)}
+                            />
+                          ))}
+                        </div>
+                        <SaveStatus state={saveStates.seasonalTheme} />
+                      </>
+                    ) : (
+                      <Link href="/premium" className="prime-locked-card">
+                        <PremiumIcon size={17} alt="" />
+                        <span>
+                          <strong>{t("settings.appearance.synthwaveLocked", "Temas sazonais · Premium")}</strong>
+                          <small>{t("settings.appearance.synthwaveLockedDesc", "Escolha a decoração de cada data comemorativa. Assine para ativar.")}</small>
+                        </span>
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </Link>
+                    )}
                   </div>
+                  {isPremium && (
                   <div className="settings-control-group">
                     <div className="settings-control-heading">
                       <div>
@@ -500,9 +555,9 @@ export default function ConfiguracoesPage() {
                     <div className="season-cards">
                       <SeasonCard
                         label="Synthwave"
-                        description={t("settings.appearance.synthwaveDesc", "Magenta, violeta e ciano")}
+                        logo="/premium_icons/premium_energy.png"
+                        logoFallback="/premium_icons/premium.png"
                         colors={["var(--prime-purple)", "var(--prime-cyan)"]}
-                        icon={<Sparkles size={18} />}
                         selected={form.seasonalTheme === "prime" || (!form.seasonalTheme && isPremium)}
                         disabled={false}
                         onClick={() => persistField("seasonalTheme", "prime")}
@@ -510,16 +565,6 @@ export default function ConfiguracoesPage() {
                     </div>
                     <SaveStatus state={saveStates.seasonalTheme} />
                   </div>
-                  </>
-                  ) : (
-                    <Link href="/premium" className="prime-locked-card">
-                      <PremiumIcon size={17} alt="" />
-                      <span>
-                        <strong>{t("settings.appearance.synthwaveLocked", "Tema Synthwave · Premium")}</strong>
-                        <small>{t("settings.appearance.synthwaveLockedDesc", "Magenta, violeta e ciano em todo o app. Assine para ativar.")}</small>
-                      </span>
-                      <ChevronRight size={16} aria-hidden="true" />
-                    </Link>
                   )}
                   {isPremium && (
                     <ToggleRow
@@ -987,33 +1032,39 @@ function SaveStatus({ state }: { state?: SaveState }) {
 
 function SeasonCard({
   label,
-  description,
+  logo,
+  logoFallback,
   colors,
-  icon,
+  variant,
   selected,
   disabled,
   onClick,
 }: {
   label: string;
-  description: string;
-  colors: string[];
-  icon: React.ReactNode;
+  logo: string;
+  logoFallback?: string;
+  colors: [string, string];
+  variant?: "snow" | "multi";
   selected: boolean;
   disabled: boolean;
   onClick: () => void;
 }) {
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
+  const src = failedLogo === logo ? (logoFallback ?? logo) : logo;
   return (
     <button
       type="button"
       disabled={disabled}
       aria-pressed={selected}
       onClick={onClick}
-      className={`season-card ${selected ? "selected" : ""}`}
+      className={`season-card ${selected ? "selected" : ""} ${variant ? `season-card--${variant}` : ""}`}
       style={{ "--season-primary": colors[0], "--season-secondary": colors[1] } as React.CSSProperties}
     >
-      <span className="season-card-preview">{icon}</span>
+      <span className="season-card-logo">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt="" loading="lazy" onError={() => setFailedLogo(logo)} />
+      </span>
       <span className="season-card-name">{label}</span>
-      <span className="season-card-description">{description}</span>
       {selected && <span className="season-card-check"><Check size={12} /></span>}
     </button>
   );

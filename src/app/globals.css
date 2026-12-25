@@ -427,16 +427,21 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, [tabindex]
 .settings-control-heading h3,.app-teaser h3 { margin:0; color:var(--text); font-size:13px; font-weight:700; }
 .settings-control-heading p { max-width:620px; margin:4px 0 0; color:var(--text-muted); font-size:11px; line-height:1.55; }
 .season-cards { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px; }
-.season-card { position:relative; display:flex; min-width:0; min-height:112px; flex-direction:column; align-items:flex-start; gap:6px; overflow:hidden; padding:10px; border:1px solid var(--border); border-radius:13px; color:var(--text); background:linear-gradient(145deg,color-mix(in srgb,var(--season-primary) 8%,var(--bg-surface)),var(--bg-surface)); text-align:left; transition:transform .18s,border-color .18s,box-shadow .18s,background .18s; }
+.season-card { position:relative; display:flex; min-width:0; min-height:88px; flex-direction:column; align-items:center; justify-content:center; gap:8px; overflow:hidden; padding:12px 8px; border:1px solid var(--border); border-radius:13px; color:var(--text); background:linear-gradient(145deg,color-mix(in srgb,var(--season-primary) 8%,var(--bg-surface)),var(--bg-surface)); text-align:center; transition:transform .18s,border-color .18s,box-shadow .18s,background .18s; }
 .season-card::before { position:absolute; top:-20px; right:-20px; width:58px; height:58px; border-radius:50%; background:var(--season-primary); opacity:.12; filter:blur(18px); content:""; }
 .season-card:hover:not(:disabled) { transform:translateY(-2px); border-color:color-mix(in srgb,var(--season-primary) 60%,var(--border)); }
 .season-card:focus-visible { outline:2px solid var(--season-primary); outline-offset:2px; }
 .season-card:disabled { cursor:not-allowed; opacity:.48; }
 .season-card.selected { border-color:var(--season-primary); box-shadow:0 0 0 1px color-mix(in srgb,var(--season-primary) 45%,transparent),0 0 22px -12px var(--season-primary),inset 0 1px rgba(255,255,255,.12); }
-.season-card-preview { display:grid; width:29px; height:29px; place-items:center; border-radius:9px; color:var(--season-primary); background:color-mix(in srgb,var(--season-primary) 15%,transparent); }
+.season-card-logo { position:relative; z-index:1; display:grid; width:42px; height:42px; place-items:center; }
+.season-card-logo img { width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 2px 6px rgba(0,0,0,.35)); }
 .season-card-name { position:relative; z-index:1; font-size:11px; font-weight:750; }
-.season-card-description { position:relative; z-index:1; color:var(--text-muted); font-size:9px; line-height:1.35; }
-.season-card-check { position:absolute; top:7px; right:7px; display:grid; width:18px; height:18px; place-items:center; border-radius:50%; color:var(--bg-primary); background:var(--season-primary); }
+.season-card-check { position:absolute; top:7px; right:7px; z-index:2; display:grid; width:18px; height:18px; place-items:center; border-radius:50%; color:var(--bg-primary); background:var(--season-primary); }
+/* Christmas: static white "snow" specks (no animation — reduced-motion safe). */
+.season-card--snow::after { position:absolute; inset:0; z-index:0; border-radius:inherit; pointer-events:none; opacity:.6; content:""; background-image:radial-gradient(circle at 16% 24%,rgba(255,255,255,.95) 0 1.4px,transparent 2.1px),radial-gradient(circle at 74% 30%,rgba(255,255,255,.75) 0 1px,transparent 1.7px),radial-gradient(circle at 52% 72%,rgba(255,255,255,.85) 0 1.2px,transparent 1.9px),radial-gradient(circle at 28% 82%,rgba(255,255,255,.65) 0 1px,transparent 1.6px),radial-gradient(circle at 86% 78%,rgba(255,255,255,.7) 0 1px,transparent 1.6px); }
+/* Easter: pink→violet multicolor wash. */
+.season-card--multi { background:linear-gradient(145deg,color-mix(in srgb,#f0a6c8 12%,var(--bg-surface)),color-mix(in srgb,#8b5cf6 12%,var(--bg-surface))),var(--bg-surface); }
+.season-card--multi.selected { border-color:#f0a6c8; box-shadow:0 0 0 1px color-mix(in srgb,#f0a6c8 45%,transparent),0 0 22px -12px #b48cff,inset 0 1px rgba(255,255,255,.12); }
 .theme-segment { position:relative; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; max-width:420px; padding:4px; border:1px solid var(--border); border-radius:13px; background:var(--bg-tertiary); }
 .theme-segment-option { position:relative; display:flex; min-height:40px; align-items:center; justify-content:center; border-radius:9px; color:var(--text-muted); font-size:11px; font-weight:650; transition:color .18s; }
 .theme-segment-option:hover,.theme-segment-option[aria-pressed="true"] { color:var(--text); }
