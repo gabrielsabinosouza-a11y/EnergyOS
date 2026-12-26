@@ -12,8 +12,9 @@ import {
   todayIso,
 } from "@/lib/planning/dates";
 import {
-  ORBIT_TAU,
+  daysInYear,
   isoWeekNumber,
+  ORBIT_TAU,
   orbitAngleDistance,
   orbitDayAngle,
   orbitPickIndex,
@@ -85,10 +86,10 @@ interface DialTask {
 }
 
 function buildYearDays(year: number): { days: DialDay[]; indexByKey: Map<string, number> } {
-  const daysInYear = Math.round((Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 86_400_000);
+  const daysInYearCount = daysInYear(year);
   const days: DialDay[] = [];
   const indexByKey = new Map<string, number>();
-  for (let i = 0; i < daysInYear; i++) {
+  for (let i = 0; i < daysInYearCount; i++) {
     const d = new Date(Date.UTC(year, 0, 1 + i));
     const y = d.getUTCFullYear();
     const m = d.getUTCMonth() + 1;
@@ -106,7 +107,7 @@ function buildYearDays(year: number): { days: DialDay[]; indexByKey: Map<string,
       weekdayShort: WEEKDAYS_CAP[weekday],
       isMonday: weekday === 1,
       isoWeek: `SEM${String(isoWeekNumber(y, m, day)).padStart(2, "0")}`,
-      angle: orbitDayAngle(i, daysInYear),
+      angle: orbitDayAngle(i, daysInYearCount),
     });
     indexByKey.set(key, i);
   }
@@ -186,7 +187,8 @@ export function YearOrbitView({
   const hoverThrottle = useRef(0);
 
   const { days, indexByKey } = useMemo(() => buildYearDays(year), [year]);
-  const todayKey = useMemo(() => todayIso(), []);
+  // Recomputed on render so the "today" ring always follows the current date.
+  const todayKey = todayIso();
 
   // Group plans + goal milestones by day. Recurring occurrences already carry
   // their own planDate (expanded server-side), so every occurrence lands here.

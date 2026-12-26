@@ -1,7 +1,7 @@
 import pool from "../db";
 import type { User } from "@/types";
 import { ForbiddenError, NotFoundError } from "../errors";
-import { parseBio, parseProfileId, parseTitle, ValidationError } from "./validation";
+import { parseBio, parseProfileId, parseTitle, parseUsername, ValidationError } from "./validation";
 import { getPremiumStreak, isPremiumUser } from "./subscriptions";
 import { MAX_FEATURED_ACHIEVEMENTS } from "@/lib/profile-highlights";
 
@@ -227,17 +227,77 @@ export async function updatePhotoUrl(profileId: string, photoUrl: string): Promi
   return mapToUser(result.rows[0]);
 }
 
+export interface ProfileUpdateFields {
+  displayName?: string;
+  username?: string;
+  bio?: string;
+}
+
+/**
+ * Atualiza somente os campos informados do perfil em uma única instrução SQL
+ * (atômica: ou todos são salvos, ou nenhum é). Campos não enviados não são
+ * tocados. Bio continua exclusiva de usuários Premium.
+ */
+export async function updateProfileFields(profileId: string, fields: ProfileUpdateFields): Promise<User> {
+  parseProfileId(profileId);
+  const nextDisplayName = fields.displayName !== undefined ? parseTitle(fields.displayName, "Nome") : undefined;
+  const nextUsername = fields.username !== undefined ? parseUsername(fields.username) : undefined;
+  const nextBio = fields.bio !== undefined ? parseBio(fields.bio) : undefined;
+
+  const exists = await pool.query<{ id: string }>(
+    `select id from profiles where id = $1`,
+    [profileId],
+  );
+  if (!exists.rows[0]) throw new NotFoundError("Perfil não encontrado.");
+
+  const premium = await isPremiumUser(profileId).catch(() => false);
+  if (fields.bio !== undefined && !premium) {
+    throw new ForbiddenError("Somente usuários Premium podem editar a bio.");
+  }
+
+  const sets: string[] = [];
+  const params: unknown[] = [profileId];
+  if (nextDisplayName !== undefined) {
+    params.push(nextDisplayName);
+    sets.push(`display_name = $${params.length}`);
+  }
+  if (nextUsername !== undefined) {
+    params.push(nextUsername);
+    sets.push(`username = $${params.length}`);
+  }
+  if (fields.bio !== undefined) {
+    params.push(nextBio);
+    sets.push(`bio = $${params.length}`);
+  }
+
+  if (sets.length === 0) {
+    const current = await getProfile(profileId);
+    return current;
+  }
+
+  try {
+    const result = await pool.query<ProfileRow>(
+      `update profiles set ${sets.join(", ")} where id = $1
+       returning ${PROFILE_COLUMNS}`,
+      params,
+    );
+    if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
+    return { ...mapToUser(result.rows[0]), isPremium: premium };
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code === "23505") throw new ValidationError("Este username já está em uso.");
+    throw error;
+  }
+}
+
 export async function updateUsername(profileId: string, username: string): Promise<User> {
   parseProfileId(profileId);
-  const trimmed = username.trim().toLowerCase();
-  if (!/^[a-z0-9_]{3,20}$/.test(trimmed)) {
-    throw new ValidationError("Username deve ter 3–20 caracteres (letras, números ou _).");
-  }
+  const normalized = parseUsername(username);
   try {
     const result = await pool.query<ProfileRow>(
       `update profiles set username = $2 where id = $1
        returning ${PROFILE_COLUMNS}`,
-      [profileId, trimmed],
+      [profileId, normalized],
     );
     if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
     return mapToUser(result.rows[0]);
@@ -331,24 +391,7 @@ export async function getAccountGate(profileId: string): Promise<AccountGate> {
 }
 
 export async function updateBio(profileId: string, bio: string): Promise<User> {
-  parseProfileId(profileId);
-  const cleanBio = parseBio(bio);
-  const exists = await pool.query<{ id: string }>(
-    `select id from profiles where id = $1`,
-    [profileId],
-  );
-  if (!exists.rows[0]) throw new NotFoundError("Perfil não encontrado.");
-  if (!(await isPremiumUser(profileId))) {
-    throw new ForbiddenError("Somente usuários Premium podem editar a bio.");
-  }
-  // Atualiza apenas a coluna bio — nenhum outro campo do perfil é tocado.
-  const result = await pool.query<ProfileRow>(
-    `update profiles set bio = $2 where id = $1
-     returning ${PROFILE_COLUMNS}`,
-    [profileId, cleanBio],
-  );
-  if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
-  return { ...mapToUser(result.rows[0]), isPremium: true };
+  return updateProfileFields(profileId, { bio });
 }
 /**
  * Sincroniza profiles.premium_since com o início da sequência Premium atual

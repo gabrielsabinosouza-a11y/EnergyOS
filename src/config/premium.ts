@@ -76,8 +76,24 @@ export function xpBoostMaxSlots(isPremium: boolean): number {
  *  apenas congela a sequência; mantido aqui para documentação de produto. */
 export const PREMIUM_SYNC_INTERVAL_MINUTES = 15;
 
-export type PremiumPlan = "monthly" | "annual";
-export type SubscriptionStatus = "active" | "late" | "canceled" | "ended";
+export type PremiumPlan = "weekly" | "monthly" | "bimonthly" | "quarterly" | "semiannual" | "annual";
+export type SubscriptionStatus = "active" | "late" | "canceled" | "ended" | "refunded" | "charged_back";
+
+/**
+ * Fator de conversão de cada frequência de cobrança para o equivalente mensal
+ * (usado no MRR do painel admin). Valores em meses por ciclo.
+ */
+export const PLAN_CYCLE_MONTHS: Record<PremiumPlan, number> = {
+  weekly: 7 / 30.4375,
+  monthly: 1,
+  bimonthly: 2,
+  quarterly: 3,
+  semiannual: 6,
+  annual: 12,
+};
+
+/** Providers que representam cortesia (não são receita). */
+export const COURTESY_PROVIDERS = ["courtesy", "dev", "comp"] as const;
 
 /**
  * Status que ainda concedem acesso (enquanto access_until estiver no futuro):

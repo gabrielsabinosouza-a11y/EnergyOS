@@ -344,7 +344,11 @@ export function PremiumAdModal({
             {needsSoundTap && !muted && (
               <button
                 type="button"
-                onClick={() => void videoRef.current?.play().then(() => setNeedsSoundTap(false)).catch(() => {})}
+                onClick={() => {
+                  const el = videoRef.current;
+                  if (!el) return;
+                  void el.play().then(() => setNeedsSoundTap(false)).catch(() => {});
+                }}
                 className="absolute inset-x-3 bottom-3 mx-auto inline-flex w-fit items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-xs font-semibold text-white backdrop-blur-sm"
               >
                 <Volume2 size={14} /> {t("premiumAd.tapToPlay", "Toque para reproduzir com som")}

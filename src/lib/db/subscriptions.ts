@@ -201,6 +201,9 @@ export interface KiwifySubscriptionEvent {
   providerCustomerId?: string | null;
   buyerEmail?: string;
   profileId?: string;
+  amountCents?: number | null;
+  currency?: string | null;
+  frequency?: PremiumPlan | null;
   raw?: unknown;
 }
 
@@ -273,6 +276,24 @@ export async function recordSubscriptionEvent(
       return "duplicate";
     }
 
+    // Refund/chargeback revoke access immediately — always applied, never
+    // blocked by ordering, and terminal for future events.
+    if (event.status === "refunded" || event.status === "charged_back") {
+      if (event.subscriptionId) {
+        await client.query(
+          `update subscriptions
+           set status = $2, access_until = now(),
+               amount_cents = coalesce($3, amount_cents),
+               currency = coalesce($4, currency),
+               updated_at = now()
+           where provider = 'kiwify' and provider_subscription_id = $1`,
+          [event.subscriptionId, event.status, event.amountCents ?? null, event.currency ?? null],
+        );
+      }
+      await client.query("commit");
+      return "processed";
+    }
+
     // Informational events (such as PIX issued or a declined renewal) update
     // payment metadata only and never grant or revoke access by themselves.
     if (event.subscriptionId && event.profileId && !event.status && event.paymentStatus) {
@@ -287,6 +308,29 @@ export async function recordSubscriptionEvent(
           event.subscriptionId,
           event.orderId ?? null,
           event.paymentStatus,
+          event.raw ? JSON.stringify(event.raw) : null,
+        ],
+      );
+    }
+
+    // Plan changes update plan/frequency without touching access.
+    if (event.eventType === "subscription_plan_changed" && event.subscriptionId && event.profileId) {
+      await client.query(
+        `update subscriptions
+         set plan = $2, frequency = coalesce($3, frequency),
+             next_billing_at = coalesce($4, next_billing_at),
+             amount_cents = coalesce($5, amount_cents),
+             currency = coalesce($6, currency),
+             raw = $7,
+             updated_at = now()
+         where provider = 'kiwify' and provider_subscription_id = $1`,
+        [
+          event.subscriptionId,
+          event.plan,
+          event.frequency ?? event.plan,
+          event.nextBillingAt ?? null,
+          event.amountCents ?? null,
+          event.currency ?? null,
           event.raw ? JSON.stringify(event.raw) : null,
         ],
       );
@@ -321,8 +365,9 @@ export async function recordSubscriptionEvent(
         `insert into subscriptions
            (profile_id, provider, provider_subscription_id, provider_order_id, buyer_email,
             plan, status, access_until, started_at, next_billing_at, payment_status,
-            provider_customer_id, raw)
-         values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            provider_customer_id, amount_cents, currency, frequency, last_payment_at, raw)
+         values ($1, 'kiwify', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                 case when $6 in ('active','late') then now() else null end, $15)
          on conflict (provider, provider_subscription_id) where provider_subscription_id is not null
          do update set
            profile_id = excluded.profile_id,
@@ -335,9 +380,13 @@ export async function recordSubscriptionEvent(
            next_billing_at = coalesce(excluded.next_billing_at, subscriptions.next_billing_at),
            payment_status = coalesce(excluded.payment_status, subscriptions.payment_status),
            provider_customer_id = coalesce(excluded.provider_customer_id, subscriptions.provider_customer_id),
+           amount_cents = coalesce(excluded.amount_cents, subscriptions.amount_cents),
+           currency = coalesce(excluded.currency, subscriptions.currency),
+           frequency = coalesce(excluded.frequency, subscriptions.frequency),
+           last_payment_at = coalesce(excluded.last_payment_at, subscriptions.last_payment_at),
            raw = excluded.raw,
            updated_at = now()
-         where subscriptions.status not in ('canceled', 'ended')
+         where subscriptions.status not in ('canceled', 'ended', 'refunded', 'charged_back')
             or excluded.status = 'ended'
             or (subscriptions.status = 'canceled' and excluded.status = 'canceled')`,
         [
@@ -352,6 +401,9 @@ export async function recordSubscriptionEvent(
           event.nextBillingAt ?? null,
           event.paymentStatus ?? null,
           event.providerCustomerId ?? null,
+          event.amountCents ?? null,
+          event.currency ?? null,
+          event.frequency ?? event.plan,
           event.raw ? JSON.stringify(event.raw) : null,
         ],
       );
@@ -400,9 +452,10 @@ export async function devSetPremium(
   );
 }
 
-/** Valida que um plano é mensal ou anual. */
+/** Valida que um plano é uma frequência suportada. */
 export function parsePlan(value: unknown): PremiumPlan {
-  if (value === "monthly" || value === "annual") return value;
+  if (value === "weekly" || value === "monthly" || value === "bimonthly"
+    || value === "quarterly" || value === "semiannual" || value === "annual") return value;
   throw new ValidationError("Plano inválido.");
 }
 

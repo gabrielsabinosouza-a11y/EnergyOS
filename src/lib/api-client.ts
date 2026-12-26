@@ -256,6 +256,8 @@ export const api = {
   getProfileData: () => request<{ profile: ProfileData }>("/api/profile/data"),
   updateDisplayName: (displayName: string) =>
     request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ displayName }) }),
+  updateProfile: (fields: { displayName?: string; username?: string; bio?: string }) =>
+    request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify(fields) }),
   updatePhotoUrl: (photoUrl: string) =>
     request<{ user: User }>("/api/profile", { method: "PATCH", body: JSON.stringify({ photoUrl }) }),
   updateFeaturedAchievements: async (
@@ -1076,7 +1078,108 @@ export const adminApi = {
       method: "POST",
       body: JSON.stringify({ decision, note }),
     }),
+
+  getPremiumStats: () =>
+    request<{ paid: number; courtesy: number; late: number; canceled: number; mrrCents: number; currency: string }>(
+      "/api/admin/premium?stats=1",
+    ),
+
+  listPremium: (params: {
+    search?: string; status?: string; plan?: string;
+    sort?: string; dir?: "asc" | "desc"; page?: number; pageSize?: number;
+  } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.search) qs.set("search", params.search);
+    if (params.status && params.status !== "all") qs.set("status", params.status);
+    if (params.plan && params.plan !== "all") qs.set("plan", params.plan);
+    if (params.sort) qs.set("sort", params.sort);
+    if (params.dir) qs.set("dir", params.dir);
+    if (params.page) qs.set("page", String(params.page));
+    if (params.pageSize) qs.set("pageSize", String(params.pageSize));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<{
+      rows: PremiumAdminRow[]; total: number; page: number; pageSize: number;
+    }>(`/api/admin/premium${suffix}`);
+  },
+
+  getPremiumDetail: (id: number) =>
+    request<{ subscription: Record<string, unknown>; events: PremiumEvent[]; courtesyGrants: CourtesyGrant[] }>(
+      `/api/admin/premium/detail?id=${id}`,
+    ),
+
+  grantCourtesy: (input: { profileId: string; reason: string; accessUntil?: string | null }) =>
+    request<{ grantId: string }>("/api/admin/premium/courtesy", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  revokeCourtesy: (grantId: number, reason: string) =>
+    request<{ ok: boolean }>("/api/admin/premium/courtesy", {
+      method: "DELETE",
+      body: JSON.stringify({ grantId, reason }),
+    }),
+
+  listUnmatchedPayments: () =>
+    request<{ payments: UnmatchedPayment[] }>("/api/admin/premium/unmatched"),
+
+  linkUnmatchedPayment: (pendingId: number, profileId: string) =>
+    request<{ ok: boolean }>("/api/admin/premium/unmatched", {
+      method: "POST",
+      body: JSON.stringify({ pendingId, profileId }),
+    }),
 };
+
+export interface PremiumAdminRow {
+  subscriptionId: number;
+  profileId: string;
+  displayName: string | null;
+  email: string | null;
+  photoUrl: string | null;
+  provider: string;
+  plan: string;
+  frequency: string | null;
+  status: string;
+  badge: "paid" | "courtesy" | "late" | "canceled" | "expired" | "refunded" | "charged_back";
+  accountCreatedAt: string;
+  subscribedAt: string;
+  lastPaymentAt: string | null;
+  amountCents: number | null;
+  currency: string | null;
+  nextBillingAt: string | null;
+  accessUntil: string;
+}
+
+export interface PremiumEvent {
+  id: number;
+  event_type: string;
+  provider_order_id: string;
+  created_at: string;
+  payload: Record<string, unknown> | null;
+}
+
+export interface CourtesyGrant {
+  id: number;
+  profile_id: string;
+  reason: string;
+  status: string;
+  access_until: string | null;
+  created_at: string;
+  revoked_at: string | null;
+  revoke_reason: string | null;
+}
+
+export interface UnmatchedPayment {
+  id: number;
+  provider_subscription_id: string | null;
+  provider_order_id: string;
+  buyer_email: string;
+  plan: string;
+  status: string;
+  access_until: string;
+  amount_cents: number | null;
+  currency: string | null;
+  created_at: string;
+}
 
 export type AdminRole = "user" | "admin" | "owner";
 

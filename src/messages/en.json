@@ -1108,8 +1108,15 @@
       "imageTooBig": "Choose an image up to 5 MB.",
       "nameUpdate": "Could not update the name.",
       "bioTooLong": "Bio can be at most 100 characters.",
+      "bioInvalid": "Bio must contain plain text only.",
       "bioUpdate": "Could not update the bio.",
-      "bioPremiumOnly": "Only Premium users can edit their bio."
+      "bioPremiumOnly": "Only Premium users can edit their bio.",
+      "nameRequired": "Enter a name.",
+      "nameTooLong": "Name can be at most 200 characters.",
+      "usernameRequired": "Enter a username.",
+      "usernameInvalid": "Use 3–20 letters, numbers or _.",
+      "usernameTaken": "This username is already taken.",
+      "profileUpdate": "Could not update the profile."
     },
     "toasts": {
       "featuredNotSaved": "Highlights not saved",
@@ -1128,6 +1135,7 @@
       "progress": "Progress"
     },
     "fields": {
+      "name": "Name",
       "username": "Username",
       "memberSince": "Member since",
       "email": "Email"
@@ -1144,6 +1152,10 @@
     "bioSaving": "Saving…",
     "bioCancel": "Cancel",
     "editBio": "Edit bio",
+    "editProfile": "Edit profile",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
     "bioLocked": "Bio is a Premium feature",
     "addFriend": "Add friend",
     "requestSent": "Request sent",

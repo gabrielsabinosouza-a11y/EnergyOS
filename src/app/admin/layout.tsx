@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, UsersRound, ShieldCheck, Loader2 } from "lucide-react";
+import { LayoutDashboard, Users, UsersRound, ShieldCheck, Crown, Loader2 } from "lucide-react";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { getMyRole, type AdminRole } from "@/lib/api-client";
 import { AdminRoleContext } from "./role-context";
@@ -14,6 +14,7 @@ const navItems = [
   { href: "/admin/usuarios", label: "Usuários", icon: Users, exact: false },
   { href: "/admin/grupos", label: "Grupos", icon: UsersRound, exact: false },
   { href: "/admin/equipe", label: "Equipe", icon: ShieldCheck, exact: false },
+  { href: "/admin/premium", label: "Premium", icon: Crown, exact: false },
 ];
 
 type RoleState = "loading" | AdminRole;

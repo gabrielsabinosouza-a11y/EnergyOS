@@ -29,7 +29,8 @@ export function usePremiumAd(): PremiumAdContextValue {
 }
 
 export function PremiumAdProvider({ children }: { children: ReactNode }) {
-  const [ad, setAd] = useState<{ videoSrc: string; resolve: () => void } | null>(null);
+  const [adVideoSrc, setAdVideoSrc] = useState<string | null>(null);
+  const adResolveRef = useRef<(() => void) | null>(null);
   // Tri-state: null = still loading, true/false = resolved. Premium users and
   // unresolved status never see the ad.
   const premiumRef = useRef<boolean | null>(null);
@@ -73,7 +74,8 @@ export function PremiumAdProvider({ children }: { children: ReactNode }) {
       if (isPremiumAdCoolingDown()) return;
 
       await new Promise<void>((resolve) => {
-        setAd({ videoSrc: pickPremiumAdVideo(), resolve });
+        adResolveRef.current = resolve;
+        setAdVideoSrc(pickPremiumAdVideo());
       });
       markPremiumAdShown();
     })();
@@ -85,19 +87,18 @@ export function PremiumAdProvider({ children }: { children: ReactNode }) {
   }, [ensurePremiumStatus]);
 
   const closeAd = useCallback(() => {
-    setAd((current) => {
-      current?.resolve();
-      return null;
-    });
+    adResolveRef.current?.();
+    adResolveRef.current = null;
+    setAdVideoSrc(null);
   }, []);
 
   return (
     <PremiumAdContext.Provider value={{ showAd }}>
       {children}
-      {ad && (
+      {adVideoSrc && (
         <PremiumAdModal
           open
-          videoSrc={ad.videoSrc}
+          videoSrc={adVideoSrc}
           onClose={closeAd}
         />
       )}

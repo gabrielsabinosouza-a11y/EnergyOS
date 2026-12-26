@@ -14,6 +14,7 @@ import type { DashboardSnapshot } from "@/lib/api-client";
 import type { AchievementProgress, User } from "@/types";
 import { CoinIcon } from "@/components/coin-icon";
 import { XpIcon } from "@/components/xp-icon";
+import { Button } from "@/components/ui";
 import { uploadToCloudinary } from "@/lib/media";
 import {
   BedDouble,
@@ -226,16 +227,18 @@ export default function PerfilPage() {
     updateProfileData,
   } = useProfile();
   const { showAd } = usePremiumAd();
-  const [editingName, setEditingName] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
   const [name, setName] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [nameError, setNameError] = useState("");
+  const [usernameInput, setUsernameInput] = useState("");
   const [bio, setBio] = useState("");
-  const [editingBio, setEditingBio] = useState(false)
-  const [savingBio, setSavingBio] = useState(false);
-
-  const [bioError, setBioError] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [editErrors, setEditErrors] = useState<{
+    name?: string;
+    username?: string;
+    bio?: string;
+    general?: string;
+  }>({});
   const [dashboard, setDashboard] = useState<DashboardSnapshot | null>(null);
   const [dbUser, setDbUser] = useState<User | null>(null);
   const [showPremiumCelebration, setShowPremiumCelebration] = useState(false);
@@ -307,6 +310,7 @@ export default function PerfilPage() {
     ? new Date(createdRaw).toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })
     : "—";
   const username = profileData?.username ?? dbUser?.username ?? (user as { username?: string }).username;
+  const isPremium = Boolean(profileData?.isPremium ?? dbUser?.isPremium);
   const email = dbUser?.email ?? user.email;
   const hasBanner = profileData?.hasCustomBanner ?? dbUser?.hasCustomBanner ?? false;
   const bannerImageUrl = profileData?.bannerImageUrl ?? dbUser?.bannerImageUrl ?? null;
@@ -327,63 +331,123 @@ export default function PerfilPage() {
     if (tier === 1) return "3 meses";
     return "";
   }
-  function startEdit() {
+  function startEditProfile() {
     setName(displayName);
-    setNameError("");
-    setEditingName(true);
+    setUsernameInput(username ?? "");
+    setBio(isPremium ? (profileData?.bio ?? "") : "");
+    setEditErrors({});
+    setEditingProfile(true);
   }
 
-  async function saveName() {
-    if (!name.trim() || name.trim() === displayName) { setEditingName(false); return; }
-    if (!auth?.currentUser) return;
-    setSaving(true);
-    setNameError("");
-    try {
-      await updateProfile(auth.currentUser, { displayName: name.trim() });
-      await api.updateDisplayName(name.trim());
-      updateDisplayName(name.trim());
-      updateProfileData((current) => current ? { ...current, displayName: name.trim() } : current);
-      setSaved(true);
-      setEditingName(false);
-      setTimeout(() => setSaved(false), 2000);
-    } catch {
-      setNameError(t("profile.errors.nameUpdate", "Não foi possível atualizar o nome."));
-    } finally {
-      setSaving(false);
+  function cancelEditProfile() {
+    if (savingProfile) return;
+    setEditingProfile(false);
+    setEditErrors({});
+  }
+
+  async function saveProfile() {
+    if (savingProfile) return;
+
+    const trimmedName = name.trim();
+    const normalizedUsername = usernameInput.trim().replace(/^@+/, "").toLowerCase();
+    const trimmedBio = bio.trim();
+    const nextErrors: { name?: string; username?: string; bio?: string } = {};
+
+    if (!trimmedName) {
+      nextErrors.name = t("profile.errors.nameRequired", "Informe um nome.");
+    } else if (trimmedName.length > 200) {
+      nextErrors.name = t("profile.errors.nameTooLong", "O nome pode ter no máximo 200 caracteres.");
     }
-  }
-  function startEditBio() {
-    setBio(profileData?.bio ?? "");
-    setBioError("");
-    setEditingBio(true);
-  }
 
-  async function saveBio() {
-    if (savingBio) return;
-    const trimmed = bio.trim();
-    if (trimmed === (profileData?.bio ?? "")) { setEditingBio(false); setBioError(""); return; }
-    if (trimmed.length > 100) {
-      setBioError(t("profile.errors.bioTooLong", "A bio pode ter no máximo 100 caracteres."));
+    if (!normalizedUsername) {
+      nextErrors.username = t("profile.errors.usernameRequired", "Informe um nome de usuário.");
+    } else if (!/^[a-z0-9_]{3,20}$/.test(normalizedUsername)) {
+      nextErrors.username = t("profile.errors.usernameInvalid", "Use de 3 a 20 letras, números ou _.");
+    }
+
+    if (isPremium) {
+      if (trimmedBio.length > 100) {
+        nextErrors.bio = t("profile.errors.bioTooLong", "A bio pode ter no máximo 100 caracteres.");
+      } else if (
+        /[<>]/.test(trimmedBio) ||
+        /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(trimmedBio)
+      ) {
+        nextErrors.bio = t("profile.errors.bioInvalid", "A bio deve conter apenas texto simples.");
+      }
+    }
+
+    if (nextErrors.name || nextErrors.username || nextErrors.bio) {
+      setEditErrors(nextErrors);
       return;
     }
-    setSavingBio(true);
-    setBioError("");
+
+    const currentName = displayName.trim();
+    const currentUsername = (username ?? "").trim().toLowerCase();
+    const currentBio = (profileData?.bio ?? "").trim();
+    const patch: { displayName?: string; username?: string; bio?: string } = {};
+    if (trimmedName !== currentName) patch.displayName = trimmedName;
+    if (normalizedUsername !== currentUsername) patch.username = normalizedUsername;
+    if (isPremium && trimmedBio !== currentBio) patch.bio = trimmedBio;
+
+    if (Object.keys(patch).length === 0) {
+      setEditingProfile(false);
+      setEditErrors({});
+      return;
+    }
+
+    setSavingProfile(true);
+    setEditErrors({});
     try {
-      const result = await api.updateBio(trimmed);
-      const savedBio = result.user?.bio ?? (trimmed || undefined);
-      updateProfileData((current) => current ? { ...current, bio: savedBio } : current);
+      const result = await api.updateProfile(patch);
+      const savedUser = result.user;
+
+      if (patch.displayName !== undefined) {
+        if (auth?.currentUser) {
+          try {
+            await updateProfile(auth.currentUser, { displayName: savedUser.displayName });
+          } catch {
+            // Firebase é apenas espelho do nome; o perfil no banco já foi salvo.
+          }
+        }
+        updateDisplayName(savedUser.displayName);
+      }
+
+      setDbUser((current) => current
+        ? {
+            ...current,
+            ...(patch.displayName !== undefined ? { displayName: savedUser.displayName } : {}),
+            ...(patch.username !== undefined ? { username: savedUser.username } : {}),
+          }
+        : current);
+      updateProfileData((current) => current
+        ? {
+            ...current,
+            ...(patch.displayName !== undefined ? { displayName: savedUser.displayName } : {}),
+            ...(patch.username !== undefined ? { username: savedUser.username } : {}),
+            ...(patch.bio !== undefined && isPremium ? { bio: savedUser.bio } : {}),
+          }
+        : current);
       setSaved(true);
-      setEditingBio(false);
+      setEditingProfile(false);
       setTimeout(() => setSaved(false), 2000);
     } catch (error) {
       const status = (error as { status?: number }).status;
-      setBioError(
-        status === 403
-          ? t("profile.errors.bioPremiumOnly", "Somente usuários Premium podem editar a bio.")
-          : t("profile.errors.bioUpdate", "Não foi possível atualizar a bio."),
-      );
+      const message = error instanceof Error ? error.message : "";
+      if (/já está em uso|already taken|ya está en uso/i.test(message)) {
+        setEditErrors({ username: t("profile.errors.usernameTaken", "Este nome de usuário já está em uso.") });
+      } else if (status === 403) {
+        setEditErrors({ bio: t("profile.errors.bioPremiumOnly", "Somente usuários Premium podem editar a bio.") });
+      } else if (status === 400 && /username/i.test(message)) {
+        setEditErrors({ username: t("profile.errors.usernameInvalid", "Use de 3 a 20 letras, números ou _.") });
+      } else if (status === 400 && /bio/i.test(message)) {
+        setEditErrors({ bio: t("profile.errors.bioInvalid", "A bio deve conter apenas texto simples.") });
+      } else if (status === 400 && /nome|name|nombre/i.test(message)) {
+        setEditErrors({ name: t("profile.errors.nameUpdate", "Não foi possível atualizar o nome.") });
+      } else {
+        setEditErrors({ general: t("profile.errors.profileUpdate", "Não foi possível atualizar o perfil.") });
+      }
     } finally {
-      setSavingBio(false);
+      setSavingProfile(false);
     }
   }
 
@@ -514,80 +578,153 @@ export default function PerfilPage() {
   const metrics = [
     { icon: "bed", color: "#71d4ff", label: t("profile.metrics.sleep", "Sono"), kind: "sleep" as const, unit: "h" },
   ];
-  const bioEditor = editingBio ? (
-    <div className="flex w-full max-w-md flex-col gap-1.5">
-      <textarea
-        autoFocus
-        value={bio}
-        maxLength={100}
-        rows={2}
-        disabled={savingBio}
-        onChange={(event) => setBio(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey) {
-            event.preventDefault();
-            void saveBio();
-          }
-          if (event.key === "Escape") {
-            event.preventDefault();
-            if (!savingBio) setEditingBio(false);
-          }
-        }}
-        placeholder={t("profile.bioPlaceholder", "Fale um pouco sobre você…")}
-        aria-label={t("profile.bioLabel", "Bio")}
-        className="auth-input min-h-[64px] w-full resize-none !py-1.5 !text-sm"
-      />
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] text-[var(--text-faint)]" aria-live="polite">{bio.length}/100</span>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setEditingBio(false)}
-            disabled={savingBio}
-            className="icon-button small !h-7 !px-2 !text-[11px] disabled:opacity-50"
-          >
-            {t("profile.bioCancel", "Cancelar")}
-          </button>
-          <button
-            type="button"
-            onClick={() => void saveBio()}
-            disabled={savingBio}
-            className="primary-button !px-3 !py-1.5 !text-[11px] disabled:opacity-50"
-          >
-            {savingBio ? (
-              <>
-                <Loader2 size={12} className="animate-spin" />
-                {t("profile.bioSaving", "Salvando…")}
-              </>
-            ) : (
-              t("profile.bioSave", "Salvar")
+  const profileEditor = editingProfile ? (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void saveProfile();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          cancelEditProfile();
+        }
+      }}
+      className="flex w-full min-w-0 flex-col gap-4"
+      noValidate
+    >
+      <div className="flex w-full min-w-0 flex-col gap-1.5">
+        <label
+          htmlFor="profile-display-name"
+          className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]"
+        >
+          {t("profile.fields.name", "Nome")}
+        </label>
+        <input
+          id="profile-display-name"
+          autoFocus
+          value={name}
+          maxLength={200}
+          disabled={savingProfile}
+          onChange={(event) => {
+            setName(event.target.value);
+            if (editErrors.name) setEditErrors((current) => ({ ...current, name: undefined }));
+          }}
+          aria-invalid={Boolean(editErrors.name)}
+          aria-describedby={editErrors.name ? "profile-display-name-error" : undefined}
+          className={`auth-input !text-sm disabled:opacity-60 ${editErrors.name ? "!border-red-400/70" : ""}`}
+        />
+        {editErrors.name && (
+          <p id="profile-display-name-error" className="text-xs text-[var(--red)]" role="alert">
+            {editErrors.name}
+          </p>
+        )}
+      </div>
+
+      <div className="flex w-full min-w-0 flex-col gap-1.5">
+        <label
+          htmlFor="profile-username"
+          className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]"
+        >
+          {t("profile.fields.username", "Nome de usuário")}
+        </label>
+        <input
+          id="profile-username"
+          value={usernameInput}
+          maxLength={20}
+          disabled={savingProfile}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          onChange={(event) => {
+            setUsernameInput(event.target.value);
+            if (editErrors.username) setEditErrors((current) => ({ ...current, username: undefined }));
+          }}
+          aria-invalid={Boolean(editErrors.username)}
+          aria-describedby={editErrors.username ? "profile-username-error" : undefined}
+          placeholder={t("profile.fields.username", "Nome de usuário")}
+          className={`auth-input !text-sm disabled:opacity-60 ${editErrors.username ? "!border-red-400/70" : ""}`}
+        />
+        {editErrors.username && (
+          <p id="profile-username-error" className="text-xs text-[var(--red)]" role="alert">
+            {editErrors.username}
+          </p>
+        )}
+      </div>
+
+      <div className="flex w-full min-w-0 flex-col gap-1.5">
+        <label
+          htmlFor={isPremium ? "profile-bio" : undefined}
+          className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]"
+        >
+          {t("profile.bioLabel", "Bio")}
+        </label>
+        {isPremium ? (
+          <>
+            <textarea
+              id="profile-bio"
+              value={bio}
+              maxLength={100}
+              rows={3}
+              disabled={savingProfile}
+              onChange={(event) => {
+                setBio(event.target.value);
+                if (editErrors.bio) setEditErrors((current) => ({ ...current, bio: undefined }));
+              }}
+              placeholder={t("profile.bioPlaceholder", "Fale um pouco sobre você…")}
+              aria-invalid={Boolean(editErrors.bio)}
+              aria-describedby={editErrors.bio ? "profile-bio-error" : undefined}
+              className={`auth-input min-h-[84px] w-full resize-none !py-2 !text-sm disabled:opacity-60 ${editErrors.bio ? "!border-red-400/70" : ""}`}
+            />
+            {editErrors.bio && (
+              <p id="profile-bio-error" className="text-xs text-[var(--red)]" role="alert">
+                {editErrors.bio}
+              </p>
             )}
-          </button>
+          </>
+        ) : (
+          <div className="flex w-full min-w-0 items-center gap-2 rounded-[10px] border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs text-[var(--text-muted)]">
+            <Lock size={12} aria-hidden className="shrink-0" />
+            <Link href="/premium" className="min-w-0 transition hover:text-[var(--accent)]">
+              {t("profile.bioLocked", "Bio is a Premium feature")}
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {editErrors.general && (
+        <p className="text-xs text-[var(--red)]" role="alert">
+          {editErrors.general}
+        </p>
+      )}
+
+      <div className="flex w-full flex-wrap items-center justify-between gap-3">
+        <span className="text-[11px] tabular-nums text-[var(--text-faint)]" aria-live="polite">
+          {bio.length}/100
+        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            onClick={cancelEditProfile}
+            disabled={savingProfile}
+          >
+            {t("profile.cancel", "Cancelar")}
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="md"
+            loading={savingProfile}
+            disabled={savingProfile}
+            style={{ backgroundImage: "var(--prime-accent-gradient)", color: "#fff", borderColor: "transparent" }}
+          >
+            {savingProfile ? t("profile.saving", "Salvando…") : t("profile.save", "Salvar")}
+          </Button>
         </div>
       </div>
-    </div>
-  ) : undefined;
-
-
-  const nameEditor = editingName ? (
-    <div className="flex items-center justify-center gap-2 sm:justify-start">
-      <input
-        autoFocus
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") void saveName();
-          if (event.key === "Escape") setEditingName(false);
-        }}
-        className="auth-input !py-1.5 !text-base flex-1"
-      />
-      <button onClick={() => void saveName()} disabled={saving} className="icon-button small">
-        {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-      </button>
-      <button onClick={() => setEditingName(false)} className="icon-button small">
-        <X size={13} />
-      </button>
-    </div>
+    </form>
   ) : undefined;
 
   return (
@@ -615,7 +752,7 @@ export default function PerfilPage() {
             hasCustomBanner={hasBanner}
             bannerImageUrl={bannerImageUrl}
             role={profileData?.role ?? dbUser?.role ?? dashboard?.user?.role}
-            isPremium={Boolean(profileData?.isPremium ?? dbUser?.isPremium)}
+            isPremium={isPremium}
             showPremiumBadge={showPremiumBadge}
             top1GlobalCount={top1GlobalCount}
             xp={xp}
@@ -634,15 +771,12 @@ export default function PerfilPage() {
             onAvatarUpload={uploadPhoto}
             onEditBanner={() => bannerFileRef.current?.click()}
             bannerSaving={bannerSaving}
-            nameEditor={nameEditor}
-            onStartEditName={startEdit}
-            savedMessage={saved ? t("profile.saved", "Salvo!") : undefined}
-            nameError={nameError}
-            bannerError={bannerError}
+            onStartEditProfile={startEditProfile}
+            isEditingProfile={editingProfile}
+            profileEditor={profileEditor}
             bio={profileData?.bio}
-            bioEditor={bioEditor}
-            onStartEditBio={startEditBio}
-            bioError={bioError}
+            savedMessage={saved ? t("profile.saved", "Salvo!") : undefined}
+            bannerError={bannerError}
           />
           {showPremiumCelebration && (
             <PremiumCelebration

@@ -15,6 +15,11 @@
 
 export const ORBIT_TAU = Math.PI * 2;
 
+/** Number of calendar days in `year` (365 or 366 for leap years). */
+export function daysInYear(year: number): number {
+  return Math.round((Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 86_400_000);
+}
+
 /** Quick-add category chips in the orbit panel (mapped to plan categories upstream). */
 export type OrbitChip = "marco" | "evento" | "tarefa";
 

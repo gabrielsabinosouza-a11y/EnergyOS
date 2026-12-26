@@ -76,6 +76,21 @@ export function parseMessage(value: unknown, field = "Mensagem"): string {
 }
 
 export const BIO_MAX_LENGTH = 100;
+export const USERNAME_MAX_LENGTH = 20;
+const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
+
+/**
+ * Normaliza e valida o username público: minúsculas, 3–20 caracteres
+ * (letras, números ou _). Aceita um "@" inicial por conveniência.
+ */
+export function parseUsername(value: unknown): string {
+  if (typeof value !== "string") throw new ValidationError("Username inválido.");
+  const normalized = value.trim().replace(/^@+/, "").toLowerCase();
+  if (!USERNAME_PATTERN.test(normalized)) {
+    throw new ValidationError("Username deve ter 3–20 caracteres (letras, números ou _).");
+  }
+  return normalized;
+}
 
 /**
  * Valida e normaliza a bio do perfil: texto simples, sem HTML/controles.

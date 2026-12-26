@@ -41,6 +41,7 @@ import { RewardClaimModal } from "@/components/reward-claim-modal";
 import { PLANNER_TASK_REWARD } from "@/lib/daily-limits";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { scheduleReminder, createPermissionPromptHandler } from "@/lib/notifications";
+import { checkYearRollover, nextRolloverDelay } from "@/lib/planning/year-rollover";
 
 // Three.js is heavy — only downloaded when the user opens the "Ano" view.
 function YearLoadingFallback() {
@@ -175,8 +176,9 @@ export default function PlanningPage() {
   const { t } = useLanguage();
   const [view, setView] = useState<View>("week");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const planningDate = selectedDate ?? "2026-01-05";
+  const planningDate = selectedDate ?? todayIso();
   const dateReady = selectedDate !== null;
+  const observedYearRef = useRef<number | null>(null);
   const [tasks, setTasks] = useState<WeeklyPlanItem[]>([]);
   const tasksRef = useRef(tasks);
   const mutationVersion = useRef(0);
@@ -325,6 +327,52 @@ export default function PlanningPage() {
     const timer = window.setTimeout(() => setSelectedDate(todayIso()), 0);
     return () => window.clearTimeout(timer);
   }, [selectedDate]);
+
+  // Year rollover: at local Jan 1 00:00 the Year view switches to the new year
+  // and centers on Jan 1. A timer handles visible tabs; visibility/focus checks
+  // recover a missed boundary when a hidden tab resumes. The ref guarantees the
+  // reset runs once per year change and never overrides manual navigation later.
+  useEffect(() => {
+    let timeout: number | undefined;
+
+    const check = () => {
+      const result = checkYearRollover({
+        now: new Date(),
+        observedYear: observedYearRef.current,
+      });
+      observedYearRef.current = result.nextObservedYear;
+      if (result.resetTo) setSelectedDate(result.resetTo);
+    };
+
+    const schedule = () => {
+      if (timeout !== undefined) window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => {
+        check();
+        schedule();
+      }, nextRolloverDelay(new Date()));
+    };
+
+    check();
+    schedule();
+
+    const onVisibilityChange = () => {
+      if (document.hidden) return;
+      check();
+      schedule();
+    };
+    const onFocus = () => {
+      check();
+      schedule();
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      if (timeout !== undefined) window.clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
 
   useEffect(() => {
     if (!user) return;

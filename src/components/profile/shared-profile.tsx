@@ -23,6 +23,8 @@ import { PremiumCelebration } from "@/components/premium-celebration";
 
 const FEATURED_SIZE = 92;
 const GRID_SIZE = 104;
+const PROFILE_META_CLASS =
+  "max-w-full text-center text-xs font-normal leading-4 text-[var(--text-muted)] [overflow-wrap:anywhere] sm:text-left";
 
 export { formatFocusMinutes };
 
@@ -62,15 +64,12 @@ export interface ProfileHeaderProps {
   onAvatarUpload?: (file: File) => Promise<void>;
   onEditBanner?: () => void;
   bannerSaving?: boolean;
-  nameEditor?: ReactNode;
-  onStartEditName?: () => void;
+  onStartEditProfile?: () => void;
+  isEditingProfile?: boolean;
+  profileEditor?: ReactNode;
   bio?: string | null;
-  bioEditor?: ReactNode;
-  onStartEditBio?: () => void;
   savedMessage?: string;
-  nameError?: string;
   bannerError?: string;
-  bioError?: string;
 }
 
 export function ProfileHeader({
@@ -96,19 +95,14 @@ export function ProfileHeader({
   onAvatarUpload,
   onEditBanner,
   bannerSaving = false,
-  nameEditor,
-  onStartEditName,
+  onStartEditProfile,
+  isEditingProfile = false,
+  profileEditor,
   bio,
-  bioEditor,
-  onStartEditBio,
   savedMessage,
-  nameError,
   bannerError,
-  bioError,
 }: ProfileHeaderProps) {
   const { t } = useLanguage();
-  const isEditingBio = bioEditor !== undefined;
-  const isEditingName = nameEditor !== undefined;
   const trimmedBio = bio?.trim() ?? "";
 
   return (
@@ -146,11 +140,11 @@ export function ProfileHeader({
 
       <div className={`relative z-[1] p-6 sm:p-8 ${hasCustomBanner ? "pt-0" : ""}`}>
         <div
-          className={`grid grid-cols-1 gap-6 text-center md:grid-cols-[minmax(0,1fr)_clamp(280px,30%,360px)] md:items-stretch md:gap-8 md:text-left ${
+          className={`grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,1fr)_clamp(280px,30%,360px)] md:gap-8 ${
             hasCustomBanner ? "-mt-11 pt-5 md:-mt-12 md:pt-6" : ""
           }`}
         >
-          <div className="flex min-w-0 flex-col items-center gap-4 md:flex-row md:items-start md:gap-5">
+          <div className="flex min-w-0 flex-col items-center gap-3 sm:flex-row sm:items-start sm:gap-4 md:gap-5">
             <div className="relative z-10 shrink-0 self-start">
               {isOwner && onAvatarUpload ? (
                 <AvatarUploader
@@ -170,89 +164,90 @@ export function ProfileHeader({
               )}
             </div>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 sm:justify-start">
-                {nameEditor ?? (
-                  <h2 className="min-w-0 font-display text-2xl tracking-[-0.03em] [overflow-wrap:anywhere]">
-                    {displayName}
-                  </h2>
-                )}
+            <div className="flex w-full min-w-0 flex-1 flex-col items-center sm:items-start">
+              <div className="flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 sm:justify-start">
+                <h2 className="min-w-0 max-w-full font-display text-2xl tracking-[-0.03em] [overflow-wrap:anywhere]">
+                  {displayName}
+                </h2>
                 {top1GlobalCount > 0 && <Top1Badge count={top1GlobalCount} />}
                 <ProfileRoleBadge role={role} username={username} />
                 {isPremium && showPremiumBadge && <PremiumBadge />}
-                {isOwner && !isEditingName && onStartEditName && (
+                {isOwner && !isEditingProfile && onStartEditProfile && (
                   <button
                     type="button"
-                    onClick={onStartEditName}
+                    onClick={onStartEditProfile}
                     className="icon-button small !h-7 !w-7"
-                    aria-label="Editar nome"
+                    aria-label={t("profile.editProfile", "Editar perfil")}
                   >
                     <Pencil size={12} />
                   </button>
                 )}
               </div>
-              {username && <p className="mt-0.5 max-w-full truncate text-xs text-[var(--text-muted)]">@{username}</p>}
-<p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {formatMemberSince(createdAt)}</p>
-              {isPremium ? (
-                <div className="mt-2 flex w-full flex-col items-center gap-1 sm:items-start">
-                  {isOwner ? (
-                    isEditingBio ? (
-                      bioEditor
-                    ) : (
-                      <div className="flex max-w-full items-start justify-center gap-2 sm:justify-start">
+              <div className="mt-0.5 flex w-full min-w-0 flex-col items-center gap-0.5 sm:items-start">
+                {username && (
+                  <p className={PROFILE_META_CLASS}>
+                    @{username}
+                  </p>
+                )}
+                <p className={PROFILE_META_CLASS}>
+                  {t("profile.fields.memberSince", "Membro desde")} {formatMemberSince(createdAt)}
+                </p>
+                {!(isEditingProfile && profileEditor) && (
+                  isOwner && !isPremium ? (
+                    <Link
+                      href="/premium"
+                      className={`${PROFILE_META_CLASS} inline-flex items-center justify-center gap-1.5 transition hover:text-[var(--accent)] sm:justify-start`}
+                    >
+                      <Lock size={11} aria-hidden className="shrink-0" />
+                      <span className="min-w-0">{t("profile.bioLocked", "Bio is a Premium feature")}</span>
+                    </Link>
+                  ) : isOwner ? (
+                    onStartEditProfile ? (
+                      <p className={`${PROFILE_META_CLASS} w-full`}>
                         <button
                           type="button"
-                          onClick={onStartEditBio}
-                          disabled={!onStartEditBio}
-                          className="max-w-full whitespace-pre-line text-left text-sm text-[var(--text-secondary)] transition hover:text-[var(--text)] disabled:cursor-default [overflow-wrap:anywhere]"
+                          onClick={onStartEditProfile}
+                          className="block w-full whitespace-pre-line text-center text-inherit transition hover:text-[var(--text)] [overflow-wrap:anywhere] sm:text-left"
                         >
                           {trimmedBio || t("profile.bioEmpty", "Adicione uma bio ao seu perfil.")}
                         </button>
-                        {!isEditingBio && onStartEditBio && (
-                          <button
-                            type="button"
-                            onClick={onStartEditBio}
-                            className="icon-button small !h-6 !w-6 shrink-0"
-                            aria-label={t("profile.editBio", "Editar bio")}
-                          >
-                            <Pencil size={11} />
-                          </button>
-                        )}
-                      </div>
+                      </p>
+                    ) : (
+                      <p className={`${PROFILE_META_CLASS} whitespace-pre-line`}>
+                        {trimmedBio || t("profile.bioEmpty", "Adicione uma bio ao seu perfil.")}
+                      </p>
                     )
-                  ) : trimmedBio ? (
-                    <p className="max-w-full whitespace-pre-line text-sm text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+                  ) : isPremium && trimmedBio ? (
+                    <p className={`${PROFILE_META_CLASS} whitespace-pre-line`}>
                       {trimmedBio}
                     </p>
-                  ) : null}
-                </div>
-              ) : isOwner ? (
-                <Link
-                  href="/premium"
-                  className="mt-2 inline-flex items-center gap-1.5 self-center text-xs text-[var(--text-muted)] transition hover:text-[var(--accent)] sm:self-start"
-                >
-                  <Lock size={11} aria-hidden />
-                  {t("profile.bioLocked", "Bio is a Premium feature")}
-                </Link>
-              ) : null}
-              {bioError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{bioError}</p>}
-              {savedMessage && <p className="mt-1 text-xs text-[var(--accent)]">{savedMessage}</p>}
-              {nameError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{nameError}</p>}
+                  ) : null
+                )}
+              </div>
+              {savedMessage && <p className="mt-1 text-xs text-[var(--accent)]" role="status">{savedMessage}</p>}
               {bannerError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{bannerError}</p>}
             </div>
           </div>
 
-          <RankBadge
-            isOwner={isOwner}
-            xp={xp}
-            unlockedAchievements={unlockedAchievements}
-            totalAchievements={totalAchievements}
-            loading={loadingRank}
-            maxRankTier={maxRankTier}
-            seenRankTier={seenRankTier}
-            onMarkRankSeen={onMarkRankSeen}
-          />
+          <div className="w-full min-w-0 self-start">
+            <RankBadge
+              isOwner={isOwner}
+              xp={xp}
+              unlockedAchievements={unlockedAchievements}
+              totalAchievements={totalAchievements}
+              loading={loadingRank}
+              maxRankTier={maxRankTier}
+              seenRankTier={seenRankTier}
+              onMarkRankSeen={onMarkRankSeen}
+            />
+          </div>
         </div>
+
+        {isEditingProfile && profileEditor && (
+          <div className="mt-5 w-full min-w-0 border-t border-white/[0.06] pt-5">
+            {profileEditor}
+          </div>
+        )}
       </div>
     </motion.section>
   );

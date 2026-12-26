@@ -18,6 +18,11 @@ export interface NormalizedKiwifyEvent {
   startedAt: Date | null;
   nextBillingAt: Date | null;
   accessUntil: Date | null;
+  /** order_amount in minor units (cents) — verify against a real payload. */
+  amountCents: number | null;
+  currency: string | null;
+  /** Billing frequency when the product maps to one (monthly/annual today). */
+  frequency: PremiumPlan | null;
   raw: JsonRecord;
 }
 
@@ -25,8 +30,19 @@ export function canApplyKiwifyStatusTransition(
   current: SubscriptionStatus | null,
   incoming: SubscriptionStatus,
 ): boolean {
-  if (current === "ended") return incoming === "ended";
-  if (current === "canceled") return incoming === "canceled" || incoming === "ended";
+  // Terminal states never grant access again — a late/old event must not
+  // resurrect a refunded, charged-back or ended subscription. Refund and
+  // chargeback are sticky: a later generic "ended" must not downgrade them.
+  if (current === "refunded" || current === "charged_back") {
+    return incoming === "refunded" || incoming === "charged_back";
+  }
+  if (current === "ended") {
+    return incoming === "ended" || incoming === "refunded" || incoming === "charged_back";
+  }
+  if (current === "canceled") {
+    return incoming === "canceled" || incoming === "ended"
+      || incoming === "refunded" || incoming === "charged_back";
+  }
   return true;
 }
 
@@ -123,15 +139,19 @@ export function normalizeKiwifyEvent(
       status = "late";
       break;
     case "subscription_canceled":
-      status = paymentStatus === "refunded"
-        || paymentStatus === "chargedback"
+      status = paymentStatus === "refunded" || paymentStatus === "chargedback"
         || paymentStatus === "chargeback"
-        ? "ended"
+        ? "refunded"
         : "canceled";
       break;
     case "order_refunded":
+      status = "refunded";
+      break;
     case "chargeback":
-      status = "ended";
+      status = "charged_back";
+      break;
+    case "subscription_plan_changed":
+      // Informational: updates plan/frequency below; access unchanged.
       break;
     case "pix_created":
     case "billet_created":
@@ -167,6 +187,21 @@ export function normalizeKiwifyEvent(
     startedAt: date(subscription?.start_date),
     nextBillingAt: date(subscription?.next_payment),
     accessUntil: date(customerAccess?.access_until) ?? date(subscription?.next_payment),
+    amountCents: amountCents(payload),
+    currency: string(payload.order_currency) ?? string(payload.currency)?.toUpperCase() ?? null,
+    frequency: plan,
     raw: payload,
   };
+}
+
+/**
+ * Kiwify sends order_amount in minor units (cents). Accepts the documented
+ * field names; returns null when absent or non-numeric.
+ */
+function amountCents(payload: JsonRecord): number | null {
+  const raw = payload.order_amount ?? payload.order_total ?? payload.amount;
+  const n = typeof raw === "number" ? raw
+    : typeof raw === "string" && raw.trim() ? Number(raw.replace(",", "."))
+    : NaN;
+  return Number.isFinite(n) ? Math.round(n) : null;
 }

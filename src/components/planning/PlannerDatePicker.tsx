@@ -46,13 +46,13 @@ export function PlannerDatePicker({
   const [open, setOpen] = useState(false);
   // `null` = o calendário segue a data selecionada; um valor = mês navegado.
   const [monthOverride, setMonthOverride] = useState<string | null>(null);
-  const [activeDate, setActiveDate] = useState(value ?? "2026-01-05");
+  const [activeDate, setActiveDate] = useState<string>(() => value ?? todayIso());
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const reduced = useReducedMotion();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const dayRefs = useRef(new Map<string, HTMLButtonElement>());
-  const month = monthOverride ?? value ?? today ?? "2026-01-05";
+  const month = monthOverride ?? value ?? today ?? todayIso();
   const { year, month: monthNumber } = parseIsoKey(month);
   const monthDates = buildMonthGrid(year, monthNumber);
   const hasDate = Boolean(value);

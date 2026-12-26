@@ -1108,8 +1108,15 @@
       "imageTooBig": "Escolha uma imagem de até 5 MB.",
       "nameUpdate": "Não foi possível atualizar o nome.",
       "bioTooLong": "A bio pode ter no máximo 100 caracteres.",
+      "bioInvalid": "A bio deve conter apenas texto simples.",
       "bioUpdate": "Não foi possível atualizar a bio.",
-      "bioPremiumOnly": "Somente usuários Premium podem editar a bio."
+      "bioPremiumOnly": "Somente usuários Premium podem editar a bio.",
+      "nameRequired": "Informe um nome.",
+      "nameTooLong": "O nome pode ter no máximo 200 caracteres.",
+      "usernameRequired": "Informe um nome de usuário.",
+      "usernameInvalid": "Use de 3 a 20 letras, números ou _.",
+      "usernameTaken": "Este nome de usuário já está em uso.",
+      "profileUpdate": "Não foi possível atualizar o perfil."
     },
     "toasts": {
       "featuredNotSaved": "Destaques não salvos",
@@ -1128,6 +1135,7 @@
       "progress": "Progresso"
     },
     "fields": {
+      "name": "Nome",
       "username": "Nome de usuário",
       "memberSince": "Membro desde",
       "email": "E-mail"
@@ -1144,6 +1152,10 @@
     "bioSaving": "Salvando…",
     "bioCancel": "Cancelar",
     "editBio": "Editar bio",
+    "editProfile": "Editar perfil",
+    "save": "Salvar",
+    "saving": "Salvando…",
+    "cancel": "Cancelar",
     "bioLocked": "A bio é um recurso Premium",
     "addFriend": "Adicionar amigo",
     "requestSent": "Pedido enviado",
