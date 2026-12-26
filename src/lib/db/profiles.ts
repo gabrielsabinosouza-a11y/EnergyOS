@@ -1,7 +1,7 @@
 import pool from "../db";
 import type { User } from "@/types";
-import { NotFoundError } from "../errors";
-import { parseProfileId, parseTitle, ValidationError } from "./validation";
+import { ForbiddenError, NotFoundError } from "../errors";
+import { parseBio, parseProfileId, parseTitle, ValidationError } from "./validation";
 import { getPremiumStreak, isPremiumUser } from "./subscriptions";
 import { MAX_FEATURED_ACHIEVEMENTS } from "@/lib/profile-highlights";
 
@@ -330,24 +330,25 @@ export async function getAccountGate(profileId: string): Promise<AccountGate> {
   };
 }
 
-export async function updateBio(profileId: string, bio: string, requirePremium = true): Promise<User> {
+export async function updateBio(profileId: string, bio: string): Promise<User> {
   parseProfileId(profileId);
-  const trimmed = bio.trim();
-  if (trimmed.length > 100) throw new ValidationError("Bio não pode exceder 100 caracteres.");
-  // Reject write if user isn't Premium
-  if (requirePremium) {
-    const user = await getProfile(profileId);
-    if (!user.isPremium) throw new ValidationError("Somente usuários Premium podem editar a bio.");
+  const cleanBio = parseBio(bio);
+  const exists = await pool.query<{ id: string }>(
+    `select id from profiles where id = $1`,
+    [profileId],
+  );
+  if (!exists.rows[0]) throw new NotFoundError("Perfil não encontrado.");
+  if (!(await isPremiumUser(profileId))) {
+    throw new ForbiddenError("Somente usuários Premium podem editar a bio.");
   }
-  // Sanitize: remove any HTML/script tags by escaping
-  const sanitized = trimmed.replace(/[<>"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
+  // Atualiza apenas a coluna bio — nenhum outro campo do perfil é tocado.
   const result = await pool.query<ProfileRow>(
     `update profiles set bio = $2 where id = $1
      returning ${PROFILE_COLUMNS}`,
-    [profileId, sanitized || null],
+    [profileId, cleanBio],
   );
   if (!result.rows[0]) throw new NotFoundError("Perfil não encontrado.");
-  return mapToUser(result.rows[0]);
+  return { ...mapToUser(result.rows[0]), isPremium: true };
 }
 /**
  * Sincroniza profiles.premium_since com o início da sequência Premium atual

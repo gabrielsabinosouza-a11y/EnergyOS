@@ -8,6 +8,8 @@ create table if not exists profiles (
 );
 alter table profiles add column if not exists times_top_1_global integer not null default 0;
 alter table profiles add column if not exists last_top_1_global_week date;
+-- Profile bio (Premium feature). Kept idempotent for databases created from
+-- an older schema snapshot; see migrations/2026-12-26-profile-bio.sql.
 alter table profiles add column if not exists bio text check (length(bio) <= 100);
 
 -- ── Unified category system (metas + tarefas + Kanban + plano semanal) ──────

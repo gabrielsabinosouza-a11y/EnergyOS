@@ -8,12 +8,14 @@ import { AppExtras } from "./app-extras";
 import { RewardNotificationStack } from "./reward-notification-stack";
 import { NotificationCenter } from "./notification-center";
 import { FocusRoomWidget } from "./focus-room-widget";
+import { PremiumAdProvider } from "./premium-ad/premium-ad-provider";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const reduced = useReducedMotion();
 
   return (
+    <PremiumAdProvider>
     <div className="min-h-screen theme-bg">
       <AppExtras />
       <RewardNotificationStack />
@@ -42,5 +44,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </div>
     </div>
+    </PremiumAdProvider>
   );
 }

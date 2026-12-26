@@ -289,6 +289,7 @@ export default function FriendProfilePage() {
             bannerImageUrl={profile.bannerImageUrl}
             role={profile.role}
             isPremium={profile.isPremium}
+            bio={profile.isPremium ? profile.bio : undefined}
             top1GlobalCount={profile.timesTop1Global ?? 0}
             xp={profile.xp ?? null}
             unlockedAchievements={unlocked.length}

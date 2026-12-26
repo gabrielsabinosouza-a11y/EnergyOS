@@ -75,6 +75,26 @@ export function parseMessage(value: unknown, field = "Mensagem"): string {
   return trimmed;
 }
 
+export const BIO_MAX_LENGTH = 100;
+
+/**
+ * Valida e normaliza a bio do perfil: texto simples, sem HTML/controles.
+ * Retorna null quando vazia (limpar a bio), ou o texto já trimado.
+ */
+export function parseBio(value: unknown): string | null {
+  if (typeof value !== "string") throw new ValidationError("Bio inválida.");
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > BIO_MAX_LENGTH) {
+    throw new ValidationError(`Bio não pode exceder ${BIO_MAX_LENGTH} caracteres.`);
+  }
+  // Plain text: rejeita tags/ângulos e caracteres de controle (mantém \n e \t).
+  if (/[<>]/.test(trimmed) || /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(trimmed)) {
+    throw new ValidationError("Bio deve conter apenas texto simples.");
+  }
+  return trimmed;
+}
+
 export function parseEnum<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
   if (typeof value !== "string" || !(allowed as readonly string[]).includes(value)) {
     throw new ValidationError(`${field} inválido. Valores aceitos: ${allowed.join(", ")}.`);

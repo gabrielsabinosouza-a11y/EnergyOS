@@ -129,6 +129,11 @@ export function ProfileModal({ profileId, onClose }: ProfileModalProps) {
                   {profile.username && (
                     <p className="text-xs text-[var(--text-faint)]">@{profile.username}</p>
                   )}
+                  {profile.isPremium && profile.bio?.trim() && (
+                    <p className="mt-2 whitespace-pre-line text-xs text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+                      {profile.bio.trim()}
+                    </p>
+                  )}
                 </div>
               </motion.div>
 

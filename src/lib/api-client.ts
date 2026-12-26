@@ -284,11 +284,10 @@ export const api = {
 
   // Check-ins
 
-  updateBio: (bio: string, requirePremium = true) =>
+  updateBio: (bio: string) =>
     request<{ user: User }>("/api/profile", {
       method: "PATCH",
       body: JSON.stringify({ bio }),
-      requirePremium,
     }),
   getCheckins: (from?: string, to?: string) => {
     const params = new URLSearchParams();

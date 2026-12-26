@@ -18,15 +18,18 @@ export async function PATCH(request: NextRequest) {
   return handleRoute(request, async () => {
     const { profileId, displayName, email } = await requireAuth(request);
     const body = assertObject(await readJsonBody(request));
+    // Bio é salva isoladamente: não passa pelo upsert para não tocar em
+    // nenhum outro campo do perfil (displayName, email, foto etc.).
+    if (body.bio !== undefined) {
+      if (typeof body.bio !== "string") throw new ValidationError("Bio inválida.");
+      return jsonOk({ user: await updateBio(profileId, body.bio) });
+    }
     await upsertAndGetProfile(profileId, displayName === null ? undefined : displayName, email === null ? undefined : email);
     if (body.photoUrl !== undefined) {
       return jsonOk({ user: await updatePhotoUrl(profileId, String(body.photoUrl)) });
     }
     if (body.displayName !== undefined) {
       return jsonOk({ user: await updateDisplayName(profileId, parseTitle(body.displayName, "Nome")) });
-    }
-    if (body.bio !== undefined) {
-      return jsonOk({ user: await updateBio(profileId, String(body.bio)) });
     }
     if (body.featuredAchievements !== undefined) {
       if (!Array.isArray(body.featuredAchievements) || body.featuredAchievements.some((id) => typeof id !== "string")) {

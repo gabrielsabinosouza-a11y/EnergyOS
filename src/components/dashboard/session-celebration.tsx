@@ -19,6 +19,7 @@ import { formatDurationPt } from "@/lib/design-tokens";
 import { DUR, EASE, SPRING } from "@/lib/design-tokens";
 import { preloadAuraStageImages } from "@/lib/aura-images";
 import { ENERGY_CONFIGS, type EnergyType } from "@/lib/energy-assets";
+import { usePremiumAd } from "@/components/premium-ad/premium-ad-provider";
 
 const COIN_SRC = "/coin/coins.png";
 
@@ -55,6 +56,7 @@ export function SessionCelebration({
   onDone: () => void;
 }) {
   const reduced = useReducedMotion() ?? false;
+  const { showAd } = usePremiumAd();
   const [phase, setPhase] = useState<Phase>("finish");
   const [coins, setCoins] = useState<FlyingCoin[]>([]);
   const landedRef = useRef(0);
@@ -393,7 +395,11 @@ export function SessionCelebration({
               <motion.button
                 ref={collectBtnRef}
                 whileTap={{ scale: 0.97 }}
-                onClick={startCollect}
+                onClick={() => {
+                  // Free users see the Premium self-promo first; the coin
+                  // flight only starts after the ad closes (or is skipped).
+                  void (async () => { await showAd(); startCollect(); })();
+                }}
                 className="rounded-full px-8 py-3 text-sm font-bold text-[var(--bg-primary)] transition-shadow hover:shadow-[0_0_36px_-6px_var(--accent-glow)]"
                 style={{
                   background: `linear-gradient(135deg, ${accentColor}, color-mix(in srgb, ${accentColor} 70%, #ffb86b))`,

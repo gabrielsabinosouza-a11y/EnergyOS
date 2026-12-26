@@ -2,8 +2,10 @@
 
 import { useState, type ReactNode } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { motion } from "framer-motion";
-import { Camera, Pencil, Timer, Trophy } from "lucide-react";
+import { Camera, Lock, Pencil, Timer, Trophy } from "lucide-react";
+import { useLanguage } from "@/lib/language-context";
 import { AvatarUploader, AvatarWithFrame } from "@/components/avatar";
 import { ProfileBanner } from "@/components/profile-banner";
 import { LevelCard } from "@/components/profile/level-card";
@@ -46,6 +48,7 @@ export interface ProfileHeaderProps {
   bannerImageUrl?: string | null;
   role?: string | null;
   isPremium?: boolean;
+  showPremiumBadge?: boolean;
   top1GlobalCount: number;
   xp: UserXP | null;
   unlockedAchievements: number;
@@ -81,6 +84,7 @@ export function ProfileHeader({
   bannerImageUrl,
   role,
   isPremium,
+  showPremiumBadge = true,
   top1GlobalCount,
   xp,
   unlockedAchievements,
@@ -102,8 +106,10 @@ export function ProfileHeader({
   bannerError,
   bioError,
 }: ProfileHeaderProps) {
+  const { t } = useLanguage();
   const isEditingBio = bioEditor !== undefined;
   const isEditingName = nameEditor !== undefined;
+  const trimmedBio = bio?.trim() ?? "";
 
   return (
     <motion.section
@@ -173,7 +179,7 @@ export function ProfileHeader({
                 )}
                 {top1GlobalCount > 0 && <Top1Badge count={top1GlobalCount} />}
                 <ProfileRoleBadge role={role} username={username} />
-                {isPremium && <PremiumBadge />}
+                {isPremium && showPremiumBadge && <PremiumBadge />}
                 {isOwner && !isEditingName && onStartEditName && (
                   <button
                     type="button"
@@ -187,27 +193,49 @@ export function ProfileHeader({
               </div>
               {username && <p className="mt-0.5 max-w-full truncate text-xs text-[var(--text-muted)]">@{username}</p>}
 <p className="mt-0.5 text-xs text-[var(--text-muted)]">Membro desde {formatMemberSince(createdAt)}</p>
-              {isPremium && (
-                <div className="mt-2 flex items-start justify-center gap-2 sm:justify-start">
-                  {bioEditor ?? (
-                    <p className="max-w-full text-sm text-[var(--text-secondary)] [overflow-wrap:anywhere]">
-                      {bio || (isOwner ? "Adicione uma bio ao seu perfil." : "")}
+              {isPremium ? (
+                <div className="mt-2 flex w-full flex-col items-center gap-1 sm:items-start">
+                  {isOwner ? (
+                    isEditingBio ? (
+                      bioEditor
+                    ) : (
+                      <div className="flex max-w-full items-start justify-center gap-2 sm:justify-start">
+                        <button
+                          type="button"
+                          onClick={onStartEditBio}
+                          disabled={!onStartEditBio}
+                          className="max-w-full whitespace-pre-line text-left text-sm text-[var(--text-secondary)] transition hover:text-[var(--text)] disabled:cursor-default [overflow-wrap:anywhere]"
+                        >
+                          {trimmedBio || t("profile.bioEmpty", "Adicione uma bio ao seu perfil.")}
+                        </button>
+                        {!isEditingBio && onStartEditBio && (
+                          <button
+                            type="button"
+                            onClick={onStartEditBio}
+                            className="icon-button small !h-6 !w-6 shrink-0"
+                            aria-label={t("profile.editBio", "Editar bio")}
+                          >
+                            <Pencil size={11} />
+                          </button>
+                        )}
+                      </div>
+                    )
+                  ) : trimmedBio ? (
+                    <p className="max-w-full whitespace-pre-line text-sm text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+                      {trimmedBio}
                     </p>
-                  )}
-                  {isOwner && !isEditingBio && onStartEditBio && (
-                    <button
-                      type="button"
-                      onClick={onStartEditBio}
-                      className="icon-button small !h-6 !w-6 shrink-0"
-                      aria-label="Editar bio"
-                    >
-                      <Pencil size={11} />
-                    </button>
-                  )}
+                  ) : null}
                 </div>
-              )}
+              ) : isOwner ? (
+                <Link
+                  href="/premium"
+                  className="mt-2 inline-flex items-center gap-1.5 self-center text-xs text-[var(--text-muted)] transition hover:text-[var(--accent)] sm:self-start"
+                >
+                  <Lock size={11} aria-hidden />
+                  {t("profile.bioLocked", "Bio is a Premium feature")}
+                </Link>
+              ) : null}
               {bioError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{bioError}</p>}
-              {savedMessage && <p className="mt-1 text-xs text-[var(--accent)]">{savedMessage}</p>}
               {savedMessage && <p className="mt-1 text-xs text-[var(--accent)]">{savedMessage}</p>}
               {nameError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{nameError}</p>}
               {bannerError && <p className="mt-1 text-xs text-[var(--red)]" role="alert">{bannerError}</p>}

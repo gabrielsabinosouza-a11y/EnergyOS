@@ -33,6 +33,7 @@ import { HeaderPills } from "@/components/header-pills";
 import { useRewardNotifications } from "@/lib/reward-notification-context";
 import { useLanguage } from "@/lib/language-context";
 import { useProfile } from "@/lib/profile-context";
+import { usePremiumAd } from "@/components/premium-ad/premium-ad-provider";
 
 import type { Variants } from "framer-motion";
 
@@ -147,6 +148,7 @@ function DashboardContent() {
   // RecurringDailyTasks and the focus/kanban flows via DailyQuestsProvider.
   const { applyMetric, refresh: refreshQuests } = useDailyQuests();
   const { notifyReward } = useRewardNotifications();
+  const { showAd } = usePremiumAd();
   const [snapshot, setSnapshot] = useState<DashboardSnapshotResponse | null>(null);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [kanbanTasks, setKanbanTasks] = useState<KanbanTask[]>([]);
@@ -318,6 +320,10 @@ function DashboardContent() {
         15000,
         t("dashboard.checkinTimeout", "O check-in demorou demais. Tente novamente."),
       );
+      // Free users see the Premium self-promo after a successful save, before
+      // the reward UI. The server already credited the check-in — the ad only
+      // gates presentation, never the reward.
+      await showAd();
       setCheckinSaved(true);
       if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
         showSuccess(t("dashboard.checkinSavedRewards", "Check-in salvo!") + ` +${result.xpAwarded} XP · +${result.coinsAwarded} ${t("dashboard.coinsWord", "moedas")} 🌟`);

@@ -1106,7 +1106,10 @@
       "featuredSave": "Não foi possível salvar os destaques.",
       "bannerUpload": "Não foi possível enviar o banner.",
       "imageTooBig": "Escolha uma imagem de até 5 MB.",
-      "nameUpdate": "Não foi possível atualizar o nome."
+      "nameUpdate": "Não foi possível atualizar o nome.",
+      "bioTooLong": "A bio pode ter no máximo 100 caracteres.",
+      "bioUpdate": "Não foi possível atualizar a bio.",
+      "bioPremiumOnly": "Somente usuários Premium podem editar a bio."
     },
     "toasts": {
       "featuredNotSaved": "Destaques não salvos",
@@ -1134,6 +1137,14 @@
       "focus": "Foco",
       "sleep": "Sono"
     },
+    "bioEmpty": "Adicione uma bio ao seu perfil.",
+    "bioPlaceholder": "Fale um pouco sobre você…",
+    "bioLabel": "Bio",
+    "bioSave": "Salvar",
+    "bioSaving": "Salvando…",
+    "bioCancel": "Cancelar",
+    "editBio": "Editar bio",
+    "bioLocked": "A bio é um recurso Premium",
     "addFriend": "Adicionar amigo",
     "requestSent": "Pedido enviado",
     "sendMessage": "Enviar mensagem",

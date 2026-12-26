@@ -362,9 +362,10 @@ export async function getBasicPublicProfile(viewerId: string, targetId: string):
       current_streak: number | null;
       longest_streak: number | null;
       equipped_decoration_id: string | null;
+      bio: string | null;
     }>(
       `select id, display_name, username, photo_url, created_at,
-              current_streak, longest_streak, equipped_decoration_id
+              current_streak, longest_streak, equipped_decoration_id, bio
          from profiles where id = $1`,
       [otherId],
     ),
@@ -387,6 +388,7 @@ export async function getBasicPublicProfile(viewerId: string, targetId: string):
     featuredAchievementIds: [],
     featuredAchievements: [],
     isPremium,
+    bio: isPremium ? (profile.bio ?? undefined) : undefined,
     isFriend: false,
     isOwner: false,
   };

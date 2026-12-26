@@ -27,6 +27,7 @@ import { primeRecapSound, useRecapSound } from "@/lib/recap-sound";
 import { NEW_TIER_META, resolveNewTier } from "@/lib/league-new-meta";
 import type { NewLeagueTier } from "@/types";
 import { useAuthRedirect } from "@/lib/auth-context";
+import { usePremiumAd } from "@/components/premium-ad/premium-ad-provider";
 import { FinalRecapSurface } from "./recap-final-surface";
 import {
   ACCENT,
@@ -882,6 +883,7 @@ export function MonthlyRecapPremium({
   const [rewardToast, setRewardToast] = useState<{ amount: number; balance: number } | null>(null);
   const reduced = useReducedMotion();
   const { user } = useAuthRedirect({ ifGuest: "/" });
+  const { showAd } = usePremiumAd();
   const { enabled: soundEnabled, toggle: toggleSound, play: playSound } = useRecapSound();
 
   const monthLabel = formatMonth(recap.recapMonth);
@@ -1159,7 +1161,10 @@ export function MonthlyRecapPremium({
       <motion.button
         whileHover={reduced ? undefined : { scale: 1.01 }}
         whileTap={reduced ? undefined : { scale: 0.98 }}
-        onClick={() => { setCurrentSlide(0); setOpen(true); }}
+        onClick={() => {
+          // Free users see the Premium self-promo before the recap opens.
+          void (async () => { await showAd(); setCurrentSlide(0); setOpen(true); })();
+        }}
         className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-4 py-3.5 text-left transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface-hover)]"
       >
         <div

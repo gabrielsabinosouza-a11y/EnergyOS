@@ -9,6 +9,7 @@ import { AppShell } from "@/components/app-shell";
 import { Header } from "@/components/navigation";
 import { Modal } from "@/components/modal";
 import { api } from "@/lib/api-client";
+import { usePremiumAd } from "@/components/premium-ad/premium-ad-provider";
 import type { DashboardSnapshot } from "@/lib/api-client";
 import type { AchievementProgress, User } from "@/types";
 import { CoinIcon } from "@/components/coin-icon";
@@ -224,6 +225,7 @@ export default function PerfilPage() {
     updateDisplayName,
     updateProfileData,
   } = useProfile();
+  const { showAd } = usePremiumAd();
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -357,8 +359,9 @@ export default function PerfilPage() {
   }
 
   async function saveBio() {
+    if (savingBio) return;
     const trimmed = bio.trim();
-    if (trimmed === (profileData?.bio ?? "")) { setEditingBio(false); return; }
+    if (trimmed === (profileData?.bio ?? "")) { setEditingBio(false); setBioError(""); return; }
     if (trimmed.length > 100) {
       setBioError(t("profile.errors.bioTooLong", "A bio pode ter no máximo 100 caracteres."));
       return;
@@ -366,13 +369,19 @@ export default function PerfilPage() {
     setSavingBio(true);
     setBioError("");
     try {
-      await api.updateBio(trimmed);
-      updateProfileData((current) => current ? { ...current, bio: trimmed } : current);
+      const result = await api.updateBio(trimmed);
+      const savedBio = result.user?.bio ?? (trimmed || undefined);
+      updateProfileData((current) => current ? { ...current, bio: savedBio } : current);
       setSaved(true);
       setEditingBio(false);
       setTimeout(() => setSaved(false), 2000);
-    } catch {
-      setBioError(t("profile.errors.bioUpdate", "Não foi possível atualizar a bio."));
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      setBioError(
+        status === 403
+          ? t("profile.errors.bioPremiumOnly", "Somente usuários Premium podem editar a bio.")
+          : t("profile.errors.bioUpdate", "Não foi possível atualizar a bio."),
+      );
     } finally {
       setSavingBio(false);
     }
@@ -482,6 +491,9 @@ export default function PerfilPage() {
     setRecapSuccess("");
     try {
       const result = await api.generateRecap();
+      // Free users see the Premium self-promo after a successful generate,
+      // before the recap list updates. Server already saved the recap.
+      await showAd();
       if (result?.recap) {
         setRecaps((prev) => {
           const exists = prev.some((r) => r.recapMonth === result.recap.recapMonth);
@@ -503,28 +515,56 @@ export default function PerfilPage() {
     { icon: "bed", color: "#71d4ff", label: t("profile.metrics.sleep", "Sono"), kind: "sleep" as const, unit: "h" },
   ];
   const bioEditor = editingBio ? (
-    <div className="flex w-full flex-col items-center gap-1.5 sm:items-start">
-      <div className="flex w-full items-center gap-2">
-        <input
-          autoFocus
-          value={bio}
-          maxLength={100}
-          onChange={(event) => setBio(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void saveBio();
-            if (event.key === "Escape") setEditingBio(false);
-          }}
-          placeholder={t("profile.bioPlaceholder", "Fale um pouco sobre você…")}
-          className="auth-input !py-1.5 !text-sm flex-1"
-        />
-        <button onClick={() => void saveBio()} disabled={savingBio} className="icon-button small">
-          {savingBio ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-        </button>
-        <button onClick={() => setEditingBio(false)} className="icon-button small">
-          <X size={13} />
-        </button>
+    <div className="flex w-full max-w-md flex-col gap-1.5">
+      <textarea
+        autoFocus
+        value={bio}
+        maxLength={100}
+        rows={2}
+        disabled={savingBio}
+        onChange={(event) => setBio(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            void saveBio();
+          }
+          if (event.key === "Escape") {
+            event.preventDefault();
+            if (!savingBio) setEditingBio(false);
+          }
+        }}
+        placeholder={t("profile.bioPlaceholder", "Fale um pouco sobre você…")}
+        aria-label={t("profile.bioLabel", "Bio")}
+        className="auth-input min-h-[64px] w-full resize-none !py-1.5 !text-sm"
+      />
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] text-[var(--text-faint)]" aria-live="polite">{bio.length}/100</span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setEditingBio(false)}
+            disabled={savingBio}
+            className="icon-button small !h-7 !px-2 !text-[11px] disabled:opacity-50"
+          >
+            {t("profile.bioCancel", "Cancelar")}
+          </button>
+          <button
+            type="button"
+            onClick={() => void saveBio()}
+            disabled={savingBio}
+            className="primary-button !px-3 !py-1.5 !text-[11px] disabled:opacity-50"
+          >
+            {savingBio ? (
+              <>
+                <Loader2 size={12} className="animate-spin" />
+                {t("profile.bioSaving", "Salvando…")}
+              </>
+            ) : (
+              t("profile.bioSave", "Salvar")
+            )}
+          </button>
+        </div>
       </div>
-      <span className="self-end text-[10px] text-[var(--text-faint)]">{bio.length}/100</span>
     </div>
   ) : undefined;
 
@@ -575,7 +615,8 @@ export default function PerfilPage() {
             hasCustomBanner={hasBanner}
             bannerImageUrl={bannerImageUrl}
             role={profileData?.role ?? dbUser?.role ?? dashboard?.user?.role}
-            isPremium={Boolean((profileData?.isPremium ?? dbUser?.isPremium) && showPremiumBadge)}
+            isPremium={Boolean(profileData?.isPremium ?? dbUser?.isPremium)}
+            showPremiumBadge={showPremiumBadge}
             top1GlobalCount={top1GlobalCount}
             xp={xp}
             unlockedAchievements={unlocked.length}
@@ -600,6 +641,7 @@ export default function PerfilPage() {
             bannerError={bannerError}
             bio={profileData?.bio}
             bioEditor={bioEditor}
+            onStartEditBio={startEditBio}
             bioError={bioError}
           />
           {showPremiumCelebration && (

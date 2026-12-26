@@ -1106,7 +1106,10 @@
       "featuredSave": "No se pudieron guardar los destacados.",
       "bannerUpload": "No se pudo subir el banner.",
       "imageTooBig": "Elige una imagen de hasta 5 MB.",
-      "nameUpdate": "No se pudo actualizar el nombre."
+      "nameUpdate": "No se pudo actualizar el nombre.",
+      "bioTooLong": "La bio puede tener como máximo 100 caracteres.",
+      "bioUpdate": "No se pudo actualizar la bio.",
+      "bioPremiumOnly": "Solo los usuarios Premium pueden editar su bio."
     },
     "toasts": {
       "featuredNotSaved": "Destacados no guardados",
@@ -1134,6 +1137,14 @@
       "focus": "Enfoque",
       "sleep": "Sueño"
     },
+    "bioEmpty": "Añade una bio a tu perfil.",
+    "bioPlaceholder": "Cuéntanos un poco sobre ti…",
+    "bioLabel": "Bio",
+    "bioSave": "Guardar",
+    "bioSaving": "Guardando…",
+    "bioCancel": "Cancelar",
+    "editBio": "Editar bio",
+    "bioLocked": "La bio es una función Premium",
     "addFriend": "Añadir amigo",
     "requestSent": "Solicitud enviada",
     "sendMessage": "Enviar mensaje",

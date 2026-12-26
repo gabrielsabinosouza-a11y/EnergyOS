@@ -69,7 +69,8 @@ export async function getProfileData(profileId: string): Promise<ProfileData> {
     maxRankTier: user.maxRankTier ?? 1,
     seenRankTier: user.seenRankTier ?? 1,
     isPremium: user.isPremium ?? false,
-    bio: user.bio,
+    // Bio é um benefício Premium: ao expirar, fica oculta sem apagar o dado.
+    bio: user.isPremium ? user.bio : undefined,
     maxPremiumSinceTier,
     seenPremiumSinceTier: user.seenPremiumSinceTier ?? 0,
   };
