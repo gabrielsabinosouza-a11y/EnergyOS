@@ -10,8 +10,9 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useReducedMotion } from "framer-motion";
-import { Minus, Mountain, Plane, Plus, RotateCcw, Sparkles } from "lucide-react";import { getActiveSeason } from "@/config/seasons";
+import { Maximize2, Minimize2, Minus, Mountain, Plane, Plus, RotateCcw, Sparkles } from "lucide-react";import { getActiveSeason } from "@/config/seasons";
 import { ENERGY_CONFIGS, isGardenDead, mapGrowthStageToEnergyStage, type EnergyType } from "@/lib/energy-assets";
 import { energyStageToAuraStage, auraStageImageCandidates } from "@/lib/aura-images";
 import { IsometricGarden } from "@/components/isometric-garden";
@@ -55,6 +56,8 @@ function hexToInt(hex: string | undefined): number {
 
 export function GardenIsland({ entries, allEntries, seed, onEntryClick, flyTarget }: GardenIslandProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const fsLayerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelLayerRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
@@ -65,6 +68,8 @@ export function GardenIsland({ entries, allEntries, seed, onEntryClick, flyTarge
   const [lowEffects, setLowEffects] = useState(false);
   const reduced = useReducedMotion() ?? false;
   const [hoveredId, setHoveredId] = useState<number | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const scrollYRef = useRef(0); // captured on entry, before the inline page shrinks
   const christmas = useMemo(() => getActiveSeason()?.id === "christmas", []);
 
   // Stable slots: order every energy ever planted oldest → newest; a tree's
@@ -86,6 +91,53 @@ export function GardenIsland({ entries, allEntries, seed, onEntryClick, flyTarge
     entryByIdRef.current = entryById;
     onEntryClickRef.current = onEntryClick;
   }, [entryById, onEntryClick]);
+
+  // Exit overlay-fullscreen on Esc (same as FocusRoom3D)
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFullscreen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullscreen]);
+
+  // Lock page scroll while the garden is fullscreen; restore the scroll
+  // position on exit. scrollYRef is captured in the toggle handler below —
+  // by the time this effect runs, the garden has left the page flow and the
+  // shrunken page has already clamped window.scrollY to a smaller maximum.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const node = containerRef.current;
+    const card = cardRef.current;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      // Put the garden node back first: restoring scroll against the
+      // garden-less page would just clamp to its (shorter) max scroll.
+      if (node && card && node.parentElement !== card) card.appendChild(node);
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.scrollTo(0, scrollYRef.current);
+      requestAnimationFrame(() => window.scrollTo(0, scrollYRef.current));
+    };
+  }, [fullscreen]);
+
+  // Move the garden node (canvas + WebGL context survive) into the body-level
+  // fullscreen layer. Plain DOM move — React keeps managing its children, and
+  // the engine's ResizeObserver on the container resizes the renderer while
+  // the camera angle/zoom (engine state) stay untouched. No scene rebuild.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const node = containerRef.current;
+    const layer = fsLayerRef.current;
+    const card = cardRef.current;
+    if (!node || !layer || !card) return;
+    layer.appendChild(node);
+    return () => {
+      if (node.parentElement !== card) card.appendChild(node);
+    };
+  }, [fullscreen]);
 
   const specs = useMemo<GardenTreeSpec[]>(() => {
     return entries.map((entry) => {
@@ -174,6 +226,11 @@ export function GardenIsland({ entries, allEntries, seed, onEntryClick, flyTarge
   const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
 
+  const onToggleFullscreen = () => {
+    if (!fullscreen) scrollYRef.current = window.scrollY;
+    setFullscreen((v) => !v);
+  };
+
   if (failed) {
     return (
       <div>
@@ -186,11 +243,17 @@ export function GardenIsland({ entries, allEntries, seed, onEntryClick, flyTarge
   }
 
   return (
-    <div
-      ref={containerRef}
-      className="panel relative overflow-hidden p-0"
-      style={{ height: "min(60svh, 560px)", minHeight: 360 }}
-    >
+    <>
+      <div ref={cardRef} className={fullscreen ? "invisible" : undefined}>
+        <div
+          ref={containerRef}
+          className="panel relative overflow-hidden p-0"
+          style={
+            fullscreen
+              ? { height: "100%", minHeight: 0, borderRadius: 0 }
+              : { height: "min(60svh, 560px)", minHeight: 360 }
+          }
+        >
       <canvas
         ref={canvasRef}
         tabIndex={0}
@@ -224,7 +287,17 @@ export function GardenIsland({ entries, allEntries, seed, onEntryClick, flyTarge
       </div>
 
       {/* controls */}
-      <div className="absolute right-3 top-3 flex flex-col gap-1.5">
+      <div
+        className="absolute right-3 top-3 flex flex-col gap-1.5"
+        style={
+          fullscreen
+            ? {
+                top: "calc(0.75rem + env(safe-area-inset-top, 0px))",
+                right: "calc(0.75rem + env(safe-area-inset-right, 0px))",
+              }
+            : undefined
+        }
+      >
         <button type="button" className={btn()} title="Visão aérea" aria-label="Visão aérea" onClick={() => apiRef.current?.preset("aerial")}>
           <Plane size={15} />
         </button>
@@ -257,11 +330,24 @@ export function GardenIsland({ entries, allEntries, seed, onEntryClick, flyTarge
         >
           <Sparkles size={15} />
         </button>
+        <button
+          type="button"
+          className={btn()}
+          title={fullscreen ? "Sair da tela cheia" : "Tela cheia"}
+          aria-label={fullscreen ? "Sair da tela cheia" : "Tela cheia"}
+          aria-pressed={fullscreen}
+          onClick={onToggleFullscreen}
+        >
+          {fullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
       </div>
 
       {/* empty garden invitation */}
       {entries.length === 0 && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-5 text-center">
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-5 text-center"
+          style={fullscreen ? { bottom: "calc(1.25rem + env(safe-area-inset-bottom, 0px))" } : undefined}
+        >
           <p className="text-sm font-medium text-[var(--text-secondary)]">Seu jardim espera a primeira energia</p>
           <p className="mt-1 text-xs text-[var(--text-faint)]">Complete uma sessão de foco para plantar sua primeira energia.</p>
         </div>
@@ -269,10 +355,17 @@ export function GardenIsland({ entries, allEntries, seed, onEntryClick, flyTarge
 
       {/* hint */}
       {entries.length > 0 && (
-        <p className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] text-[var(--text-faint)]">
+        <p
+          className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] text-[var(--text-faint)]"
+          style={fullscreen ? { bottom: "calc(0.625rem + env(safe-area-inset-bottom, 0px))" } : undefined}
+        >
           arraste para girar · role para aproximar · duplo clique voa até uma energia
         </p>
       )}
     </div>
+    </div>
+    {/* z-40 like FocusRoom3D: the floating focus timer (z-50) stays on top. */}
+    {fullscreen && createPortal(<div ref={fsLayerRef} className="fixed inset-0 z-40 h-dvh w-full bg-[var(--bg-primary)]" />, document.body)}
+    </>
   );
 }

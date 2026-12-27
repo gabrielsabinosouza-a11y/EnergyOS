@@ -36,8 +36,6 @@ interface MemberProfileDetail {
   displayName: string;
   username: string | null;
   photoUrl: string | null;
-  bannerImageUrl: string | null;
-  bio: string | null;
 }
 
 const MAX_USERS = 8;
@@ -340,7 +338,7 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
     const measure = () => {
       const body = balloonBodyRef.current;
       if (!body || !hostRef.current) return;
-      body.style.width = `${Math.min(220, hostRef.current.clientWidth - 16)}px`;
+      body.style.width = `${Math.min(200, hostRef.current.clientWidth - 16)}px`;
       balloonSizeRef.current = { w: body.offsetWidth, h: body.offsetHeight };
     };
     measure();
@@ -454,22 +452,49 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
       }
       return g;
     }
-    function bigPlant() {
+    /* ---------- palm tree (left floor, beside the sofa) ---------- */
+    function frondGeo(len: number, wid: number) {
+      // Bent, tapered plane: rises from the crown then arches outward and down.
+      const g = track(new THREE.PlaneGeometry(wid, len, 4, 12));
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const t = (pos.getY(i) + len / 2) / len; // 0 base → 1 tip
+        pos.setX(i, pos.getX(i) * (1 - t * 0.88));
+        pos.setY(i, -len / 2 + len * (t - 0.78 * t * t));
+        pos.setZ(i, len * 0.7 * t * t + Math.abs(pos.getX(i)) * 0.4);
+      }
+      g.computeVertexNormals();
+      return g;
+    }
+    function palmTree() {
       const p = new THREE.Group();
-      p.add(cyl(0.42, 0.34, 0.62, matPotGrey, 0, 0.31, 0));
-      p.add(cyl(0.38, 0.38, 0.05, M("#4a3d2f", 1), 0, 0.6, 0));
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2 + 0.35;
-        const lean = 0.5 + (i % 3) * 0.16;
-        const stemH = 1.5 + (i % 4) * 0.32;
-        const stem = cyl(0.018, 0.026, stemH, M("#6d8259", 0.9), 0, 0, 0, 8);
-        stem.position.set(Math.cos(a) * 0.1, 0.6 + (stemH / 2) * Math.cos(lean * 0.5), Math.sin(a) * 0.1);
-        stem.rotation.set(Math.sin(a) * lean * 0.45, 0, -Math.cos(a) * lean * 0.45);
-        p.add(stem);
-        const leaf = new THREE.Mesh(leafGeo(1.15 + (i % 3) * 0.2, 0.34), i % 2 ? matLeaf : matLeafDark);
-        leaf.position.set(Math.cos(a) * (0.35 + lean * 0.45), 0.65 + stemH * 0.92, Math.sin(a) * (0.35 + lean * 0.45));
-        leaf.rotation.set(Math.sin(a) * 0.9, -a + Math.PI / 2, -Math.cos(a) * 0.9 - 0.25);
-        p.add(leaf);
+      p.add(cyl(0.4, 0.33, 0.6, matPotGrey, 0, 0.3, 0));
+      p.add(cyl(0.36, 0.36, 0.05, M("#4a3d2f", 1), 0, 0.58, 0));
+      // Slightly curved trunk: stacked low-poly segments along a quadratic curve.
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(0, 0.6, 0),
+        new THREE.Vector3(0.24, 1.6, 0.08),
+        new THREE.Vector3(0.1, 2.35, -0.12),
+      );
+      const trunkMat = M("#8a6b4d", 0.9);
+      const up = new THREE.Vector3(0, 1, 0);
+      const SEGS = 7;
+      for (let i = 0; i < SEGS; i++) {
+        const a = curve.getPoint(i / SEGS), b = curve.getPoint((i + 1) / SEGS);
+        const seg = cyl(0.055 - i * 0.004, 0.065 - i * 0.004, a.distanceTo(b) * 1.12, trunkMat, 0, 0, 0, 7);
+        seg.position.copy(a).lerp(b, 0.5);
+        seg.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize());
+        p.add(seg);
+      }
+      const crown = curve.getPoint(1);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + 0.35;
+        const frond = new THREE.Mesh(frondGeo(1.15 + (i % 3) * 0.12, 0.36), i % 2 ? matLeaf : matLeafDark);
+        frond.position.copy(crown);
+        frond.rotation.order = "YXZ";
+        frond.rotation.y = ang;
+        frond.rotation.x = -0.18 - (i % 3) * 0.1; // gentle upward bias before the droop
+        p.add(frond);
       }
       return p;
     }
@@ -564,27 +589,8 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
     }
     room.add(curtain(WZ0 - 0.35), curtain(WZ1 + 0.35));
 
-    /* ---------- wall art + big plant ---------- */
-    const artTex = canvasTex(256, 320, (g, w, h) => {
-      g.fillStyle = "#f6efe2"; g.fillRect(0, 0, w, h);
-      g.fillStyle = C.terracotta;
-      g.beginPath(); g.arc(w * 0.62, h * 0.3, 34, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = C.leaf; g.lineWidth = 6; g.lineCap = "round";
-      g.beginPath(); g.moveTo(w * 0.45, h * 0.85); g.quadraticCurveTo(w * 0.5, h * 0.5, w * 0.42, h * 0.3); g.stroke();
-      g.fillStyle = C.leaf;
-      for (let i = 0; i < 5; i++) {
-        const t = 0.35 + i * 0.1, x = w * (0.46 - i * 0.004), y = h * t, s = i % 2 ? 1 : -1;
-        g.save(); g.translate(x, y); g.rotate(s * 0.9);
-        g.beginPath(); g.ellipse(0, -16, 8, 20, 0, 0, Math.PI * 2); g.fill();
-        g.restore();
-      }
-    });
-    const art = new THREE.Group();
-    art.add(box(0.06, 1.15, 0.85, matWoodMid, 0, 0, 0));
-    const artMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(0.75, 1.03)), track(new THREE.MeshStandardMaterial({ map: artTex, roughness: 0.95 })));
-    artMesh.rotation.y = Math.PI / 2; artMesh.position.x = 0.035; art.add(artMesh);
-    art.position.set(-HALF + 0.05, 3.35, 3.1); room.add(art);
-    const monstera = bigPlant(); monstera.position.set(-3.85, FLOOR_Y, 2.4); room.add(monstera);
+    /* ---------- palm tree (left floor) ---------- */
+    const palm = palmTree(); palm.position.set(-3.85, FLOOR_Y, 2.4); room.add(palm);
 
     /* ---------- TV wall ---------- */
     const tv = new THREE.Group();
@@ -605,6 +611,20 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
     const cabPlant = smallPlant(1.4); cabPlant.position.set(0.9, 1.31, BZ + 0.45); room.add(cabPlant);
 
     /* ---------- shelf ---------- */
+    const artTex = canvasTex(256, 320, (g, w, h) => {
+      g.fillStyle = "#f6efe2"; g.fillRect(0, 0, w, h);
+      g.fillStyle = C.terracotta;
+      g.beginPath(); g.arc(w * 0.62, h * 0.3, 34, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = C.leaf; g.lineWidth = 6; g.lineCap = "round";
+      g.beginPath(); g.moveTo(w * 0.45, h * 0.85); g.quadraticCurveTo(w * 0.5, h * 0.5, w * 0.42, h * 0.3); g.stroke();
+      g.fillStyle = C.leaf;
+      for (let i = 0; i < 5; i++) {
+        const t = 0.35 + i * 0.1, x = w * (0.46 - i * 0.004), y = h * t, s = i % 2 ? 1 : -1;
+        g.save(); g.translate(x, y); g.rotate(s * 0.9);
+        g.beginPath(); g.ellipse(0, -16, 8, 20, 0, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+    });
     const shelf = new THREE.Group();
     shelf.add(box(2.7, 0.07, 0.42, matWood, 0, 0, 0));
     const bookCols = ["#c9b99a", "#a8b394", "#e3d6bd", "#8f9f83", "#d9c6a5"];
@@ -694,21 +714,63 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
     const mp2 = smallPlant(0.75, matPotGrey); mp2.position.set(0.25, 0.025, 0); mini.add(mp2);
     mini.position.set(2.9, 3.35, BZ + 0.16); room.add(mini);
 
-    /* ---------- neon cat ---------- */
-    const neonMat = track(new THREE.MeshBasicMaterial({ color: "#fff3d2" }));
-    const cat = new THREE.Group();
-    cat.add(new THREE.Mesh(track(new THREE.TorusGeometry(0.34, 0.028, 10, 40)), neonMat));
-    function neonSeg(len: number, x: number, y: number, rz: number) {
-      const s = new THREE.Mesh(track(new THREE.CylinderGeometry(0.028, 0.028, len, 8)), neonMat);
-      s.position.set(x, y, 0); s.rotation.z = rz; return s;
+    /* ---------- neon logo star ---------- */
+    // Four-point star traced from the EnergyOS logo (image y is down → flipped).
+    // Inner corners at indices 1 and 5 get a slight fillet like the original.
+    const starShape = (() => {
+      const pts: Array<[number, number]> = [
+        [760, 155], [681, 440], [957, 491], [715, 541],
+        [493, 831], [579, 548], [294, 498], [556, 441],
+      ];
+      const cx = 625.5, cy = 493, s = 1 / 663; // ~1.0 unit wide, centered
+      const P = pts.map(([x, y]) => new THREE.Vector2((x - cx) * s, -(y - cy) * s));
+      const at = (i: number) => P[(i + P.length) % P.length];
+      const shape = new THREE.Shape();
+      const R = 14 * s;
+      for (let i = 0; i < P.length; i++) {
+        const v = P[i];
+        if (i === 0) { shape.moveTo(v.x, v.y); continue; }
+        if (i === 1 || i === 5) {
+          const prev = at(i - 1), next = at(i + 1);
+          const dIn = v.clone().sub(prev).normalize();
+          const dOut = next.clone().sub(v).normalize();
+          shape.lineTo(v.x - dIn.x * R, v.y - dIn.y * R);
+          shape.quadraticCurveTo(v.x, v.y, v.x + dOut.x * R, v.y + dOut.y * R);
+        } else {
+          shape.lineTo(v.x, v.y);
+        }
+      }
+      shape.closePath();
+      return shape;
+    })();
+    function neonStarTexture(top: string, bottom: string) {
+      const cv = document.createElement("canvas");
+      cv.width = 4; cv.height = 256;
+      const g = cv.getContext("2d")!;
+      const grad = g.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, top); grad.addColorStop(1, bottom);
+      g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
+      const tex = track(new THREE.CanvasTexture(cv));
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.offset.set(0.5, 0.5); // shape UVs span ±0.5 → map to 0..1
+      return tex;
     }
-    cat.add(neonSeg(0.26, -0.3, 0.36, 0.55)); cat.add(neonSeg(0.26, -0.16, 0.42, -0.5));
-    cat.add(neonSeg(0.26, 0.3, 0.36, -0.55)); cat.add(neonSeg(0.26, 0.16, 0.42, 0.5));
-    cat.add(neonSeg(0.1, -0.12, 0.06, 0)); cat.add(neonSeg(0.1, 0.12, 0.06, 0));
-    cat.add(neonSeg(0.09, 0, -0.08, Math.PI / 2.6)); cat.add(neonSeg(0.09, 0.04, -0.1, Math.PI / 1.6));
-    const catGlow = new THREE.PointLight("#ffe9b8", 1.1, 2.6, 2);
-    catGlow.position.z = 0.15; cat.add(catGlow);
-    cat.position.set(4.35, 3.55, BZ + 0.06); room.add(cat);
+    const starGeo = track(new THREE.ExtrudeGeometry(starShape, { depth: 0.04, bevelEnabled: false }));
+    const starMat = track(new THREE.MeshBasicMaterial({ map: neonStarTexture("#7dd3fc", "#2563eb"), color: "#ffffff" }));
+    const starMesh = new THREE.Mesh(starGeo, starMat);
+    starMesh.position.set(4.35, 3.55, BZ + 0.02);
+    room.add(starMesh);
+    const starGlow = new THREE.PointLight("#7dd3fc", 0.45, 2.4, 2);
+    starGlow.position.set(4.35, 3.55, BZ + 0.3); room.add(starGlow);
+
+    /* ---------- purple star on the left wall (replaces the rose painting) ---------- */
+    const purpleMat = track(new THREE.MeshBasicMaterial({ map: neonStarTexture("#c084fc", "#7c3aed"), color: "#ffffff" }));
+    const purpleStar = new THREE.Mesh(starGeo, purpleMat);
+    purpleStar.rotation.y = Math.PI / 2; // extrude depth faces +x, into the room
+    purpleStar.position.set(-HALF + 0.06, 3.35, 3.1);
+    room.add(purpleStar);
+    const purpleGlow = new THREE.PointLight("#a855f7", 0.45, 2.4, 2);
+    purpleGlow.position.set(-HALF + 0.45, 3.35, 3.1); room.add(purpleGlow);
 
     /* ---------- chair ---------- */
     const chair = new THREE.Group();
@@ -970,7 +1032,7 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
       sunDay: new THREE.Color("#fff1de"), sunNight: new THREE.Color("#9fb0e8"),
       viewDay: new THREE.Color("#ffffff"), viewNight: new THREE.Color("#3a4463"),
       ledOn: new THREE.Color("#ffd9a0"), ledOff: new THREE.Color("#7a715f"),
-      neonOn: new THREE.Color("#fff3d2"), neonOff: new THREE.Color("#6f6a5e"),
+      starOn: new THREE.Color("#ffffff"), starOff: new THREE.Color("#5b6478"),
     };
     const env = { t: nightRef.current ? 1 : 0, target: nightRef.current ? 1 : 0, accent: accentRef.current ? 1 : 0, accentTarget: accentRef.current ? 1 : 0 };
     const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -987,10 +1049,12 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
       shadeMat.emissiveIntensity = lerp(0.55, 1.3, t) * a;
       ledLight1.intensity = lerp(1.6, 2.9, t) * a;
       ledLight2.intensity = lerp(1.2, 2.4, t) * a;
-      catGlow.intensity = lerp(1.1, 2.3, t) * a;
+      starGlow.intensity = lerp(0.45, 1.5, t) * a;
+      purpleGlow.intensity = lerp(0.45, 1.5, t) * a;
       ledMat1.color.lerpColors(COL.ledOff, COL.ledOn, a);
       ledMat2.color.lerpColors(COL.ledOff, COL.ledOn, a);
-      neonMat.color.lerpColors(COL.neonOff, COL.neonOn, a);
+      starMat.color.lerpColors(COL.starOff, COL.starOn, a);
+      purpleMat.color.lerpColors(COL.starOff, COL.starOn, a);
       monScreen.material.emissiveIntensity = lerp(0.35, 0.85, t);
     }
 
@@ -1333,18 +1397,12 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
           const bd = memberDetails[balloonId];
           const bname = bd?.displayName || bp?.displayName || "Participante";
           const bphoto = bd?.photoUrl ?? bp?.photoUrl ?? null;
-          const bbanner = bd?.bannerImageUrl ?? null;
           const buser = bd?.username ?? null;
-          const bbio = bd?.bio ?? null;
           return (
             <div ref={balloonRef} className="fr3d-balloon" style={{ visibility: "hidden" }}>
               <div ref={balloonBodyRef} className="fr3d-balloon-body">
                 <div className="fr3d-balloon-bg" />
                 <div className="fr3d-balloon-inner">
-                  <div
-                    className="fr3d-balloon-banner"
-                    style={bbanner ? { backgroundImage: `url(${bbanner})` } : undefined}
-                  />
                   <div className="fr3d-balloon-photo">
                     {bphoto ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -1355,7 +1413,6 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
                   </div>
                   <div className="fr3d-balloon-name" title={bname}>{bname}</div>
                   {buser && <div className="fr3d-balloon-user">@{buser}</div>}
-                  {bbio && <p className="fr3d-balloon-bio">{bbio}</p>}
                 </div>
               </div>
             </div>
@@ -1414,12 +1471,10 @@ const FR3D_CSS = `
 @keyframes fr3dBalloonPop { from { transform: scale(.55); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .fr3d-balloon-bg { position: absolute; inset: 0; background: url(/focus-room/balloon.png) center / 100% 100% no-repeat; transition: transform .18s ease-out; }
 .fr3d-balloon-body.fr3d-balloon-flip .fr3d-balloon-bg { transform: scaleY(-1); }
-.fr3d-balloon-inner { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: 14px 18px 56px; box-sizing: border-box; }
-.fr3d-balloon-flip .fr3d-balloon-inner { padding: 56px 18px 14px; }
-.fr3d-balloon-banner { width: calc(100% + 36px); height: 56px; margin: -14px -18px 0; border-radius: 20px 20px 0 0; background: linear-gradient(135deg, #7c3aed, #3b82f6); background-size: cover; background-position: center; -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
-.fr3d-balloon-photo { width: 58px; height: 58px; margin-top: -30px; border-radius: 50%; border: 3px solid #fff; background: linear-gradient(135deg, #8b5cf6, #3b82f6); overflow: hidden; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px; flex-shrink: 0; position: relative; z-index: 1; }
+.fr3d-balloon-inner { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 18px 52px; box-sizing: border-box; }
+.fr3d-balloon-flip .fr3d-balloon-inner { padding: 52px 18px 20px; }
+.fr3d-balloon-photo { width: 56px; height: 56px; border-radius: 50%; border: 3px solid #fff; background: linear-gradient(135deg, #8b5cf6, #3b82f6); overflow: hidden; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px; flex-shrink: 0; position: relative; z-index: 1; }
 .fr3d-balloon-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.fr3d-balloon-name { margin-top: 6px; font-size: 13px; font-weight: 700; color: #1c1830; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fr3d-balloon-user { font-size: 11px; color: #6b6480; margin-top: 1px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fr3d-balloon-bio { margin-top: 6px; font-size: 11px; line-height: 1.35; color: #4a4560; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+.fr3d-balloon-name { margin-top: 8px; font-size: 13px; font-weight: 700; color: #1c1830; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fr3d-balloon-user { font-size: 11px; color: #6b6480; margin-top: 2px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: reduce) { .fr3d-balloon-body { animation: none; } .fr3d-balloon-bg { transition: none; } }`;

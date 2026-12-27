@@ -645,7 +645,7 @@ export const api = {
   getFocusRoomById: (id: number) => request<{ room: import("@/lib/db/focus-rooms").FocusRoom; watchingAdCount?: number; serverTime?: string }>(`/api/focus-rooms/${id}`),
   getFocusRoomByCode: (code: string) => request<{ room: import("@/lib/db/focus-rooms").FocusRoom; serverTime?: string }>(`/api/focus-rooms/${code}`),
   getFocusRoomMemberProfile: (roomId: number, profileId: string) =>
-    request<{ profile: { displayName: string; username: string | null; photoUrl: string | null; bannerImageUrl: string | null; bio: string | null } }>(
+    request<{ profile: { displayName: string; username: string | null; photoUrl: string | null } }>(
       `/api/focus-rooms/${roomId}/member-profile?profileId=${encodeURIComponent(profileId)}`
     ),
   heartbeatFocusRoomPresence: (roomId: number) =>
