@@ -21,11 +21,15 @@ export async function GET(request: NextRequest) {
     await ensureUserBootstrap(profileId);
 
     const urls = {
+      weekly: "",
       monthly:
         process.env.KIWIFY_CHECKOUT_URL_MONTHLY
         ?? process.env.NEXT_PUBLIC_KIWIFY_MONTHLY_CHECKOUT_URL
         ?? process.env.NEXT_PUBLIC_KIWIFY_CHECKOUT_URL_MONTHLY
         ?? "",
+      bimonthly: "",
+      quarterly: "",
+      semiannual: "",
       annual:
         process.env.KIWIFY_CHECKOUT_URL_ANNUAL
         ?? process.env.NEXT_PUBLIC_KIWIFY_ANNUAL_CHECKOUT_URL

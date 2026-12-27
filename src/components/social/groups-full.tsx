@@ -2042,6 +2042,7 @@ function GroupDetailPanel({
   useEffect(() => {
     if (tab !== "chat") return;
     const interval = setInterval(async () => {
+      if (document.hidden) return;
       try {
         const [{ messages: msgs }, { pins }] = await Promise.all([
           api.getGroupMessages(group.id),
@@ -2053,6 +2054,9 @@ function GroupDetailPanel({
       } catch {
         setMessageError("A conexão do chat caiu. Reconectando e sincronizando mensagens…");
       }
+      // Heartbeat while visible: refreshes group_reads so the server
+      // treats this chat as open and skips bell notifications.
+      void api.markGroupRead(group.id).then(() => onRead(group.id)).catch(() => {});
     }, 5000);
     return () => clearInterval(interval);
   }, [group.id, tab, applyServerMessages]);

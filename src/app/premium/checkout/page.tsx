@@ -22,7 +22,6 @@ import { api } from "@/lib/api-client";
 import { PremiumIcon } from "@/components/premium-icon";
 import { PREMIUM_PRICES } from "@/config/premium";
 import { PREMIUM_LIMITS, type PremiumStatus } from "@/lib/premium";
-import type { PremiumPlan } from "@/config/premium";
 
 const PERKS = [
   { icon: PremiumIcon, label: "Selo Premium" },
@@ -45,8 +44,8 @@ export default function CheckoutPage() {
   const [status, setStatus] = useState<PremiumStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [checkoutLinks, setCheckoutLinks] = useState<{ monthly: string | null; annual: string | null } | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<PremiumPlan>(
-    (searchParams.get("plan") as PremiumPlan) || "annual"
+  const [selectedPlan, setSelectedPlan] = useState<"monthly" | "annual">(
+    searchParams.get("plan") === "monthly" ? "monthly" : "annual"
   );
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [error, setError] = useState("");

@@ -4,6 +4,7 @@ import { handleRoute, jsonError, jsonOk, readJsonBody } from "@/lib/http";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import pool from "@/lib/db";
 import { parsePlan } from "@/lib/db/subscriptions";
+import type { PremiumPlan } from "@/config/premium";
 import { ValidationError } from "@/lib/db/validation";
 
 /**
@@ -16,7 +17,7 @@ export async function POST(request: NextRequest) {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
     const body = await readJsonBody(request);
-    let plan: "monthly" | "annual";
+    let plan: PremiumPlan;
     try {
       plan = parsePlan(body.plan);
     } catch (error) {

@@ -3,7 +3,13 @@ import type { DirectMessage, DirectMessageType, MessageReactionSummary } from "@
 import { parseEnum, parseMessage, parseProfileId, ValidationError } from "./validation";
 import { assertFriends, getUserByUsername, sendFriendRequest } from "./social";
 import { ConflictError, NotFoundError } from "../errors";
-import { tryUpsertGroupedNotification } from "./notifications";
+import {
+  markConversationNotificationRead,
+  tryNotifyMessageNotification,
+  wasConversationRecentlyRead,
+} from "./notifications";
+import { enforceMessageRateLimits } from "../rate-limit";
+import { dmNotificationConversationKey } from "@/lib/message-notification-content";
 
 /** Detect whether a column exists on the direct_messages table (cached). */
 const dmColumnCache = new Map<string, Promise<boolean>>();
@@ -246,6 +252,14 @@ export async function sendDirectMessage(
   if (messageType === "STICKER" && !text) {
     text = opts?.mediaUrl?.trim() || null;
   }
+  // Empty messages are rejected (TEXT already throws in parseMessage;
+  // media/sticker sends must carry text or a media URL).
+  if (!text && !mediaUrl) throw new ValidationError("Mensagem vazia.");
+
+  // Shared (Postgres) anti-spam limits: 5/10s per conversation, 20/min per
+  // sender. Runs after validation so rejected attempts don't burn budget,
+  // and before the insert so a 429 never persists a message.
+  await enforceMessageRateLimits(profileId, dmNotificationConversationKey(profileId, other));
 
   // Reply columns may not exist on older DBs until migration runs.
   const hasReplyCols = await hasDmColumn("reply_to_id");
@@ -284,20 +298,36 @@ export async function sendDirectMessage(
         : [profileId, other, text],
   );
   const row = result.rows[0];
+  // The only notification trigger: the message was just saved above.
+  // Recipient, sender name, title and preview are all server-derived;
+  // nothing client-supplied reaches the notification.
   if (row.recipient_id !== profileId) {
-    const sender = await pool.query<{ display_name: string }>(
-      `select display_name from profiles where id = $1`,
-      [profileId],
+    const isOpen = await wasConversationRecentlyRead(row.recipient_id, "dm", profileId).catch(
+      () => false,
     );
-    const senderName = sender.rows[0]?.display_name ?? "Alguém";
-    await tryUpsertGroupedNotification({
-      userId: row.recipient_id,
-      type: "message",
-      title: `Mensagem de ${senderName}`,
-      body: text || (messageType === "IMAGE" ? "Enviou uma imagem." : "Enviou uma mensagem."),
-      data: { url: `/social?panel=friends&chat=${encodeURIComponent(profileId)}` },
-      idempotencyKey: `dm:${dmConversationId(profileId, other)}`,
-    });
+    if (!isOpen) {
+      const sender = await pool.query<{ display_name: string }>(
+        `select display_name from profiles where id = $1`,
+        [profileId],
+      );
+      const senderName = sender.rows[0]?.display_name ?? "Alguém";
+      await tryNotifyMessageNotification({
+        recipientId: row.recipient_id,
+        senderId: profileId,
+        conversationKey: dmNotificationConversationKey(profileId, other),
+        senderName,
+        previewText: text,
+        fallbackLabel:
+          messageType === "IMAGE"
+            ? "Enviou uma imagem."
+            : messageType === "DOCUMENT"
+              ? "Enviou um documento."
+              : messageType === "STICKER"
+                ? "Enviou um adesivo."
+                : "Enviou uma mensagem.",
+        url: `/social?panel=friends&chat=${encodeURIComponent(profileId)}`,
+      });
+    }
   }
   // Fetch join info for reply
   if (hasReplyCols && hasMediaCols && effectiveReplyId != null && row.reply_to_id != null) {
@@ -398,6 +428,17 @@ export async function markDmRead(profileId: string, otherId: string): Promise<vo
      on conflict (profile_id, other_id) do update set read_at = now()`,
     [profileId, other],
   );
+  // Opening (or polling while viewing) the conversation also clears its
+  // grouped bell notification. Failure here (e.g. migration not applied
+  // yet) must not break read receipts.
+  await markConversationNotificationRead(
+    profileId,
+    dmNotificationConversationKey(profileId, other),
+  ).catch((error) => {
+    console.error("[notifications] Failed to mark DM notification read.", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 }
 
 /**
@@ -533,8 +574,12 @@ export async function startDirectChatByUsername(
 }
 
 /**
- * Send a direct message to a user by their username
- * This will automatically send a friend request if not already friends
+ * Send a direct message addressed by username.
+ *
+ * Delegates to sendDirectMessage so every path enforces the same rules:
+ * accepted friendship (403 otherwise — previously this inserted the
+ * message even between non-friends), length/empty validation, shared
+ * rate limits, and server-built grouped notifications.
  */
 export async function sendDirectMessageByUsername(
   profileId: string,
@@ -542,53 +587,9 @@ export async function sendDirectMessageByUsername(
   body: string,
 ): Promise<DirectMessage> {
   parseProfileId(profileId);
-  const text = parseMessage(body);
-  
-  // Find the user by username
   const targetUser = await getUserByUsername(username);
   if (!targetUser) {
     throw new NotFoundError(`Usuário @${username} não encontrado.`);
   }
-  
-  // Check if already friends
-  const areFriendsResult = await pool.query<{ count: string | number }>(
-    `select count(*)::int as count from friendships
-     where status = 'accepted'
-       and least(requester_id, addressee_id) = least($1::text, $2::text)
-       and greatest(requester_id, addressee_id) = greatest($1::text, $2::text)`,
-    [profileId, targetUser.id],
-  );
-  
-  const isFriend = Number(areFriendsResult.rows[0]?.count ?? 0) > 0;
-  
-  // If not friends, send a friend request first
-  if (!isFriend) {
-    try {
-      await sendFriendRequest(profileId, targetUser.id);
-    } catch (error) {
-      // If friend request already pending, that's fine - we can still send the message
-      if (!(error instanceof ConflictError)) {
-        throw error;
-      }
-    }
-    
-    // Since they're not friends yet, we store the message but it won't be delivered
-    // until friendship is established
-    const result = await pool.query<DmRow>(
-      `insert into direct_messages (sender_id, recipient_id, body)
-       values ($1, $2, $3)
-       returning id, sender_id, recipient_id, body, created_at`,
-      [profileId, targetUser.id, text],
-    );
-    return mapDm(result.rows[0]);
-  }
-  
-  // If already friends, send the message normally
-  const result = await pool.query<DmRow>(
-    `insert into direct_messages (sender_id, recipient_id, body)
-     values ($1, $2, $3)
-     returning id, sender_id, recipient_id, body, created_at`,
-    [profileId, targetUser.id, text],
-  );
-  return mapDm(result.rows[0]);
+  return sendDirectMessage(profileId, targetUser.id, body);
 }

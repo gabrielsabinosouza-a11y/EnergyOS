@@ -97,6 +97,9 @@ export function DirectMessageConversation({
       } catch {
         // Keep the existing incremental polling behavior; the next poll retries.
       }
+      // Heartbeat while visible: keeps dm_reads fresh so the server knows
+      // this chat is open and skips bell notifications for new messages.
+      void api.markDmRead(friend.id).catch(() => {});
     }, 2_000);
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);

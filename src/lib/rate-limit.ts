@@ -116,3 +116,67 @@ export async function rateLimitForProfile(
 ): Promise<void> {
   await enforceRateLimit(`${scope}:${profileId}`, limit, windowMs);
 }
+
+/**
+ * DB-backed limiter for message sending. Unlike `enforceRateLimit` (which
+ * falls back to a process-local Map unless the shared store is opted into),
+ * message limits must hold across server instances, so this always uses
+ * Postgres. If the buckets table is missing (migration not applied yet) it
+ * logs loudly and falls back to memory rather than breaking chat entirely.
+ */
+export async function enforceDbRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number,
+): Promise<void> {
+  try {
+    await enforceSharedRateLimit(key, limit, windowMs);
+  } catch (error) {
+    if ((error as { code?: string })?.code === "42P01") {
+      console.error(
+        "[rate-limit] rate_limit_buckets table missing — falling back to in-memory limits. Apply migrations/2026-12-27-message-notifications.sql (or 2026-12-23-rate-limit-buckets.sql) for cross-instance limits.",
+      );
+      enforceMemoryRateLimit(key, limit, windowMs);
+      return;
+    }
+    throw error;
+  }
+}
+
+export const MESSAGE_RATE_LIMITS = {
+  /** Per sender across all conversations. */
+  perSender: { limit: 20, windowMs: 60_000 },
+  /** Per sender within a single conversation. */
+  perConversation: { limit: 5, windowMs: 10_000 },
+} as const;
+
+/** Pure key builder (exported for tests). */
+export function messageRateLimitKeys(senderId: string, conversationKey: string) {
+  return {
+    perSender: `msg:${senderId}`,
+    perConversation: `msg:${senderId}:${conversationKey}`,
+  };
+}
+
+/**
+ * Message anti-spam: 5 msgs / 10s in one conversation and 20 msgs / 60s per
+ * sender overall, enforced in Postgres (shared across instances), throwing
+ * a 429 AppError. The per-conversation bucket is checked first so spam in
+ * one chat doesn't burn the sender's global budget on rejected attempts.
+ */
+export async function enforceMessageRateLimits(
+  senderId: string,
+  conversationKey: string,
+): Promise<void> {
+  const keys = messageRateLimitKeys(senderId, conversationKey);
+  await enforceDbRateLimit(
+    keys.perConversation,
+    MESSAGE_RATE_LIMITS.perConversation.limit,
+    MESSAGE_RATE_LIMITS.perConversation.windowMs,
+  );
+  await enforceDbRateLimit(
+    keys.perSender,
+    MESSAGE_RATE_LIMITS.perSender.limit,
+    MESSAGE_RATE_LIMITS.perSender.windowMs,
+  );
+}

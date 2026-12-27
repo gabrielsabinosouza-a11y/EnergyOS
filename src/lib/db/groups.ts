@@ -1,13 +1,20 @@
 import pool from "../db";
 import type { GroupDetail, GroupInvite, GroupMember, GroupMessage, GroupMessageType, GroupPinnedMessage, GroupRole, GroupSummary, LeagueEntry, MessageReactionSummary } from "@/types";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
-import { parseEnum, parseNumber, parseProfileId, parseTitle, ValidationError } from "./validation";
+import { parseEnum, parseMessage, parseNumber, parseProfileId, parseTitle, ValidationError } from "./validation";
 import { areFriends } from "./social";
 import { getWeeklyFocusMinutesForProfiles } from "./focus";
 import { addDaysIso, sundayWeekStartIso, todayIso } from "./dates";
 import { xpFromMinutes } from "./league";
 import { getGroupTotalMinutes, getGroupMemberContributions, getGroupGlobalRank, getPeriodRange, type Period } from "./group-leaderboard";
-import { tryCreateNotification } from "./notifications";
+import {
+  markConversationNotificationRead,
+  tryCreateNotification,
+  tryNotifyMessageNotification,
+  wasConversationRecentlyRead,
+} from "./notifications";
+import { enforceMessageRateLimits } from "../rate-limit";
+import { groupNotificationConversationKey } from "@/lib/message-notification-content";
 import { getPremiumProfileIds } from "./subscriptions";
 import { deleteGroupMemberTaskShares, deleteGroupTaskShares } from "./task-sharing-cleanup";
 
@@ -786,8 +793,8 @@ export async function sendGroupMessage(
 
   let text: string | null = null;
   if (messageType === "TEXT") {
-    text = parseTitle(body, "Mensagem");
-    if (text.length > 2000) throw new ValidationError("Mensagem deve ter no máximo 2000 caracteres.");
+    // 2,000-char limit (parseTitle's 200-char cap was wrong for chat).
+    text = parseMessage(body);
   } else if (body && body.trim()) {
     text = body.trim().slice(0, 1000);
   }
@@ -808,6 +815,12 @@ export async function sendGroupMessage(
   if (messageType === "STICKER" && !text) {
     text = opts?.mediaUrl?.trim() || null;
   }
+  // Empty messages are rejected (TEXT already throws in parseMessage).
+  if (!text && !mediaUrl) throw new ValidationError("Mensagem vazia.");
+
+  // Shared (Postgres) anti-spam limits: 5/10s per conversation, 20/min
+  // per sender — enforced here so every caller path is covered.
+  await enforceMessageRateLimits(profileId, groupNotificationConversationKey(groupId));
 
   // Reply columns may not exist on older DBs until migration runs.
   const hasReplyCols = await hasColumn("group_messages", "reply_to_id");
@@ -907,6 +920,46 @@ export async function sendGroupMessage(
     replyToBody = rp.rows[0]?.body ?? undefined;
     replyToSenderName = rp.rows[0]?.display_name ?? undefined;
   }
+  // The only notification trigger: the message was just saved above.
+  // Recipients are current non-banned members except the sender;
+  // sender/group names, preview and URL are all server-derived.
+  {
+    const [groupRow, recipients] = await Promise.all([
+      pool.query<{ name: string }>(`select name from groups where id = $1`, [groupId]),
+      pool.query<{ profile_id: string }>(
+        `select profile_id from group_members
+         where group_id = $1 and profile_id <> $2 and coalesce(is_banned, false) = false`,
+        [groupId, profileId],
+      ),
+    ]);
+    const groupName = groupRow.rows[0]?.name ?? "Grupo";
+    const fallbackLabel =
+      messageType === "IMAGE"
+        ? "Enviou uma imagem."
+        : messageType === "DOCUMENT"
+          ? "Enviou um documento."
+          : messageType === "STICKER"
+            ? "Enviou um adesivo."
+            : "Enviou uma mensagem.";
+    for (const recipient of recipients.rows) {
+      const isOpen = await wasConversationRecentlyRead(
+        recipient.profile_id,
+        "group",
+        groupId,
+      ).catch(() => false);
+      if (isOpen) continue;
+      await tryNotifyMessageNotification({
+        recipientId: recipient.profile_id,
+        senderId: profileId,
+        conversationKey: groupNotificationConversationKey(groupId),
+        senderName: sender.rows[0]?.display_name ?? "Alguém",
+        groupName,
+        previewText: text,
+        fallbackLabel,
+        url: `/social?panel=groups&group=${groupId}`,
+      });
+    }
+  }
   return {
     id: Number(row.id),
     groupId: Number(row.group_id),
@@ -939,8 +992,7 @@ export async function editGroupMessage(
 ): Promise<GroupMessage> {
   parseProfileId(profileId);
   await assertMember(groupId, profileId);
-  const text = parseTitle(newBody, "Mensagem");
-  if (text.length > 2000) throw new ValidationError("Mensagem deve ter no máximo 2000 caracteres.");
+  const text = parseMessage(newBody);
   const result = await pool.query<{
     id: string | number;
     group_id: string | number;
@@ -1193,6 +1245,16 @@ export async function markGroupRead(profileId: string, groupId: number): Promise
      on conflict (profile_id, group_id) do update set read_at = now()`,
     [profileId, groupId],
   );
+  // Opening (or polling while viewing) the conversation also clears its
+  // grouped bell notification.
+  await markConversationNotificationRead(
+    profileId,
+    groupNotificationConversationKey(groupId),
+  ).catch((error) => {
+    console.error("[notifications] Failed to mark group notification read.", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 }
 
 export async function updateGroupAvatar(profileId: string, groupId: number, avatarUrl: string): Promise<void> {

@@ -17,6 +17,9 @@ export type RoomStatus = "waiting" | "active" | "paused" | "completed" | "expire
 export type RestartChoice = "pending" | "confirmed" | "declined";
 export type ParticipantSessionStatus = "waiting" | "focusing" | "completed" | "left";
 
+/** Maximum participants per focus room (matches the 3D scene's fixed spots). */
+export const MAX_ROOM_PARTICIPANTS = 8;
+
 function timestampMs(value: Date | string): number {
   return typeof value === "string" ? new Date(value).getTime() : value.getTime();
 }
@@ -332,7 +335,7 @@ export async function getFocusRoomById(profileId: string, roomId: number): Promi
           throw new ConflictError("Você já participa desta sala.");
         }
         const admitted = await client.query<{ count: string }>(`select count(*)::int as count from room_participants where room_id = $1`, [roomId]);
-        if (Number(admitted.rows[0]?.count ?? 0) >= 10) throw new ConflictError("Esta sala está cheia, tente outra ou crie a sua");
+        if (Number(admitted.rows[0]?.count ?? 0) >= MAX_ROOM_PARTICIPANTS) throw new ConflictError("Esta sala está cheia, tente outra ou crie a sua");
         await client.query(`insert into room_join_requests (room_id, requester_profile_id, selected_energy_type)
           values ($1, $2, $3) on conflict (room_id, requester_profile_id) where status = 'pending'
           do update set selected_energy_type = coalesce(excluded.selected_energy_type, room_join_requests.selected_energy_type)
@@ -369,7 +372,7 @@ export async function getFocusRoomById(profileId: string, roomId: number): Promi
             throw new ConflictError("A sala já começou — não é mais possível entrar.");
           }
           const count = await client.query<{ count: string }>(`select count(*)::int as count from room_participants where room_id = $1`, [row.room_id]);
-          if (Number(count.rows[0]?.count ?? 0) >= 10) {
+          if (Number(count.rows[0]?.count ?? 0) >= MAX_ROOM_PARTICIPANTS) {
             await client.query(`update room_join_requests set status = 'rejected', responded_at = now(), responded_by_profile_id = $2 where id = $1`, [requestId, ownerProfileId]);
             await client.query("commit");
             throw new ConflictError("Esta sala está cheia, tente outra ou crie a sua");
@@ -580,7 +583,7 @@ export async function addParticipantToRoom(roomId: number, profileId: string, se
         `select count(*)::int as count from room_participants where room_id = $1`,
         [roomId]
       );
-      if (Number(count.rows[0]?.count ?? 0) >= 10) {
+      if (Number(count.rows[0]?.count ?? 0) >= MAX_ROOM_PARTICIPANTS) {
         throw new ConflictError("Esta sala está cheia, tente outra ou crie a sua");
       }
     }

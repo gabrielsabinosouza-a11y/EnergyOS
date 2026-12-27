@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { AppError } from "@/lib/errors";
-import { rateLimitForProfile } from "@/lib/rate-limit";
 import { readJsonBody } from "@/lib/http";
 import { startDirectChatByUsername, sendDirectMessageByUsername } from "@/lib/db/messages";
 
@@ -30,7 +29,7 @@ export async function POST(request: NextRequest) {
   try {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    await rateLimitForProfile(profileId, "dm-send", 20, 60_000);
+    // Shared Postgres rate limits run inside sendDirectMessage.
     const username = request.nextUrl.searchParams.get("username") ?? "";
     const body = await readJsonBody(request);
     

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { AppError } from "@/lib/errors";
-import { rateLimitForProfile } from "@/lib/rate-limit";
 import { readJsonBody } from "@/lib/http";
 import { listDirectMessages, sendDirectMessage, getDmReadMessageIds } from "@/lib/db/messages";
 
@@ -46,7 +45,9 @@ export async function POST(
   try {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    await rateLimitForProfile(profileId, "dm-send", 20, 60_000);
+    // Rate limits are enforced in sendDirectMessage (shared Postgres
+    // buckets: 5/10s per conversation, 20/min per sender) so every
+    // caller path is covered identically.
     const { friendId } = await params;
     const body = await readJsonBody(request);
     const message = await sendDirectMessage(profileId, friendId, body.body as string, {

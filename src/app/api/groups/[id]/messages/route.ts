@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { AppError } from "@/lib/errors";
-import { rateLimitForProfile } from "@/lib/rate-limit";
 import { readJsonBody } from "@/lib/http";
 import { listGroupMessages, sendGroupMessage } from "@/lib/db/groups";
 export async function GET(
@@ -31,7 +30,8 @@ export async function POST(
   try {
     const { profileId } = await requireAuth(request);
     await ensureUserBootstrap(profileId);
-    await rateLimitForProfile(profileId, "group-msg-send", 30, 60_000);
+    // Shared Postgres rate limits (5/10s per conversation, 20/min per
+    // sender) run inside sendGroupMessage.
     const { id } = await params;
     const body = await readJsonBody(request);
     const message = await sendGroupMessage(profileId, Number(id), body.body as string, {

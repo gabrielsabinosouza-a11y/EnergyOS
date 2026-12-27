@@ -5,6 +5,7 @@ import {
   XP_BOOST_SLOTS_FREE,
   XP_BOOST_SLOTS_PREMIUM,
   type SubscriptionStatus,
+  type PremiumPlan,
 } from "@/config/premium";
 
 /**
@@ -26,7 +27,7 @@ export interface PremiumEntitlements {
 }
 
 export interface SubscriptionInfo {
-  plan: "monthly" | "annual";
+  plan: PremiumPlan;
   status: SubscriptionStatus;
   accessUntil: string;
   startedAt: string | null;

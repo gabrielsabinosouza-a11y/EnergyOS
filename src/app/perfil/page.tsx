@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { updateProfile } from "firebase/auth";
 import { useAuthRedirect } from "@/lib/auth-context";

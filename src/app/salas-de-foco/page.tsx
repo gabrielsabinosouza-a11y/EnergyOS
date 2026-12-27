@@ -25,6 +25,7 @@ import {
   DoorOpen,
 } from "lucide-react";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { AppShell } from "@/components/app-shell";
 import { CoinIcon } from "@/components/coin-icon";
 import { useLanguage } from "@/lib/language-context";
@@ -39,6 +40,12 @@ import { api } from "@/lib/api-client";
 import { isOwned } from "@/lib/item-ownership";
 import { claimFocusAdSession } from "@/lib/focus-post-ad";
 import { FocusPostAdModal } from "@/components/dashboard/focus-post-ad-modal";
+
+// 3D living-room layer — client-only (WebGL), loads only when a room opens.
+const FocusRoom3D = dynamic(
+  () => import("@/components/focus-room-3d/focus-room-3d").then((m) => m.FocusRoom3D),
+  { ssr: false },
+);
 import type { FocusRoom } from "@/lib/db/focus-rooms";
 import { ENERGY_CONFIGS, ENERGY_TYPES, resolveDefaultEnergy, type EnergyType, type EnergyConfig } from "@/lib/energy-assets";
 import { CircularDurationPicker, FocusDurationReadout } from "@/components/dashboard/circular-duration-picker";
@@ -452,6 +459,7 @@ export default function FocusRoomsPage() {
   const [pageState, setPageState] = useState<PageState>("list");
   const [rooms, setRooms] = useState<FocusRoom[]>([]);
   const [currentRoom, setCurrentRoom] = useState<FocusRoom | null>(null);
+  const [room3DFailed, setRoom3DFailed] = useState(false);
   const pendingDurationRef = useRef<number | null>(null);
   const [roomCode, setRoomCode] = useState("");
   const [selectedEnergyType, setSelectedEnergyType] = useState<string>("flame");
@@ -598,6 +606,11 @@ export default function FocusRoomsPage() {
       .catch(() => {});
     return () => { active = false; };
   }, [user]);
+
+  // 3D layer: retry WebGL per room; a failure falls back to the 2D list.
+  useEffect(() => {
+    setRoom3DFailed(false);
+  }, [currentRoom?.id]);
 
   // ── Room detail polling ────────────────────────────────────────────────────
   const pollRoom = useCallback(async () => {
@@ -1525,6 +1538,25 @@ export default function FocusRoomsPage() {
     const running = room.status === "active" || room.status === "paused";
     const paused = room.status === "paused";
     const completed = room.status === "completed";
+    const room3DParticipants = room.participants.map((p) => {
+      const isMe = p.profileId === myProfileId;
+      const profile = isMe
+        ? {
+            ...p.profile,
+            displayName: contextDisplayName ?? p.profile?.displayName ?? "Anônimo",
+            photoUrl: contextPhotoUrl,
+            equippedDecorationId: contextEquippedDecorationId,
+          }
+        : p.profile;
+      return {
+        id: p.id,
+        profileId: p.profileId,
+        displayName: profile?.displayName ?? null,
+        photoUrl: profile?.photoUrl ?? null,
+        sessionStatus: p.sessionStatus,
+        selectedEnergyType: p.selectedEnergyType,
+      };
+    });
 
     return (
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
@@ -1585,8 +1617,10 @@ export default function FocusRoomsPage() {
             </span>
           </div>
 
-          {/* Participants row + invite slot */}
+          {/* Participants: 3D living room, or the 2D avatar row as fallback */}
           <div className="mb-6">
+            {room3DFailed ? (
+            <>
             <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] mb-3 block">{t("rooms.room.participants", "Participantes")}</span>
             <div className="flex items-center gap-3 flex-wrap">
               {room.participants.map((p) => {
@@ -1623,6 +1657,24 @@ export default function FocusRoomsPage() {
                 <p className="text-[10px] text-[var(--text-muted)] mt-1">{t("rooms.room.shareCodeHint", "Compartilhe o código com seus amigos para começar.")}</p>
               )}
             </div>
+            </>
+            ) : (
+            <>
+              <FocusRoom3D
+                key={room.id}
+                roomId={room.id}
+                participants={room3DParticipants}
+                onUnavailable={() => setRoom3DFailed(true)}
+              />
+              {(room.status === "waiting" || room.status === "active" || room.status === "paused" || room.status === "confirming") && (
+                <div className="mt-3 flex justify-center">
+                  <button onClick={shareRoom} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-dashed border-[var(--border-subtle)] text-[10px] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-colors">
+                    <UserPlus size={12} /> {t("rooms.room.invite", "Convidar")}
+                  </button>
+                </div>
+              )}
+            </>
+            )}
           </div>
 
           {isHost && ownerRequests.length > 0 && (

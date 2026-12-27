@@ -26,7 +26,7 @@
 .admin-sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 10px 12px 18px;
   border-bottom: 1px solid var(--border);
   margin-bottom: 12px;
@@ -34,24 +34,36 @@
 
 .admin-sidebar-brand span {
   font-weight: 800;
+  font-size: 15px;
   letter-spacing: .02em;
+  white-space: nowrap;
+}
+
+.admin-sidebar-logo {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: block;
+  object-fit: contain;
 }
 
 .admin-nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 10px 12px;
+  min-height: 48px;
+  padding: 0 12px;
   border-radius: 10px;
   color: var(--text-muted);
   font-size: 14px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   background: none;
   border: none;
   text-align: left;
-  transition: background .15s, color .15s;
+  transition: background 180ms ease, color 180ms ease;
 }
 
 .admin-nav-item:hover {
@@ -62,6 +74,74 @@
 .admin-nav-item.active {
   color: var(--accent);
   background: var(--accent-bg);
+}
+
+/* Fixed 28px box for every menu icon so labels always align. */
+.admin-nav-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-nav-icon-img {
+  width: 28px;
+  height: 28px;
+  display: block;
+  object-fit: contain;
+  filter: brightness(.82) saturate(.92);
+  opacity: .88;
+  transform-origin: center;
+  transition: filter 180ms ease, opacity 180ms ease, transform 180ms ease;
+}
+
+.admin-nav-item:hover .admin-nav-icon-img {
+  filter: brightness(1) saturate(1);
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.admin-nav-item.active .admin-nav-icon-img {
+  filter: brightness(1.06) saturate(1.05)
+    drop-shadow(0 0 6px rgba(34, 211, 238, .55))
+    drop-shadow(0 0 12px rgba(167, 139, 250, .35));
+  opacity: 1;
+}
+
+/* Fallback (Premium, until premium.png is provided) shares the same box. */
+.admin-nav-fallback-icon {
+  display: block;
+  opacity: .85;
+  transform-origin: center;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.admin-nav-item:hover .admin-nav-fallback-icon {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.admin-nav-item.active .admin-nav-fallback-icon {
+  opacity: 1;
+}
+
+.admin-nav-label {
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-nav-item,
+  .admin-nav-icon-img,
+  .admin-nav-fallback-icon {
+    transition: none;
+  }
+
+  .admin-nav-item:hover .admin-nav-icon-img,
+  .admin-nav-item:hover .admin-nav-fallback-icon {
+    transform: none;
+  }
 }
 
 .admin-sidebar-footer {

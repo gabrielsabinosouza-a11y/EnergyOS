@@ -841,6 +841,9 @@ export function ChatPanel({
           applyServerMessages(msgs, "poll");
         }
       } catch { /* silent */ }
+      // Heartbeat while visible: refreshes dm_reads so the server treats
+      // this chat as open and skips bell notifications for new messages.
+      void api.markDmRead(friend.id).catch(() => {});
     }, 2000); // 2-second polling for near real-time feel
 
     return () => {
