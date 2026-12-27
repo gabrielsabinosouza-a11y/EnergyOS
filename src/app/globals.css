@@ -1,5 +1,75 @@
 @import "tailwindcss";
 
+.app-footer {
+  display: flex;
+  width: min(100% - 2rem, 1200px);
+  min-height: 4.5rem;
+  margin: 0 auto;
+  padding: 1rem 0 max(1rem, env(safe-area-inset-bottom));
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, .08));
+  color: var(--text-faint, #81909d);
+  font-size: .68rem;
+  line-height: 1.5;
+}
+
+.app-footer-attribution {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem .85rem;
+  margin: 0;
+}
+
+.app-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem 1rem;
+}
+
+.app-footer a {
+  text-underline-offset: 3px;
+  transition: color 160ms ease;
+}
+
+.app-footer a:hover {
+  color: var(--text, #fff);
+}
+
+.app-footer-compact {
+  min-height: 0;
+  padding-top: .7rem;
+  padding-bottom: max(.8rem, env(safe-area-inset-bottom));
+  flex-direction: column;
+  justify-content: center;
+  gap: .15rem;
+  text-align: center;
+  border-top-color: transparent;
+  font-size: .62rem;
+}
+
+.app-footer-compact .app-footer-attribution {
+  justify-content: center;
+}
+
+.app-footer-developer {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .app-footer:not(.app-footer-compact) {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: .45rem;
+  }
+
+  .app-footer-links {
+    justify-content: flex-start;
+  }
+}
+
 .avatar-uploader {
   position: relative;
   flex: 0 0 auto;

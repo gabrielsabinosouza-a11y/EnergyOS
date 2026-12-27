@@ -598,13 +598,6 @@ export default function PremiumPage() {
           </section>
         )}
 
-        <footer className="mt-16 flex flex-col items-center gap-3 border-t border-[var(--border-subtle)] py-8 text-center text-xs text-[var(--text-faint)] sm:flex-row sm:justify-between sm:text-left">
-          <span>© {new Date().getFullYear()} energyOS</span>
-          <div className="flex items-center gap-5">
-            <Link href="/terms" className="underline-offset-2 transition-colors hover:text-white hover:underline">Termos de Uso</Link>
-            <Link href="/privacy" className="underline-offset-2 transition-colors hover:text-white hover:underline">Política de Privacidade</Link>
-          </div>
-        </footer>
       </main>
 
       {/* ── Sticky bottom CTA ─────────────────────────────── */}

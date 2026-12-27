@@ -110,20 +110,6 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
         </div>
       </main>
 
-      <footer className="legal-footer">
-        <Link href="/" className="legal-brand">
-          <span>
-            energy<span className="legal-brand-accent">OS</span>
-          </span>
-        </Link>
-        <span>{ui.footerTagline}</span>
-        <div>
-          <Link href="/privacy">{ui.privacy}</Link>
-          <Link href="/terms">{ui.terms}</Link>
-          <Link href="/login">{ui.login}</Link>
-        </div>
-        <small>© {new Date().getFullYear()} energyOS</small>
-      </footer>
     </div>
   );
 }
