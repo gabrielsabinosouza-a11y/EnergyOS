@@ -263,13 +263,6 @@ export async function updateKanbanTask(profileId: string, taskId: number, patch:
   if (updates.length === 0) throw new ValidationError("Nenhum campo para atualizar.");
   updates.push(`updated_at = now()`);
 
-  const wasDone = await pool.query<{ status: string }>(
-    `select status from kanban_tasks where profile_id = $1 and id = $2`,
-    [profileId, taskId],
-  );
-  if (!wasDone.rows[0]) throw new NotFoundError("Tarefa não encontrada.");
-  const becomingDone = statusUpdate === "done" && wasDone.rows[0].status !== "done";
-
   const updated = await pool.query<{ id: string | number }>(
     `update kanban_tasks set ${updates.join(", ")}
      where profile_id = $1 and id = $2
@@ -277,12 +270,10 @@ export async function updateKanbanTask(profileId: string, taskId: number, patch:
     values,
   );
   if (!updated.rows[0]) throw new NotFoundError("Tarefa não encontrada.");
-  const result = await pool.query<KanbanRow>(`${KANBAN_SELECT} where k.id = $1`, [updated.rows[0].id]);
-
-  // Completing via a status update also counts toward daily missions.
-  if (becomingDone) {
-    await recordMissionProgress(profileId, "TASKS_COMPLETED", { incrementBy: 1 });
-  }
+  const result = await pool.query<KanbanRow>(
+    `${KANBAN_SELECT} where k.id = $1 and k.profile_id = $2`,
+    [updated.rows[0].id, profileId],
+  );
 
   return mapKanban(result.rows[0]);
 }
@@ -308,78 +299,82 @@ export async function moveKanbanTask(
   if (!Number.isInteger(input.taskId) || input.taskId <= 0) {
     throw new ValidationError("Tarefa inválida.");
   }
-  const { taskId, newStatus, newPosition } = input;
+  if (!Number.isFinite(input.newPosition)) {
+    throw new ValidationError("Posição inválida.");
+  }
+  const { taskId, newStatus } = input;
   const validatedStatus = parseEnum(newStatus, KANBAN_STATUSES, "Status");
-  const validatedPosition = Math.max(0, Math.floor(input.newPosition));
+  const requestedPosition = Math.max(0, Math.floor(input.newPosition));
 
-  // Start transaction
   const client = await pool.connect();
   try {
-    // 1. Get the current task to find its old status and position
-    const taskResult = await client.query<KanbanRow>(
-      `select status, position from kanban_tasks where profile_id = $1 and id = $2`,
-      [profileId, taskId]
+    await client.query("begin");
+
+    // Lock all of this user's kanban rows so concurrent moves never corrupt positions.
+    const allResult = await client.query<{ id: string | number; status: KanbanStatus; position: number }>(
+      `select id, status, position from kanban_tasks
+       where profile_id = $1
+       order by status, position, id
+       for update`,
+      [profileId],
     );
-    if (!taskResult.rows[0]) throw new NotFoundError("Tarefa não encontrada.");
 
-    const oldStatus = taskResult.rows[0].status;
-    const oldPosition = taskResult.rows[0].position;
+    const rows = allResult.rows.map((row) => ({
+      id: Number(row.id),
+      status: row.status,
+      position: Number(row.position),
+    }));
 
-    // If moving within the same column, we need to reorder positions
+    const currentTask = rows.find((row) => row.id === taskId);
+    if (!currentTask) throw new NotFoundError("Tarefa não encontrada.");
+
+    const oldStatus = currentTask.status;
+
+    const reindex = async (status: KanbanStatus, orderedIds: number[]) => {
+      if (orderedIds.length === 0) return;
+      await client.query(
+        `update kanban_tasks as k
+         set status = $2,
+             position = (ord.pos_1 - 1)::int,
+             updated_at = case when k.id = $3 then now() else k.updated_at end
+         from unnest($4::bigint[]) with ordinality as ord(id, pos_1)
+         where k.profile_id = $1 and k.id = ord.id`,
+        [profileId, status, taskId, orderedIds],
+      );
+    };
+
     if (oldStatus === validatedStatus) {
-      // Update positions in the same column
-      if (validatedPosition > oldPosition) {
-        // Moving down: decrement positions between old and new
-        await client.query(
-          `update kanban_tasks set position = position - 1
-           where profile_id = $1 and status = $2 and position > $3 and position <= $4`,
-          [profileId, oldStatus, oldPosition, validatedPosition]
-        );
-      } else if (validatedPosition < oldPosition) {
-        // Moving up: increment positions between new and old
-        await client.query(
-          `update kanban_tasks set position = position + 1
-           where profile_id = $1 and status = $2 and position >= $3 and position < $4`,
-          [profileId, oldStatus, validatedPosition, oldPosition]
-        );
-      }
+      const colIds = rows
+        .filter((row) => row.status === oldStatus && row.id !== taskId)
+        .map((row) => row.id);
+      const clampedPos = Math.min(requestedPosition, colIds.length);
+      colIds.splice(clampedPos, 0, taskId);
+      await reindex(oldStatus, colIds);
     } else {
-      // Moving between different columns
-      // 1. Remove from old column - shift positions down
-      await client.query(
-        `update kanban_tasks set position = position - 1
-         where profile_id = $1 and status = $2 and position > $3`,
-        [profileId, oldStatus, oldPosition]
-      );
-
-      // 2. Add to new column - shift positions up
-      await client.query(
-        `update kanban_tasks set position = position + 1
-         where profile_id = $1 and status = $2 and position >= $3`,
-        [profileId, validatedStatus, validatedPosition]
-      );
+      const sourceIds = rows
+        .filter((row) => row.status === oldStatus && row.id !== taskId)
+        .map((row) => row.id);
+      const targetIds = rows
+        .filter((row) => row.status === validatedStatus && row.id !== taskId)
+        .map((row) => row.id);
+      const clampedPos = Math.min(requestedPosition, targetIds.length);
+      targetIds.splice(clampedPos, 0, taskId);
+      await reindex(oldStatus, sourceIds);
+      await reindex(validatedStatus, targetIds);
     }
 
-    // 3. Update the moved task itself
-    const updated = await client.query<{ id: string | number }>(
-      `update kanban_tasks set status = $1, position = $2, updated_at = now()
-       where profile_id = $3 and id = $4
-       returning id`,
-      [validatedStatus, validatedPosition, profileId, taskId]
+    const result = await client.query<KanbanRow>(
+      `${KANBAN_SELECT} where k.id = $1 and k.profile_id = $2`,
+      [taskId, profileId],
     );
 
-    if (!updated.rows[0]) throw new NotFoundError("Tarefa não encontrada.");
+    if (!result.rows[0]) throw new NotFoundError("Tarefa não encontrada.");
 
-    const result = await client.query<KanbanRow>(`${KANBAN_SELECT} where k.id = $1`, [updated.rows[0].id]);
-
-      const becomingDone = validatedStatus === "done" && oldStatus !== "done";
-
-    if (becomingDone) {
-      await recordMissionProgress(profileId, "TASKS_COMPLETED", { incrementBy: 1, client });
-    }
-
-    const task = mapKanban(result.rows[0]);
-    return task;
+    await client.query("commit");
+    return mapKanban(result.rows[0]);
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
   } finally {
     client.release();
   }
@@ -421,6 +416,9 @@ export async function awardKanbanCompletion(
       if (xpAwarded > 0) {
         await addCoins(profileId, KANBAN_DONE_COINS, client);
         coinsAwarded = KANBAN_DONE_COINS;
+        // Count the daily mission only on the first-ever completion so moving
+        // a card back and forth to "done" never double-counts rewards or missions.
+        await recordMissionProgress(profileId, "TASKS_COMPLETED", { incrementBy: 1, client });
       }
       await client.query("commit");
     }

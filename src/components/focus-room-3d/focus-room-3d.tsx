@@ -340,7 +340,7 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
     const measure = () => {
       const body = balloonBodyRef.current;
       if (!body || !hostRef.current) return;
-      body.style.width = `${Math.min(240, hostRef.current.clientWidth - 16)}px`;
+      body.style.width = `${Math.min(220, hostRef.current.clientWidth - 16)}px`;
       balloonSizeRef.current = { w: body.offsetWidth, h: body.offsetHeight };
     };
     measure();
@@ -1155,9 +1155,9 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
 
     /* ---------- balloon positioning ----------
      * balloon.png tail tip sits at ~(140,212) of the 260×220 artwork.
-     * The outer div is translated so that tip lands on the character; when
-     * there isn't room above, the balloon flips below (bg mirrored vertically
-     * so the tail points up) — content stays readable either way. */
+     * px/py = screen position of the TOP of the character's circle; the tail
+     * tip lands 8px above it. Preferred: above the head (pan to fit); flip
+     * below only when there is genuinely no room above. */
     const TIP_X = 140 / 260, TIP_Y = 212 / 220;
     const positionBalloon = (px: number, py: number) => {
       const outer = balloonRef.current;
@@ -1168,15 +1168,22 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
       const hostW = host.clientWidth, hostH = host.clientHeight;
       const tipX = w * TIP_X, tipY = h * TIP_Y;
       let left = px - tipX;
-      let top = py - tipY - 2;
+      let top = py - 8 - tipY;
       let flip = false;
       if (top < 6) {
-        flip = true;
-        top = py - (h - tipY) + 2;
-        if (top + h > hostH - 6) top = Math.max(6, hostH - 6 - h);
+        // Last resort: flip below the character when it fits there.
+        const flipTop = py + 8 - (h - tipY);
+        if (flipTop + h <= hostH - 6) {
+          flip = true;
+          top = flipTop;
+        } else {
+          top = 6; // pan: stay above, clamp to the top edge
+        }
       }
+      if (!flip && top + h > hostH - 6) top = Math.max(6, hostH - 6 - h);
       left = Math.min(Math.max(left, 6), Math.max(6, hostW - 6 - w));
       outer.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+      outer.style.visibility = "visible";
       body.classList.toggle("fr3d-balloon-flip", flip);
     };
 
@@ -1232,7 +1239,8 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
         const body = balloonBodyRef.current;
         if (rig && outer && body) {
           camera.updateMatrixWorld();
-          const v = rig.group.position.clone().addScaledVector(camUp, AVATAR_SIZE * 0.6);
+          // Top edge of the character's circle, in world space.
+          const v = rig.group.position.clone().addScaledVector(camUp, AVATAR_SIZE);
           v.project(camera);
           const px = (v.x * 0.5 + 0.5) * host!.clientWidth;
           const py = (1 - (v.y * 0.5 + 0.5)) * host!.clientHeight;
@@ -1329,7 +1337,7 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
           const buser = bd?.username ?? null;
           const bbio = bd?.bio ?? null;
           return (
-            <div ref={balloonRef} className="fr3d-balloon">
+            <div ref={balloonRef} className="fr3d-balloon" style={{ visibility: "hidden" }}>
               <div ref={balloonBodyRef} className="fr3d-balloon-body">
                 <div className="fr3d-balloon-bg" />
                 <div className="fr3d-balloon-inner">
@@ -1402,7 +1410,7 @@ const FR3D_CSS = `
 
 /* ---------- profile balloon ---------- */
 .fr3d-balloon { position: absolute; left: 0; top: 0; z-index: 8; pointer-events: none; }
-.fr3d-balloon-body { position: relative; animation: fr3dBalloonPop .18s ease-out; transform-origin: 53.8% 96.4%; }
+.fr3d-balloon-body { position: relative; aspect-ratio: 260 / 220; animation: fr3dBalloonPop .18s ease-out; transform-origin: 53.8% 96.4%; }
 @keyframes fr3dBalloonPop { from { transform: scale(.55); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .fr3d-balloon-bg { position: absolute; inset: 0; background: url(/focus-room/balloon.png) center / 100% 100% no-repeat; transition: transform .18s ease-out; }
 .fr3d-balloon-body.fr3d-balloon-flip .fr3d-balloon-bg { transform: scaleY(-1); }

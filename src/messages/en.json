@@ -1302,6 +1302,7 @@
     "errorLoadPlans": "Error loading plans.",
     "errorLoadMetrics": "Could not load metrics.",
     "errorLoadKanban": "Error loading kanban.",
+    "errorMoveCard": "Could not move the task.",
     "errorLoadHabitsDash": "Could not load habits.",
     "errorLoadGoals": "Error loading goals.",
     "errorLoadFocus": "Error loading focus data.",

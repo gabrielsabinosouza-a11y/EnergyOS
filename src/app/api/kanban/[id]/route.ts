@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/server-auth";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import { handleRoute, jsonOk, readJsonBody, routeContext } from "@/lib/http";
-import { updateKanbanTask, deleteKanbanTask } from "@/lib/db/kanban";
-import { awardKanbanCompletion } from "@/lib/db/kanban";
+import { updateKanbanTask, deleteKanbanTask, awardKanbanCompletion } from "@/lib/db/kanban";
+import { ValidationError } from "@/lib/db/validation";
 import pool from "@/lib/db";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -13,6 +13,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const { id } = await params;
     const body = await readJsonBody(request);
     const taskId = Number(id);
+    if (!Number.isInteger(taskId) || taskId <= 0) {
+      throw new ValidationError("Tarefa inválida.");
+    }
     
     // Check if this is a transition to "done" to trigger reward
     const currentTask = await pool.query<{ status: string }>(
@@ -20,7 +23,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       [profileId, taskId],
     );
     const wasDone = currentTask.rows[0]?.status === "done";
-    const becomingDone = body.status === "done" && !wasDone;
+    const becomingDone = body.status === "done" && Boolean(currentTask.rows[0]) && !wasDone;
     
     const task = await updateKanbanTask(profileId, taskId, {
       title: body.title as string | undefined,

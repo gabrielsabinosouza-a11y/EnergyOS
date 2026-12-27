@@ -21,6 +21,7 @@ const DEV_AUTH_BYPASS_HEADERS: Record<string, string> =
 import { GoalsCard } from "@/components/dashboard/goals-card";
 import type { GoalDraft } from "@/components/dashboard/goals-modals";
 import { KanbanBoard } from "@/components/dashboard/kanban-board";
+import { applyOptimisticKanbanMove } from "@/lib/kanban-reorder";
 import { FocusTimer } from "@/components/dashboard/focus-timer";
 
 import { XpBoostIndicator } from "@/components/xp-boost/xp-boost-indicator";
@@ -368,15 +369,17 @@ function DashboardContent() {
 
   async function moveKanbanTask(id: number, newStatus: KanbanStatus, newPosition: number) {
     const prev = kanbanTasks;
-    setKanbanTasks((ks) => ks.map((k) => k.id === id ? { ...k, status: newStatus, position: newPosition } : k));
     const prevTask = prev.find((k) => k.id === id);
-    const enteringDone = newStatus === "done" && prevTask?.status !== "done";
-    if (enteringDone) applyMetric("TASKS_COMPLETED", { incrementBy: 1 });
+    if (!prevTask) return;
+
+    setKanbanTasks((ks) => applyOptimisticKanbanMove(ks, id, newStatus, newPosition));
+    const enteringDone = newStatus === "done" && prevTask.status !== "done";
     try {
       const result = await api.moveKanbanTask(id, newStatus, newPosition);
       const updatedTasks = await api.getKanban();
       setKanbanTasks(updatedTasks.tasks);
       if (enteringDone) {
+        if (result.xpAwarded > 0) applyMetric("TASKS_COMPLETED", { incrementBy: 1 });
         void refreshQuests();
         if (result.coinsAwarded > 0) {
           setCoins((c) => {
@@ -387,7 +390,7 @@ function DashboardContent() {
         }
         if (result.xpAwarded > 0 || result.coinsAwarded > 0) {
           showSuccess(`+${result.xpAwarded} XP · +${result.coinsAwarded} ${t("dashboard.coinsWord", "moedas")} 🎉`);
-          
+
           // Notify reward
           notifyReward({
             type: "mission",
@@ -395,13 +398,14 @@ function DashboardContent() {
             title: t("dashboard.taskCompletedTitle", "Tarefa Concluída"),
             subtitle: "Kanban",
           });
-          
+
           api.getFocusData().then((f) => setFocusData(f));
         }
       }
-    } catch {
+    } catch (error) {
       setKanbanTasks(prev);
       if (enteringDone) void refreshQuests();
+      showError(error instanceof Error ? error.message : t("dashboard.errorMoveCard", "Não foi possível mover a tarefa."));
     }
   }
 

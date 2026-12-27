@@ -1,16 +1,25 @@
 "use client";
 
-import { useState, useMemo, useCallback, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState, useMemo, useCallback, useRef, useEffect } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   DndContext,
   DragOverlay,
-  closestCenter,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   KeyboardSensor,
+  pointerWithin,
+  rectIntersection,
+  closestCenter,
+  defaultDropAnimationSideEffects,
   useSensor,
   useSensors,
   useDroppable,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+  type DropAnimation,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -42,6 +51,13 @@ import { Button } from "@/components/ui";
 import { optimizeTaskImage, validateTaskImage } from "@/lib/kanban-image-upload";
 import { api } from "@/lib/api-client";
 import { useLanguage } from "@/lib/language-context";
+import {
+  computeKanbanDropTarget,
+  getColumnTasks,
+  isKanbanColumnDroppableId,
+  kanbanColumnDroppableId,
+  type DropTarget,
+} from "@/lib/kanban-reorder";
 import Image from "next/image";
 
 const PRIORITY_COLORS: Record<KanbanPriority, string> = {
@@ -379,68 +395,146 @@ function TaskCardContent({ task, labels }: { task: KanbanTask; labels: KanbanLab
   );
 }
 
+function isInteractiveDescendant(
+  target: EventTarget | null,
+  currentTarget: EventTarget | null,
+): boolean {
+  if (!(target instanceof HTMLElement) || !(currentTarget instanceof HTMLElement)) {
+    return false;
+  }
+  const interactive = target.closest(
+    "button, a, input, select, textarea, [contenteditable='true']",
+  );
+  // IMPORTANT: never match currentTarget itself — useSortable spreads role="button" onto the card root.
+  return Boolean(interactive && interactive !== currentTarget);
+}
+
+function TaskCardOverlay({
+  task,
+  labels,
+  prefersReducedMotion,
+}: {
+  task: KanbanTask;
+  labels: KanbanLabel[];
+  prefersReducedMotion: boolean;
+}) {
+  return (
+    <div
+      draggable={false}
+      className={`flex cursor-grabbing select-none items-start gap-2 rounded-xl border border-cyan-300/70 bg-[var(--bg-surface)] p-3 shadow-[0_18px_40px_rgba(0,0,0,.45),0_0_24px_rgba(34,211,238,.28)] ring-1 ring-cyan-300/30 [-webkit-touch-callout:none] [&_a]:select-none [&_img]:pointer-events-none [&_img]:select-none ${
+        prefersReducedMotion ? "" : "scale-[1.03] rotate-[1deg]"
+      }`}
+    >
+      <TaskCardContent task={task} labels={labels} />
+    </div>
+  );
+}
+
+function DropPlaceholder({
+  color,
+  prefersReducedMotion,
+}: {
+  color: string;
+  prefersReducedMotion: boolean;
+}) {
+  return (
+    <motion.div
+      layout={!prefersReducedMotion}
+      initial={prefersReducedMotion ? false : { opacity: 0, scaleY: 0.85 }}
+      animate={{ opacity: 1, scaleY: 1 }}
+      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scaleY: 0.85 }}
+      transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: "easeOut" }}
+      aria-hidden="true"
+      style={{
+        borderColor: `${color}88`,
+        backgroundColor: `${color}14`,
+        boxShadow: `inset 0 0 18px ${color}14`,
+      }}
+      className="mb-2 h-[72px] rounded-xl border-2 border-dashed motion-reduce:transition-none"
+    />
+  );
+}
+
 function SortableCard({
   task,
   onDelete,
   onEdit,
   labels,
   disabled,
+  prefersReducedMotion,
 }: {
   task: KanbanTask;
   onDelete: (id: number) => void;
   onEdit: (task: KanbanTask) => void;
   labels: KanbanLabel[];
   disabled: boolean;
+  prefersReducedMotion: boolean;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { status: task.status, task },
     disabled,
   });
 
-  const style = {
+  const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
-    transition: transition ?? "transform 180ms cubic-bezier(.2,.8,.2,1)",
-    opacity: isDragging ? 0.3 : 1,
-    zIndex: isDragging ? 1000 : isOver ? 10 : 0,
-    touchAction: "none" as const,
+    transition: prefersReducedMotion
+      ? "none"
+      : (transition ?? "transform 180ms cubic-bezier(.2,.8,.2,1)"),
+    opacity: isDragging ? 0.35 : 1,
+    // Allow normal vertical page scrolling on touch devices until the 200ms long-press activates drag.
+    touchAction: "manipulation",
+    WebkitUserSelect: "none",
+    userSelect: "none",
   };
 
-  const handlePointerDownCapture = (event: React.PointerEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement;
-    if (target.closest("button, a, input, select, textarea, [contenteditable='true'], [role='button']")) {
+  const stopIfInteractiveChild = (event: React.SyntheticEvent<HTMLElement>) => {
+    if (isInteractiveDescendant(event.target, event.currentTarget)) {
       event.stopPropagation();
     }
+  };
+
+  const stopActionDrag = (event: React.SyntheticEvent) => {
+    event.stopPropagation();
   };
 
   return (
     <div
       ref={setNodeRef}
       style={style}
+      draggable={false}
+      data-kanban-card-id={task.id}
       {...attributes}
       {...listeners}
-      onPointerDownCapture={handlePointerDownCapture}
+      onPointerDownCapture={stopIfInteractiveChild}
+      onMouseDownCapture={stopIfInteractiveChild}
+      onTouchStartCapture={stopIfInteractiveChild}
+      onKeyDownCapture={stopIfInteractiveChild}
       aria-label={`${task.title}. Arraste para mover entre colunas; use Espaço e as setas para reposicionar.`}
-      className={`group relative mb-2 flex items-start gap-2 rounded-xl border p-3 transition-all duration-200 ${
+      className={`group relative flex select-none items-start gap-2 rounded-xl border p-3 [-webkit-touch-callout:none] [&_a]:select-none [&_img]:pointer-events-none [&_img]:select-none ${
+        prefersReducedMotion ? "" : "transition-[border-color,background-color,box-shadow,opacity] duration-150"
+      } ${
         isDragging
-          ? "border-cyan-300/60 bg-cyan-300/[.08] shadow-[0_12px_32px_rgba(34,211,238,.25),inset_0_0_20px_rgba(34,211,238,.08)] cursor-grabbing z-[1000]"
-          : isOver
-            ? "border-cyan-200/40 bg-cyan-200/[.04] shadow-[0_0_20px_rgba(34,211,238,.12)]"
-            : "border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] hover:border-[var(--border-strong)] hover:shadow-[0_4px_16px_rgba(0,0,0,.1)]"
-      } cursor-grab active:cursor-grabbing`}
+          ? "cursor-grabbing border-dashed border-cyan-300/60 bg-cyan-300/[.06] shadow-[inset_0_0_20px_rgba(34,211,238,.08)]"
+          : "cursor-grab border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] hover:border-[var(--border-strong)] hover:shadow-[0_4px_16px_rgba(0,0,0,.1)] active:cursor-grabbing"
+      }`}
     >
       <TaskCardContent task={task} labels={labels} />
 
-      <div className="flex shrink-0 flex-col gap-1 opacity-70 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+      <div className="flex shrink-0 flex-col gap-1 opacity-70 transition-opacity motion-reduce:transition-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
         <button
           type="button"
+          draggable={false}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
             onEdit(task);
           }}
-          onPointerDown={(e) => e.stopPropagation()}
-          className="tap grid h-8 w-8 place-items-center rounded-lg text-[var(--text-faint)] transition-colors hover:bg-white/[.06] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200"
+          onPointerDown={stopActionDrag}
+          onMouseDown={stopActionDrag}
+          onTouchStart={stopActionDrag}
+          onKeyDown={stopActionDrag}
+          className="tap grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-[var(--text-faint)] transition-colors hover:bg-white/[.06] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200 motion-reduce:transition-none"
           title="Editar"
           aria-label={`Editar tarefa: ${task.title}`}
         >
@@ -448,13 +542,17 @@ function SortableCard({
         </button>
         <button
           type="button"
+          draggable={false}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
             onDelete(task.id);
           }}
-          onPointerDown={(e) => e.stopPropagation()}
-          className="tap grid h-8 w-8 place-items-center rounded-lg text-[var(--text-faint)] transition-colors hover:bg-red-400/[.08] hover:text-red-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300"
+          onPointerDown={stopActionDrag}
+          onMouseDown={stopActionDrag}
+          onTouchStart={stopActionDrag}
+          onKeyDown={stopActionDrag}
+          className="tap grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-[var(--text-faint)] transition-colors hover:bg-red-400/[.08] hover:text-red-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300 motion-reduce:transition-none"
           title="Excluir"
           aria-label={`Excluir tarefa: ${task.title}`}
         >
@@ -474,18 +572,7 @@ interface ColumnProps {
   isDropTarget?: boolean;
   placeholderIndex?: number | null;
   disabled?: boolean;
-
-  onMove?: (
-    id: number,
-    newStatus: KanbanStatus,
-    newPosition: number
-  ) => Promise<void> | void;
-
-  onUpdate?: (
-    id: number,
-    task: Partial<Omit<KanbanTask, "id" | "profileId" | "category" | "createdAt" | "updatedAt">>
-  ) => Promise<void> | void;
-
+  prefersReducedMotion: boolean;
   onAddTask: (status: KanbanStatus) => void;
   onDelete: (id: number) => void;
   onEdit: (task: KanbanTask) => void;
@@ -501,31 +588,36 @@ function Column({
   isDropTarget = false,
   placeholderIndex = null,
   disabled = false,
+  prefersReducedMotion,
   onAddTask,
   onDelete,
   onEdit,
 }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
-    id: `column-${status}`,
-    data: { status },
+    id: kanbanColumnDroppableId(status),
+    data: { status, isColumn: true },
   });
   // On mobile the three columns stack vertically — allow collapsing each one
-  // so users don't face one endless scroll. Desktop (md+) always shows both.
+  // so users don't face one endless scroll. Desktop (md+) always shows all.
   const [collapsed, setCollapsed] = useState(false);
+  const highlighted = isDropTarget || isOver;
 
   return (
     <div
       ref={setNodeRef}
       style={{
-        borderColor: isOver ? color : undefined,
-        boxShadow: isOver ? `0 0 24px ${color}1c, inset 0 0 16px ${color}08` : undefined,
+        borderColor: highlighted ? color : undefined,
+        boxShadow: highlighted ? `0 0 24px ${color}24, inset 0 0 18px ${color}0d` : undefined,
       }}
-      className={`rounded-xl border bg-[var(--bg-tertiary)] p-3 transition-all duration-200 ${
-        isOver
-          ? `bg-white/[.04]`
-          : "border-[var(--border-subtle)]"
+      className={`flex h-full min-h-[140px] flex-col rounded-xl border p-3 motion-reduce:transition-none ${
+        prefersReducedMotion ? "" : "transition-[border-color,background-color,box-shadow] duration-200"
+      } ${
+        highlighted
+          ? "bg-white/[.045]"
+          : "border-[var(--border-subtle)] bg-[var(--bg-tertiary)]"
       }`}
       data-status={status}
+      data-drop-active={highlighted ? "true" : "false"}
     >
       <div className="mb-3 flex items-center gap-2">
         <div
@@ -535,6 +627,7 @@ function Column({
         <span className="text-[10px] font-semibold uppercase tracking-[.15em] text-[var(--text-muted)]">{label}</span>
         <span className="ml-auto flex items-center gap-1">
           <button
+            type="button"
             onClick={() => onAddTask(status)}
             aria-label={`Adicionar tarefa em ${label}`}
             className="tap flex h-7 w-7 items-center justify-center text-[var(--text-faint)] hover:text-[var(--text)] transition-colors"
@@ -542,6 +635,7 @@ function Column({
             <Plus size={14} />
           </button>
           <span
+            data-testid={`kanban-count-${status}`}
             className={`text-[10px] px-1.5 py-0.5 rounded-full ${
               tasks.length > 0 ? "bg-[var(--bg-surface-hover)] text-[var(--text-muted)]" : "text-[var(--text-faint)]"
             }`}
@@ -555,66 +649,56 @@ function Column({
             aria-label={collapsed ? `Expandir coluna ${label}` : `Recolher coluna ${label}`}
             className="tap flex h-7 w-7 items-center justify-center text-[var(--text-faint)] hover:text-[var(--text)] transition-colors md:hidden"
           >
-            <ChevronDown size={14} className={`transition-transform duration-200 ${collapsed ? "" : "rotate-180"}`} />
+            <ChevronDown size={14} className={`transition-transform duration-200 motion-reduce:transition-none ${collapsed ? "" : "rotate-180"}`} />
           </button>
         </span>
       </div>
 
       {/* Collapsible body — hidden on mobile when collapsed, always shown on md+ */}
-      <div className={`${collapsed ? "hidden md:flex" : "flex"} h-full flex-col`}>
-      <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <div className="flex min-h-[80px] flex-1 flex-col rounded-lg">
-          {tasks.length === 0 && placeholderIndex === null ? (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="flex flex-1 items-center justify-center"
-            >
-              <Button
-                type="button"
-                onClick={() => onAddTask(status)}
-                variant="ghost"
-                size="sm"
-                className="h-8 text-[var(--text-muted)] hover:text-[var(--text)]"
+      <div className={`${collapsed ? "hidden md:flex" : "flex"} flex-1 flex-col`}>
+        <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+          <div className="flex min-h-[84px] flex-1 flex-col rounded-lg">
+            {tasks.length === 0 && placeholderIndex === null ? (
+              <motion.div
+                initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.16 }}
+                className="flex flex-1 items-center justify-center"
               >
-                <Plus size={14} /> Adicionar tarefa
-              </Button>
-            </motion.div>
-          ) : (
-            <div>
-              {placeholderIndex === 0 && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  aria-hidden="true"
-                  className="mb-2 h-16 rounded-xl border-2 border-dashed border-cyan-300/50 bg-cyan-300/[.08] shadow-[inset_0_0_20px_rgba(34,211,238,.08)]"
-                />
-              )}
-              {tasks.map((task, index) => (
-                <div key={task.id}>
-                  {placeholderIndex === index + 1 && (
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      aria-hidden="true"
-                      className="mb-2 h-16 rounded-xl border-2 border-dashed border-cyan-300/50 bg-cyan-300/[.08] shadow-[inset_0_0_20px_rgba(34,211,238,.08)]"
+                <Button
+                  type="button"
+                  onClick={() => onAddTask(status)}
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-[var(--text-muted)] hover:text-[var(--text)]"
+                >
+                  <Plus size={14} /> Adicionar tarefa
+                </Button>
+              </motion.div>
+            ) : (
+              <div className="flex flex-1 flex-col">
+                {tasks.map((task, index) => (
+                  <div key={task.id} className="pb-2">
+                    {placeholderIndex === index && (
+                      <DropPlaceholder color={color} prefersReducedMotion={prefersReducedMotion} />
+                    )}
+                    <SortableCard
+                      task={task}
+                      onDelete={onDelete}
+                      onEdit={onEdit}
+                      labels={labels}
+                      disabled={disabled}
+                      prefersReducedMotion={prefersReducedMotion}
                     />
-                  )}
-                <SortableCard
-                  task={task}
-                  onDelete={onDelete}
-                  onEdit={() => onEdit(task)}
-                  labels={labels}
-                  disabled={disabled}
-                />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </SortableContext>
+                  </div>
+                ))}
+                {placeholderIndex === tasks.length && (
+                  <DropPlaceholder color={color} prefersReducedMotion={prefersReducedMotion} />
+                )}
+              </div>
+            )}
+          </div>
+        </SortableContext>
       </div>
     </div>
   );
@@ -1228,12 +1312,29 @@ export function KanbanBoard({
   onUpdate,
   onDelete,
   onCreateLabel,
-  onDeleteLabel,
 }: KanbanBoardProps) {
   const [editingTask, setEditingTask] = useState<KanbanTask | null>(null);
   // Column whose "+" opened the creation modal (null = closed).
   const [createStatus, setCreateStatus] = useState<KanbanStatus | null>(null);
+  const [activeTaskId, setActiveTaskId] = useState<number | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const prefersReducedMotion = Boolean(useReducedMotion());
   const { t } = useLanguage();
+
+  const activeTask = useMemo(
+    () => (activeTaskId === null ? null : tasks.find((task) => task.id === activeTaskId) ?? null),
+    [activeTaskId, tasks],
+  );
+
+  // Keep a grabbing cursor across the viewport while dragging, even between columns.
+  useEffect(() => {
+    if (activeTaskId === null) return;
+    const prevCursor = document.body.style.cursor;
+    document.body.style.cursor = "grabbing";
+    return () => {
+      document.body.style.cursor = prevCursor;
+    };
+  }, [activeTaskId]);
 
   const COLUMNS = useMemo<{ status: KanbanStatus; label: string; color: string }[]>(
     () => [
@@ -1243,18 +1344,98 @@ export function KanbanBoard({
     ],
     [t]
   );
+
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-        delay: 0,
-        tolerance: 5,
-      },
+    useSensor(MouseSensor, {
+      activationConstraint: { distance: 5 },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 200, tolerance: 5 },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
-    })
+    }),
   );
+
+  // Prefer card hits inside a column; fall back to the column container so empty columns
+  // and the open space below cards are always reliable drop areas.
+  const collisionDetection = useCallback<CollisionDetection>((args) => {
+    const pointerHits = pointerWithin(args);
+    if (pointerHits.length > 0) {
+      const cardHits = pointerHits.filter((hit) => !isKanbanColumnDroppableId(hit.id));
+      if (cardHits.length > 0) {
+        return cardHits.length === 1
+          ? cardHits
+          : closestCenter({
+              ...args,
+              droppableContainers: args.droppableContainers.filter((container) =>
+                cardHits.some((hit) => hit.id === container.id),
+              ),
+            });
+      }
+      return pointerHits;
+    }
+
+    const rectHits = rectIntersection(args);
+    if (rectHits.length > 0) {
+      const cardHits = rectHits.filter((hit) => !isKanbanColumnDroppableId(hit.id));
+      if (cardHits.length > 0) {
+        return cardHits.length === 1
+          ? cardHits
+          : closestCenter({
+              ...args,
+              droppableContainers: args.droppableContainers.filter((container) =>
+                cardHits.some((hit) => hit.id === container.id),
+              ),
+            });
+      }
+      return rectHits;
+    }
+
+    return closestCenter(args);
+  }, []);
+
+  const resolveDropTarget = useCallback(
+    (active: DragStartEvent["active"], over: DragOverEvent["over"]): DropTarget | null => {
+      if (!over) return null;
+      const activeId = Number(active.id);
+      if (!Number.isInteger(activeId)) return null;
+
+      const overData = over.data.current as { status?: KanbanStatus; task?: KanbanTask; isColumn?: boolean } | undefined;
+      const isColumnTarget = Boolean(overData?.isColumn) || isKanbanColumnDroppableId(over.id);
+      const overStatus = overData?.status ?? overData?.task?.status;
+      if (!overStatus) return null;
+
+      const overTaskId = isColumnTarget ? null : Number(over.id);
+      const translatedRect = active.rect.current.translated;
+      const activeCenterY = translatedRect
+        ? translatedRect.top + translatedRect.height / 2
+        : undefined;
+
+      return computeKanbanDropTarget({
+        tasks,
+        activeId,
+        overStatus,
+        overTaskId: overTaskId !== null && Number.isInteger(overTaskId) ? overTaskId : null,
+        isColumnTarget,
+        activeCenterY,
+        overTop: over.rect.top,
+        overHeight: over.rect.height,
+      });
+    },
+    [tasks],
+  );
+
+  const dropAnimation = useMemo<DropAnimation | null>(() => {
+    if (prefersReducedMotion) return null;
+    return {
+      duration: 200,
+      easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+      sideEffects: defaultDropAnimationSideEffects({
+        styles: { active: { opacity: "0.35" } },
+      }),
+    };
+  }, [prefersReducedMotion]);
 
   const handleAddTask = useCallback((status: KanbanStatus) => {
     setCreateStatus(status);
@@ -1262,24 +1443,9 @@ export function KanbanBoard({
 
   const handleMove = useCallback(
     (id: number, newStatus: KanbanStatus, newPosition: number) => {
-      onMove(id, newStatus, newPosition);
+      return onMove(id, newStatus, newPosition);
     },
     [onMove]
-  );
-
-  const handleCreate = useCallback(
-    async (task: Omit<KanbanTask, "id" | "profileId" | "category" | "createdAt" | "updatedAt">) => {
-      await onCreate(task);
-    },
-    [onCreate]
-  );
-
-  const handleUpdate = useCallback(
-    async (id: number, updates: Partial<Omit<KanbanTask, "id" | "profileId" | "category" | "createdAt" | "updatedAt">>) => {
-      await onUpdate(id, updates);
-      setEditingTask((prev) => (prev?.id === id ? null : prev));
-    },
-    [onUpdate]
   );
 
   const handleEdit = useCallback((task: KanbanTask) => {
@@ -1289,17 +1455,101 @@ export function KanbanBoard({
   const handleSaveEdit = useCallback(
     async (updates: Partial<Omit<KanbanTask, "id" | "profileId" | "category" | "createdAt" | "updatedAt">>) => {
       if (!editingTask) return;
-      await handleUpdate(editingTask.id, updates);
+      await onUpdate(editingTask.id, updates);
+      setEditingTask((prev) => (prev?.id === editingTask.id ? null : prev));
     },
-    [editingTask, handleUpdate]
+    [editingTask, onUpdate]
+  );
+
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    const id = Number(event.active.id);
+    if (!Number.isInteger(id)) return;
+    setActiveTaskId(id);
+    setDropTarget(null);
+  }, []);
+
+  const handleDragOver = useCallback(
+    (event: DragOverEvent) => {
+      const next = resolveDropTarget(event.active, event.over);
+      setDropTarget((prev) => {
+        if (prev?.status === next?.status && prev?.index === next?.index) return prev;
+        return next;
+      });
+    },
+    [resolveDropTarget],
+  );
+
+  const handleDragCancel = useCallback(() => {
+    setActiveTaskId(null);
+    setDropTarget(null);
+  }, []);
+
+  const handleDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      const { active, over } = event;
+      const activeId = Number(active.id);
+      const currentTask = tasks.find((task) => task.id === activeId);
+      const target = resolveDropTarget(active, over);
+
+      setActiveTaskId(null);
+      setDropTarget(null);
+
+      if (!currentTask || !target) return;
+
+      const currentColumnTasks = getColumnTasks(tasks, currentTask.status);
+      const currentIndex = currentColumnTasks.findIndex((task) => task.id === activeId);
+
+      if (currentTask.status === target.status && currentIndex === target.index) {
+        return;
+      }
+
+      void handleMove(activeId, target.status, target.index);
+    },
+    [tasks, resolveDropTarget, handleMove],
   );
 
   const columnTasks = useMemo(() => {
     return COLUMNS.map((col) => ({
       ...col,
-      tasks: tasks.filter((t) => t.status === col.status).sort((a, b) => a.position - b.position),
+      tasks: getColumnTasks(tasks, col.status),
     }));
   }, [tasks, COLUMNS]);
+
+  const accessibility = useMemo(() => {
+    const columnLabel = (status: KanbanStatus) =>
+      COLUMNS.find((col) => col.status === status)?.label ?? status;
+
+    return {
+      announcements: {
+        onDragStart({ active }: DragStartEvent) {
+          const task = tasks.find((item) => item.id === Number(active.id));
+          if (!task) return;
+          return `Tarefa selecionada: ${task.title}, na coluna ${columnLabel(task.status)}.`;
+        },
+        onDragOver({ active, over }: DragOverEvent) {
+          const task = tasks.find((item) => item.id === Number(active.id));
+          if (!task || !over) return;
+          const overData = over.data.current as { status?: KanbanStatus; task?: KanbanTask } | undefined;
+          const status = overData?.status ?? overData?.task?.status;
+          if (!status) return;
+          return `${task.title} sobre a coluna ${columnLabel(status)}.`;
+        },
+        onDragEnd({ active, over }: DragEndEvent) {
+          const task = tasks.find((item) => item.id === Number(active.id));
+          if (!task) return;
+          if (!over) return `${task.title} permaneceu na coluna ${columnLabel(task.status)}.`;
+          const overData = over.data.current as { status?: KanbanStatus; task?: KanbanTask } | undefined;
+          const status = overData?.status ?? overData?.task?.status ?? task.status;
+          return `${task.title} movida para a coluna ${columnLabel(status)}.`;
+        },
+        onDragCancel({ active }: { active: DragStartEvent["active"] }) {
+          const task = tasks.find((item) => item.id === Number(active.id));
+          if (!task) return;
+          return `Movimento cancelado. ${task.title} voltou para a coluna ${columnLabel(task.status)}.`;
+        },
+      },
+    };
+  }, [COLUMNS, tasks]);
 
   return (
     <div className="panel p-6">
@@ -1310,60 +1560,48 @@ export function KanbanBoard({
         </div>
       </div>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(e) => {
-        const { active, over } = e;
-        if (!over) return;
-        const activeId = Number(active.id);
-        const activeData = active.data.current as { status?: KanbanStatus; task?: KanbanTask };
-        const overData = over.data.current as { status?: KanbanStatus; task?: KanbanTask };
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collisionDetection}
+        accessibility={accessibility}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+        onDragCancel={handleDragCancel}
+      >
+        <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {columnTasks.map((col) => {
+            const isTargetColumn = activeTask !== null && dropTarget?.status === col.status;
+            // For cross-column moves show an explicit dashed slot; same-column uses SortableContext displacement.
+            const placeholderIndex =
+              isTargetColumn && activeTask.status !== col.status ? dropTarget.index : null;
 
-        if (!activeData?.status) return;
-
-        const oldStatus = activeData.status;
-        const newStatus = overData?.status || overData?.task?.status || oldStatus;
-
-        if (oldStatus === newStatus) {
-          if (overData?.task) {
-            const overId = Number(over.id);
-            const columnTasks = tasks.filter((t) => t.status === oldStatus).sort((a, b) => a.position - b.position);
-            const oldIndex = columnTasks.findIndex((t) => t.id === activeId);
-            const newIndex = columnTasks.findIndex((t) => t.id === overId);
-            if (oldIndex !== newIndex) {
-              const newPosition = newIndex;
-              handleMove(activeId, oldStatus, newPosition);
-            }
-          }
-        } else {
-          let newPosition = 0;
-          if (overData?.task) {
-            const overId = Number(over.id);
-            const tasksInNewColumn = tasks.filter((t) => t.status === newStatus).sort((a, b) => a.position - b.position);
-            const overIndex = tasksInNewColumn.findIndex((t) => t.id === overId);
-            newPosition = overIndex >= 0 ? overIndex : tasksInNewColumn.length;
-          } else if (overData?.status) {
-            const tasksInNewColumn = tasks.filter((t) => t.status === newStatus);
-            newPosition = tasksInNewColumn.length;
-          }
-          handleMove(activeId, newStatus, newPosition);
-        }
-      }}>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {columnTasks.map((col) => (
-            <Column
-              key={col.status}
-              status={col.status}
-              label={col.label}
-              color={col.color}
-              tasks={col.tasks}
-              labels={labels}
-              onAddTask={handleAddTask}
-              onDelete={onDelete}
-              onEdit={handleEdit}
-            />
-          ))}
+            return (
+              <Column
+                key={col.status}
+                status={col.status}
+                label={col.label}
+                color={col.color}
+                tasks={col.tasks}
+                labels={labels}
+                isDropTarget={isTargetColumn}
+                placeholderIndex={placeholderIndex}
+                prefersReducedMotion={prefersReducedMotion}
+                onAddTask={handleAddTask}
+                onDelete={onDelete}
+                onEdit={handleEdit}
+              />
+            );
+          })}
         </div>
-        <DragOverlay>
-          {null}
+        <DragOverlay dropAnimation={dropAnimation}>
+          {activeTask ? (
+            <TaskCardOverlay
+              task={activeTask}
+              labels={labels}
+              prefersReducedMotion={prefersReducedMotion}
+            />
+          ) : null}
         </DragOverlay>
       </DndContext>
 

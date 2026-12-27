@@ -1302,6 +1302,7 @@
     "errorLoadPlans": "Erro ao carregar planos.",
     "errorLoadMetrics": "Nao foi possivel carregar as medias.",
     "errorLoadKanban": "Erro ao carregar kanban.",
+    "errorMoveCard": "Não foi possível mover a tarefa.",
     "errorLoadHabitsDash": "Não foi possível carregar os hábitos.",
     "errorLoadGoals": "Erro ao carregar metas.",
     "errorLoadFocus": "Erro ao carregar dados de foco.",
