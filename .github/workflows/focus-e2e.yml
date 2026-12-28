@@ -1,0 +1,60 @@
+name: focus-e2e
+
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+
+jobs:
+  focus-loop:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: energyos
+          POSTGRES_PASSWORD: energyos
+          POSTGRES_DB: energyos_e2e
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U energyos"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Schema dump + every migration (idempotent; errors on already-applied
+      # objects are tolerated the same way a fresh prod bootstrap tolerates
+      # them — the suite only exercises the focus loop tables).
+      - name: Apply database schema
+        env:
+          PGHOST: localhost
+          PGPORT: 55432
+          PGUSER: energyos
+          PGPASSWORD: energyos
+          PGDATABASE: energyos_e2e
+        run: |
+          psql -f src/db-schema.sql
+          for f in migrations/*.sql; do psql -v ON_ERROR_STOP=0 -f "$f" || true; done
+      - name: Start dev server against test DB
+        env:
+          DATABASE_URL: postgres://energyos:energyos@localhost:55432/energyos_e2e
+          AUTH_ALLOW_UNVERIFIED: "true"
+          FOCUS_E2E: "1"
+          NEXT_PUBLIC_DEV_AUTH_BYPASS: "true"
+          DEV_AUTH_BYPASS: "true"
+          DEV_PROFILE_ID: 00000000-0000-4000-8000-000000000000
+        run: |
+          nohup npx next dev -p 3100 > /tmp/nextdev.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3100/api/env-status >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          echo "dev server did not come up"; tail -50 /tmp/nextdev.log; exit 1
+      - name: Run focus-loop Playwright suite
+        env:
+          E2E_BASE_URL: http://localhost:3100
+        run: npx playwright test -c e2e/playwright.config.ts
