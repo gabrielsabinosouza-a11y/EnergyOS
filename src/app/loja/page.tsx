@@ -1397,6 +1397,7 @@ export default function LojaPage() {
       applyServerBalance(balance);
       setStore((s) => (s ? { ...s, items: s.items.map((it) => (it.id === id ? { ...it, owned: true } : it)) } : s));
       markJustPurchased(id);
+      trackEvent("store_item_bought", { itemType: "decoration", itemId: id, price: purchased?.price ?? 0 });
       notifyItemPurchased(purchased?.name ?? t("store.items.item", "Item"), purchased?.price ?? 0);
       flash(t("store.toasts.purchased", "Compra realizada!"));
     } catch (e) {
@@ -1448,6 +1449,7 @@ export default function LojaPage() {
       const { balance } = await api.unlockBanner();
       applyServerBalance(balance);
       setStore((s) => (s ? { ...s, banner: { ...s.banner, unlocked: true } } : s));
+      trackEvent("store_item_bought", { itemType: "banner", price: 1500 });
       notifyItemPurchased(t("store.items.profileBanner", "Banner de perfil"), 1500);
       flash(t("store.toasts.bannerUnlocked", "Banner desbloqueado!"));
     } catch (e) {
@@ -1489,6 +1491,7 @@ export default function LojaPage() {
       applyServerBalance(balance);
       setOwnedAuras((prev) => [...prev, type]);
       markJustPurchased(type);
+      trackEvent("store_item_bought", { itemType: "aura", itemId: type, price: info?.price ?? seasonal?.price ?? 0 });
       notifyItemPurchased(info?.label ?? seasonal?.name ?? type, info?.price ?? seasonal?.price ?? 0);
       flash(`${ENERGY_CONFIGS[type as EnergyType]?.label ?? type} comprado!`);
     } catch (e) {
@@ -1505,6 +1508,7 @@ export default function LojaPage() {
       const { balance, shieldCount } = await api.purchaseShield();
       applyServerBalance(balance);
       setStore((s) => (s ? { ...s, shieldCount } : s));
+      trackEvent("store_item_bought", { itemType: "shield", price: SHIELD_COST });
       notifyItemPurchased(t("store.items.streakShield", "Escudo de streak"), SHIELD_COST);
       flash(t("store.toasts.shieldPurchased", "Escudo comprado!"));
     } catch (e) {
@@ -1521,6 +1525,7 @@ export default function LojaPage() {
       const { balance, quantity } = await api.purchaseXpBoost();
       applyServerBalance(balance);
       setStore((s) => (s ? { ...s, xpBoostQuantity: quantity } : s));
+      trackEvent("store_item_bought", { itemType: "xp_boost", price: XP_BOOST_ITEM.price });
       notifyItemPurchased(XP_BOOST_ITEM.name, XP_BOOST_ITEM.price);
       flash(t("store.toasts.xpBoostPurchased", "Poção de XP Duplo comprada!"));
     } catch (e) {
