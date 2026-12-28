@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   RefreshControl,
   StyleSheet,
   TextInput,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 
+import { useAuth } from '@/auth/context';
 import { ApiError, api } from '@/shared/api';
 import {
   Button,
@@ -30,9 +33,33 @@ import type {
 } from '@/features/dashboard/types';
 import { useTheme } from '@/hooks/use-theme';
 
-const ENERGY_OPTIONS = [1, 2, 3, 4, 5] as const;
 const streakIcon = require('../../../assets/energyos/streak/alive.png');
 const focusIcon = require('../../../assets/energyos/stats/focus.png');
+
+// Same options as the website dashboard check-in (src/app/dashboard/page.tsx).
+const SLEEP_OPTIONS = [
+  { label: 'Menos de 6h', sublabel: 'Descanso insuficiente', hours: 5, image: require('../../../assets/landing/bad_sleep.png'), color: '#f87171' },
+  { label: '6 a 7 horas', sublabel: 'Pode melhorar', hours: 6.5, image: require('../../../assets/landing/quite_sleep.png'), color: '#fbbf24' },
+  { label: '7 a 8 horas', sublabel: 'Ideal para foco', hours: 7.5, image: require('../../../assets/landing/good_sleep.png'), color: '#71d4ff' },
+  { label: 'Mais de 8h', sublabel: 'Descanso completo', hours: 8.5, image: require('../../../assets/landing/very_good_sleep.png'), color: '#b69cff' },
+] as const;
+
+function todayIso() {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function todayLabel() {
+  return new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+function greeting(name: string | null | undefined) {
+  const hour = new Date().getHours();
+  const part = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+  const first = (name ?? '').trim().split(/\s+/)[0];
+  return first ? `${part}, ${first}` : part;
+}
 
 function getErrorMessage(error: unknown) {
   return error instanceof ApiError
@@ -42,11 +69,14 @@ function getErrorMessage(error: unknown) {
 
 export default function TodayScreen() {
   const theme = useTheme();
+  const { user } = useAuth();
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [energyScore, setEnergyScore] = useState<number | null>(null);
+  const [sleepHours, setSleepHours] = useState<number | null>(null);
+  const [checkinSaved, setCheckinSaved] = useState(false);
+  const [streakModalOpen, setStreakModalOpen] = useState(false);
   const [savingCheckin, setSavingCheckin] = useState(false);
   const [checkinMessage, setCheckinMessage] = useState('');
   const [taskPendingId, setTaskPendingId] = useState<number | null>(null);
@@ -70,6 +100,12 @@ export default function TodayScreen() {
       const data = await requestSnapshot();
       setError('');
       setSnapshot(data);
+      const today = data.checkins.find((c) => c.checkinDate === todayIso());
+      if (today?.sleepHours != null) {
+        const opt = SLEEP_OPTIONS.find((o) => Math.abs(o.hours - today.sleepHours!) < 0.75);
+        if (opt) setSleepHours(opt.hours);
+        setCheckinSaved(true);
+      }
     } catch (loadError) {
       setError(getErrorMessage(loadError));
     } finally {
@@ -140,16 +176,16 @@ export default function TodayScreen() {
   }, [loadDailyHabits, loadSnapshot]);
 
   async function saveCheckin() {
-    if (energyScore === null || savingCheckin) return;
+    if (sleepHours === null || savingCheckin || checkinSaved) return;
     setSavingCheckin(true);
     setCheckinMessage('');
     setError('');
     try {
-      const result = await api.post<CheckinResponse>('/api/checkins', { energyScore });
+      const result = await api.post<CheckinResponse>('/api/checkins', { sleepHours });
+      setCheckinSaved(true);
       setCheckinMessage(
-        `Registro de ${result.checkin.checkinDate} salvo. +${result.xpAwarded} XP e +${result.coinsAwarded} moedas.`,
+        `Check-in salvo! +${result.xpAwarded} XP · +${result.coinsAwarded} moedas.`,
       );
-      setEnergyScore(null);
       await loadSnapshot();
     } catch (saveError) {
       setError(getErrorMessage(saveError));
@@ -261,11 +297,11 @@ export default function TodayScreen() {
       }>
       <View style={styles.heading}>
         <Text color={theme.accent} variant="eyebrow">
-          ENERGYOS · HOJE
+          {todayLabel().toUpperCase()}
         </Text>
-        <Text variant="title">Seu dia, no seu ritmo.</Text>
-        <Text color={theme.textSecondary}>
-          Um passo de cada vez. Seu progresso é atualizado pela sua conta.
+        <Text variant="title">
+          {greeting(user?.displayName)}
+          <Text color={theme.orange}>.</Text>
         </Text>
       </View>
 
@@ -285,40 +321,66 @@ export default function TodayScreen() {
       </View>
 
       <Card style={styles.section}>
-        <Text variant="sectionTitle">Como está sua energia?</Text>
-        <Text color={theme.textSecondary}>
-          Registre seu check-in. A data e as recompensas são confirmadas pelo EnergyOS.
-        </Text>
-        <View accessibilityRole="radiogroup" style={styles.energyOptions}>
-          {ENERGY_OPTIONS.map((score) => {
-            const selected = energyScore === score;
+        <View style={styles.checkinHeader}>
+          <View style={{ flex: 1 }}>
+            <Text color={theme.accent} variant="eyebrow">
+              CHECK-IN DIÁRIO
+            </Text>
+            <Text color={theme.textSecondary} variant="caption">
+              Isso nos ajuda a ajustar suas metas de foco hoje
+            </Text>
+          </View>
+          <Pressable
+            accessibilityLabel={`Sequência de ${snapshot.streak.currentStreak} dias. Toque para detalhes.`}
+            accessibilityRole="button"
+            onPress={() => setStreakModalOpen(true)}
+            style={[styles.streakBadge, { borderColor: theme.border }]}>
+            <Image source={streakIcon} style={styles.streakIcon} contentFit="contain" />
+            <Text color={theme.orange} variant="label">
+              {snapshot.streak.currentStreak}
+            </Text>
+            <Text color={theme.textMuted} variant="caption">
+              {snapshot.streak.todayQualified ? 'salvo' : 'dias'}
+            </Text>
+          </Pressable>
+        </View>
+
+        <Text variant="sectionTitle">Como você dormiu na noite passada?</Text>
+        <View accessibilityRole="radiogroup" style={styles.sleepGrid}>
+          {SLEEP_OPTIONS.map((opt) => {
+            const selected = sleepHours === opt.hours;
             return (
               <Pressable
-                accessibilityLabel={`Energia ${score} de 5`}
+                accessibilityLabel={`${opt.label}. ${opt.sublabel}`}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: selected, disabled: savingCheckin }}
-                disabled={savingCheckin}
-                key={score}
-                onPress={() => setEnergyScore(score)}
+                accessibilityState={{ checked: selected, disabled: savingCheckin || checkinSaved }}
+                disabled={savingCheckin || checkinSaved}
+                key={opt.label}
+                onPress={() => setSleepHours(opt.hours)}
                 style={[
-                  styles.energyOption,
+                  styles.sleepOption,
                   {
-                    backgroundColor: selected ? theme.accentBg : theme.surfaceHover,
-                    borderColor: selected ? theme.accent : theme.border,
+                    borderColor: selected ? opt.color : theme.border,
+                    backgroundColor: selected ? `${opt.color}14` : theme.surfaceHover,
                   },
                 ]}>
-                <Text color={selected ? theme.accent : theme.text} variant="label">
-                  {score}
+                <Image source={opt.image} style={styles.sleepImage} contentFit="contain" />
+                <Text color={selected ? opt.color : theme.text} variant="label">
+                  {opt.label}
+                </Text>
+                <Text color={theme.textMuted} variant="caption">
+                  {opt.sublabel}
                 </Text>
               </Pressable>
             );
           })}
         </View>
         <Button
-          disabled={energyScore === null}
+          disabled={sleepHours === null}
           loading={savingCheckin}
           onPress={saveCheckin}
-          title="Salvar check-in"
+          title={checkinSaved ? 'Check-in salvo' : 'Salvar check-in'}
+          variant={checkinSaved ? 'secondary' : 'primary'}
         />
         {checkinMessage ? (
           <Text accessibilityLiveRegion="polite" color={theme.green}>
@@ -462,12 +524,67 @@ export default function TodayScreen() {
           </Text>
         </Card>
       ) : null}
+
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setStreakModalOpen(false)}
+        transparent
+        visible={streakModalOpen}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setStreakModalOpen(false)}>
+          <Pressable style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text variant="sectionTitle">Sua sequência</Text>
+            <View style={styles.streakStats}>
+              <View style={styles.streakStat}>
+                <Image source={streakIcon} style={styles.streakStatIcon} contentFit="contain" />
+                <Text variant="title">{snapshot.streak.currentStreak}</Text>
+                <Text color={theme.textMuted} variant="caption">dias atuais</Text>
+              </View>
+              <View style={styles.streakStat}>
+                <Text color={theme.accent} variant="title">{snapshot.streak.longestStreak}</Text>
+                <Text color={theme.textMuted} variant="caption">recorde</Text>
+              </View>
+              <View style={styles.streakStat}>
+                <Text color={theme.purple} variant="title">{snapshot.streak.shieldCount}</Text>
+                <Text color={theme.textMuted} variant="caption">escudos</Text>
+              </View>
+            </View>
+            <Text color={theme.textSecondary} variant="caption">
+              {snapshot.streak.todayQualified
+                ? 'Hoje já conta para sua sequência.'
+                : 'Complete um check-in ou tarefa hoje para manter a sequência.'}
+            </Text>
+            <Button onPress={() => setStreakModalOpen(false)} title="Fechar" variant="secondary" />
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   heading: { gap: 10, paddingTop: 8 },
+  checkinHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  streakBadge: {
+    alignItems: 'center', borderRadius: 14, borderWidth: 1,
+    flexDirection: 'row', gap: 6, paddingHorizontal: 12, paddingVertical: 8,
+  },
+  streakIcon: { height: 20, width: 20 },
+  sleepGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  sleepOption: {
+    alignItems: 'center', borderRadius: 14, borderWidth: 1,
+    flexBasis: '47%', flexGrow: 1, gap: 4, padding: 12,
+  },
+  sleepImage: { height: 44, width: 44 },
+  modalBackdrop: {
+    alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)',
+    flex: 1, justifyContent: 'center', padding: 24,
+  },
+  modalCard: {
+    borderRadius: 20, borderWidth: 1, gap: 14, padding: 20, width: '100%',
+  },
+  streakStats: { flexDirection: 'row', gap: 16, justifyContent: 'space-around' },
+  streakStat: { alignItems: 'center', gap: 4 },
+  streakStatIcon: { height: 26, width: 26 },
   stats: { flexDirection: 'row', gap: 12 },
   section: { gap: 14 },
   energyOptions: { flexDirection: 'row', gap: 10 },
