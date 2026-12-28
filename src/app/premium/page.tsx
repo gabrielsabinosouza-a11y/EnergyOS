@@ -22,6 +22,7 @@ import {
 import { AppShell } from "@/components/app-shell";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { api } from "@/lib/api-client";
+import { trackEvent } from "@/lib/analytics";
 import { PremiumIcon } from "@/components/premium-icon";
 import { PremiumFaqTerminal } from "@/components/premium-faq-terminal";
 import { PurchaseEmailLink } from "@/components/premium/purchase-email-link";
@@ -277,6 +278,7 @@ export default function PremiumPage() {
   });
 
   useEffect(() => {
+    trackEvent("premium_page_viewed");
     let active = true;
     api
       .getPremiumStatus()

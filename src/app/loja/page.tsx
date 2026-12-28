@@ -37,6 +37,7 @@ import { Modal } from "@/components/modal";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { useProfile } from "@/lib/profile-context";
 import { api } from "@/lib/api-client";
+import { trackEvent } from "@/lib/analytics";
 import { uploadToCloudinary } from "@/lib/media";
 import { MAX_SHIELDS, SHIELD_COST } from "@/lib/streak-shields";
 import { SHIELD_SLOTS_FREE, SHIELD_SLOTS_PREMIUM } from "@/config/premium";

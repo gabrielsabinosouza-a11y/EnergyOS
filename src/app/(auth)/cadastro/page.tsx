@@ -10,6 +10,7 @@ import { ArrowUpRight, Loader2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { trackEvent } from "@/lib/analytics";
 
 export default function CadastroPage() {
   const { user, loading: authLoading } = useAuthRedirect({ ifAuthed: "/dashboard" });
@@ -58,6 +59,7 @@ export default function CadastroPage() {
       if (!auth) throw new Error("Firebase não configurado");
       const { user } = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(user, { displayName: name.trim() });
+      trackEvent("signup_completed", { method: "email" });
       setSessionCookie();
       router.replace(getPostAuthRedirect());
     } catch (e: unknown) {
@@ -75,6 +77,14 @@ export default function CadastroPage() {
       if (!auth) throw new Error("Firebase não configurado");
       const result = await signInWithGoogle(auth);
       if (result) {
+        // Only count genuinely new accounts — a returning Google user landing
+        // on the signup page is a login, not a signup.
+        const createdAt = result.user.metadata.creationTime
+          ? new Date(result.user.metadata.creationTime).getTime()
+          : 0;
+        if (createdAt && Date.now() - createdAt < 60_000) {
+          trackEvent("signup_completed", { method: "google" });
+        }
         setSessionCookie();
         router.replace(getPostAuthRedirect());
       }

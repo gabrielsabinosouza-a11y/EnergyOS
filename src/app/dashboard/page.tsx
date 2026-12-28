@@ -11,6 +11,7 @@ import type { Goal, KanbanTask, KanbanLabel, Category, WeeklyPlanItem, FocusSess
 import type { GoalLogAction } from "@/lib/db/goal-logs";
 import type { DashboardSnapshotResponse } from "@/lib/db/dashboard";
 import { api } from "@/lib/api-client";
+import { trackEvent } from "@/lib/analytics";
 import { todayIso, weekStartIso } from "@/lib/db/dates";
 import { DailyQuestsProvider, useDailyQuests } from "@/lib/quest-store";
 
@@ -719,11 +720,13 @@ function DashboardContent() {
     setIsStartingFocus(true);
     try {
       const result = await api.startFocus(targetDurationMinutes, taskId, energyType);
+      trackEvent("focus_started", { durationMinutes: targetDurationMinutes, hasTask: Boolean(taskId) });
       return result;
     } catch (error: any) {
       // ACTIVE_SESSION conflicts are surfaced by the focus timer's own modal
       // (Resume / Cancel session). Don't stack a duplicate toast here.
       if (error?.status === 409 && error?.body?.code === "ACTIVE_SESSION") {
+        trackEvent("focus_conflict");
         throw error;
       }
       // Generic error - show generic message
@@ -756,6 +759,14 @@ function DashboardContent() {
     }
     try {
       const result = await api.endFocus(sessionId, focusedSeconds, false, pausedCount, undefined, endReason);
+      if (endReason === "completed") {
+        trackEvent("focus_finished", { durationMinutes: Math.round(focusedSeconds / 60) });
+        if ((result.xpAwarded ?? 0) > 0 || (result.coinsAwarded ?? 0) > 0) {
+          trackEvent("reward_collected", { xp: result.xpAwarded ?? 0, coins: result.coinsAwarded ?? 0 });
+        }
+      } else {
+        trackEvent("focus_abandoned", { focusedSeconds });
+      }
       if (endReason === "completed") void refreshQuests();
       api.getFocusData().then((f) => setFocusData(f));
       // Streak cresceu? Avisa na hora: t("dashboard.streakDayAdded", "+1 dia de sequência").
@@ -780,6 +791,7 @@ function DashboardContent() {
 
   async function cancelFocus(sessionId: number) {
     await api.cancelFocus(sessionId);
+    trackEvent("focus_abandoned", { reason: "cancelled" });
   }
 
   async function pauseFocus(sessionId: number) {
