@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { api } from "@/lib/api-client";
+import { useTheme } from "@/lib/theme-provider";
 
 export interface FocusRoom3DParticipant {
   id: string | number;
@@ -41,6 +42,8 @@ interface MemberProfileDetail {
 const MAX_USERS = 8;
 /* Avatar diameter in world units — ~25% smaller than the old Ø1.0 ball. */
 const AVATAR_SIZE = 0.75;
+/* Discrete zoom levels: camera.zoom per level (1/4 … 4/4). */
+const ZOOM_LEVELS = [1.0, 1.4, 1.8, 2.3] as const;
 
 interface AvatarSpot { x: number; y: number; z: number }
 /* 8 fixed spots — y = surface the character stands/sits on.
@@ -242,6 +245,12 @@ function labelCanvas(name: string): HTMLCanvasElement {
 }
 
 export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
+  const { theme } = useTheme();
+  const [systemTheme, setSystemTheme] = useState<"light" | "dark">(() =>
+    typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+  );
+  const globalNight = (theme === "system" ? systemTheme : theme) === "dark";
+  const lightingSource = `${theme}:${globalNight ? "night" : "day"}`;
   const hostRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const fsLayerRef = useRef<HTMLDivElement>(null);
@@ -249,10 +258,14 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
   const [failed, setFailed] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [night, setNight] = useState(false); // Day is the default
+  const [lightingSelection, setLightingSelection] = useState({ source: lightingSource, night: globalNight });
+  if (lightingSelection.source !== lightingSource) {
+    setLightingSelection({ source: lightingSource, night: globalNight });
+  }
+  const night = lightingSelection.night;
   const [accent, setAccent] = useState(true);
   const [autoRotate, setAutoRotate] = useState(false);
-  const [zoomPct, setZoomPct] = useState(100);
+  const [zoomLevel, setZoomLevel] = useState(1);
   const [balloonId, setBalloonId] = useState<string | null>(null);
   const [memberDetails, setMemberDetails] = useState<Record<string, MemberProfileDetail>>({});
   const balloonRef = useRef<HTMLDivElement>(null);
@@ -261,7 +274,7 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
   const balloonIdRef = useRef<string | null>(null);
   const apiRef = useRef<{
     setNight(v: boolean): void; setAccent(v: boolean): void;
-    setAutoRotate(v: boolean): void; setZoom(v: number): void;
+    setAutoRotate(v: boolean): void; setLevel(n: number): void; zoomBy(d: number): void;
     resetView(): void;
   } | null>(null);
   const participantsRef = useRef(participants);
@@ -269,6 +282,15 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
   const accentRef = useRef(accent);
   const autoRef = useRef(autoRotate);
   const reducedRef = useRef(false);
+
+  useEffect(() => {
+    if (theme !== "system") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => setSystemTheme(media.matches ? "dark" : "light");
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, [theme]);
 
   useEffect(() => {
     participantsRef.current = participants;
@@ -407,7 +429,6 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
     const matPotGrey = M(C.potGrey, 0.9);
     const matSofa = M("#efe7d6", 0.98);
     const matSofaPad = M("#f4ecdc", 1);
-    const matGlassy = M("#0c0d0e", 0.18, { metalness: 0.35 });
 
     function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0) {
       const m = new THREE.Mesh(track(new THREE.BoxGeometry(w, h, d)), mat);
@@ -595,9 +616,18 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
     /* ---------- TV wall ---------- */
     const tv = new THREE.Group();
     tv.add(rbox(2.7, 1.55, 0.09, 0.03, matBlack, 0, 0, 0));
-    const screen = new THREE.Mesh(track(new THREE.PlaneGeometry(2.55, 1.4)), matGlassy);
+    const tvTexture = track(new THREE.TextureLoader().load("/banners/1.png"));
+    tvTexture.colorSpace = THREE.SRGBColorSpace;
+    tvTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const tvScreenMaterial = track(new THREE.MeshBasicMaterial({ map: tvTexture, toneMapped: false }));
+    const screen = new THREE.Mesh(track(new THREE.PlaneGeometry(2.55, 2.55 / (1672 / 941))), tvScreenMaterial);
     screen.position.z = 0.055; tv.add(screen);
     tv.position.set(-0.9, 3.05, BZ + 0.08); room.add(tv);
+    // A single non-shadow-casting point light gives the emissive screen a
+    // physically plausible, distance-falloff contribution in the room.
+    const tvLight = new THREE.PointLight("#d9eaff", 0, 5.8, 2);
+    tvLight.position.set(-0.9, 3.05, BZ + 0.42);
+    room.add(tvLight);
 
     const cab = new THREE.Group();
     cab.add(rbox(4.5, 0.6, 0.85, 0.04, matWhite, 0, 0, 0));
@@ -1051,6 +1081,7 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
       ledLight2.intensity = lerp(1.2, 2.4, t) * a;
       starGlow.intensity = lerp(0.45, 1.5, t) * a;
       purpleGlow.intensity = lerp(0.45, 1.5, t) * a;
+      tvLight.intensity = lerp(0.32, 1.55, t);
       ledMat1.color.lerpColors(COL.ledOff, COL.ledOn, a);
       ledMat2.color.lerpColors(COL.ledOff, COL.ledOn, a);
       starMat.color.lerpColors(COL.starOff, COL.starOn, a);
@@ -1060,12 +1091,20 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
 
     /* ---------- interaction ---------- */
     const state = {
-      rot: 0, targetRot: 0, vel: 0, zoom: 1, targetZoom: 1,
+      rot: 0, targetRot: 0, vel: 0, zoom: ZOOM_LEVELS[0] as number, targetZoom: ZOOM_LEVELS[0] as number,
+      level: 1, wheelAcc: 0, pinchAcc: 0,
       dragging: false, lastX: 0, lastT: 0,
       pointers: new Map<number, { x: number; y: number }>(),
       pinchDist: 0,
       downX: 0, downY: 0, downT: 0, moved: false,
     };
+    /* Jump to a zoom level (1–4); camera.zoom lerps smoothly toward it in tick. */
+    function applyLevel(lvl: number) {
+      const l = Math.min(ZOOM_LEVELS.length, Math.max(1, Math.round(lvl)));
+      state.level = l;
+      state.targetZoom = ZOOM_LEVELS[l - 1];
+      setZoomLevel(l);
+    }
     let raf = 0;
     let running = true;
     const reduced = () => reducedRef.current;
@@ -1120,8 +1159,10 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
         const [a, b] = [...state.pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         if (state.pinchDist > 0) {
-          state.targetZoom = Math.min(2.3, Math.max(0.55, state.targetZoom * (d / state.pinchDist)));
-          setZoomPct(Math.round(state.targetZoom * 100));
+          // One zoom level per ~20% cumulative pinch.
+          state.pinchAcc += Math.log(d / state.pinchDist);
+          if (state.pinchAcc > 0.2) { applyLevel(state.level + 1); state.pinchAcc = 0; }
+          else if (state.pinchAcc < -0.2) { applyLevel(state.level - 1); state.pinchAcc = 0; }
         }
         state.pinchDist = d;
         return;
@@ -1149,7 +1190,7 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
     };
     const onPointerUp = (e: PointerEvent) => {
       state.pointers.delete(e.pointerId);
-      if (state.pointers.size < 2) state.pinchDist = 0;
+      if (state.pointers.size < 2) { state.pinchDist = 0; state.pinchAcc = 0; }
       if (state.pointers.size === 0) {
         state.dragging = false;
         canvas.classList.remove("fr3d-dragging");
@@ -1164,13 +1205,20 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
     const onWheel = (e: WheelEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return; // page scroll preserved
       e.preventDefault();
-      state.targetZoom = Math.min(2.3, Math.max(0.55, state.targetZoom * Math.exp(-e.deltaY * 0.0011)));
-      setZoomPct(Math.round(state.targetZoom * 100));
+      // One level per ~60px (or ~2 notches in line mode) of accumulated delta.
+      state.wheelAcc += e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+      while (state.wheelAcc <= -60 && state.level < ZOOM_LEVELS.length) {
+        applyLevel(state.level + 1); state.wheelAcc += 60;
+      }
+      while (state.wheelAcc >= 60 && state.level > 1) {
+        applyLevel(state.level - 1); state.wheelAcc -= 60;
+      }
+      state.wheelAcc = Math.min(120, Math.max(-120, state.wheelAcc));
     };
     const resetView = () => {
       state.targetRot = Math.round(state.rot / (Math.PI * 2)) * Math.PI * 2;
-      state.targetZoom = 1; state.vel = 0;
-      setZoomPct(100);
+      state.vel = 0;
+      applyLevel(1);
     };
     const onDblClick = resetView;
     canvas.addEventListener("pointerdown", onPointerDown);
@@ -1200,11 +1248,8 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
       setNight: (v) => { env.target = v ? 1 : 0; },
       setAccent: (v) => { env.accentTarget = v ? 1 : 0; },
       setAutoRotate: (v) => { autoRef.current = v; },
-      setZoom: (v) => {
-        const z = Math.min(230, Math.max(55, v)) / 100;
-        state.targetZoom = z;
-        setZoomPct(Math.round(z * 100));
-      },
+      setLevel: (n) => { applyLevel(n); },
+      zoomBy: (d) => { applyLevel(state.level + d); },
       resetView,
     };
 
@@ -1360,9 +1405,9 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
         <canvas ref={canvasRef} className="fr3d-canvas" />
         <div className="fr3d-hint">Arraste para girar · Ctrl+scroll para zoom</div>
         <div className="fr3d-controls">
-          <button type="button" aria-label="Diminuir zoom" onClick={() => apiRef.current?.setZoom(zoomPct - 15)}>−</button>
-          <button type="button" aria-label="Zoom 100%" onClick={() => apiRef.current?.setZoom(100)}>{zoomPct}%</button>
-          <button type="button" aria-label="Aumentar zoom" onClick={() => apiRef.current?.setZoom(zoomPct + 15)}>+</button>
+          <button type="button" aria-label="Diminuir zoom" disabled={zoomLevel <= 1} onClick={() => apiRef.current?.zoomBy(-1)}>−</button>
+          <button type="button" className="fr3d-zoom-level" aria-label={`Zoom level ${zoomLevel} of 4`} onClick={() => apiRef.current?.setLevel(1)}>{zoomLevel}/4</button>
+          <button type="button" aria-label="Aumentar zoom" disabled={zoomLevel >= ZOOM_LEVELS.length} onClick={() => apiRef.current?.zoomBy(1)}>+</button>
           <button type="button" aria-label="Resetar visão" onClick={() => apiRef.current?.resetView()}>⟲</button>
           <button
             type="button"
@@ -1378,8 +1423,8 @@ export function FocusRoom3D({ roomId, participants, onUnavailable }: Props) {
             <div className="fr3d-row">
               <span>Iluminação</span>
               <span className="fr3d-seg">
-                <button type="button" className={!night ? "on" : ""} onClick={() => setNight(false)}>Dia</button>
-                <button type="button" className={night ? "on" : ""} onClick={() => setNight(true)}>Noite</button>
+                <button type="button" className={!night ? "on" : ""} onClick={() => setLightingSelection({ source: lightingSource, night: false })}>Dia</button>
+                <button type="button" className={night ? "on" : ""} onClick={() => setLightingSelection({ source: lightingSource, night: true })}>Noite</button>
               </span>
             </div>
             <div className="fr3d-row">
@@ -1443,6 +1488,8 @@ const FR3D_CSS = `
 .fr3d-fs-layer .fr3d-hint { color: rgba(255,255,255,.55); }
 .fr3d-controls { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; z-index: 5; }
 .fr3d-controls button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(23,20,38,.18); background: rgba(253,252,250,.85); color: #2b2438; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); display: grid; place-items: center; }
+.fr3d-controls button:disabled { opacity: .4; cursor: default; }
+.fr3d-zoom-level { width: 44px !important; font-variant-numeric: tabular-nums; }
 .fr3d-controls button:hover { background: #fff; }
 .fr3d-fs-layer .fr3d-controls button { background: rgba(20,16,35,.72); color: #e6e0ff; border-color: rgba(255,255,255,.14); }
 .fr3d-panel { position: absolute; top: 46px; right: 10px; z-index: 6; width: 210px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(23,20,38,.14); background: rgba(253,252,250,.92); backdrop-filter: blur(10px); color: #3a3350; font-size: 12px; }

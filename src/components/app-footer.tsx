@@ -8,7 +8,7 @@ const DEVELOPER = "Developed and maintained by Gabriel Felipe Sabino de Souza.";
 
 export function AppFooter() {
   const pathname = usePathname();
-  const compact = pathname.startsWith("/(auth)") || ["/login", "/cadastro", "/signup", "/auth/callback"].includes(pathname);
+  const compact = ["/login", "/cadastro", "/signup", "/auth/callback"].includes(pathname);
 
   return (
     <footer className={`app-footer${compact ? " app-footer-compact" : ""}`}>

@@ -33,13 +33,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // Read from localStorage and apply data-theme before paint (layout effect)
   // so the correct theme shows without a flash — no inline <script> needed.
-  // The attribute is applied synchronously; React state syncs on the next
-  // frame so context consumers see the saved theme too.
+  // Apply both the DOM attribute and context value before the browser paints.
+  // Consumers that derive scene state from the theme can now render correctly
+  // on their first visible frame as well.
   useLayoutEffect(() => {
     const saved = readSavedTheme();
     applyThemeToDOM(saved);
-    const id = requestAnimationFrame(() => setThemeState(saved));
-    return () => cancelAnimationFrame(id);
+    // Required during layout hydration so theme consumers do not paint a
+    // frame with a stale default before the persisted preference is applied.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setThemeState(saved);
   }, []);
 
   // Keep in sync with system preference changes when theme === "system"
