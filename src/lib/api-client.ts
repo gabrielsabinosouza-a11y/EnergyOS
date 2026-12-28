@@ -583,7 +583,7 @@ export const api = {
     request<{ ok: true }>(`/api/weekly-plans/series/${seriesId}/occurrence/${date}/override`, { method: "PATCH", body: JSON.stringify(input) }),
 
   // Focus
-  getFocusData: () => request<{ history: FocusSession[]; todayStats: { minutesFocused: number; coinsEarned: number }; xp: UserXP; lifetimeFocusMinutes: number }>("/api/focus"),
+  getFocusData: () => request<{ history: FocusSession[]; todayStats: { minutesFocused: number; coinsEarned: number }; xp: UserXP; lifetimeFocusMinutes: number; activeSession?: (FocusSession & { remainingSec: number; paused: boolean }) | null }>("/api/focus"),
   startFocus: (targetDurationMinutes: number, taskId?: number, energyType?: string, roomId?: number) =>
     request<{ session: FocusSession }>("/api/focus", { method: "POST", body: JSON.stringify({ action: "start", targetDurationMinutes, taskId, energyType, roomId }) }),
   endFocus: (sessionId: number, focusedSeconds: number, isRoomSession: boolean = false, pausedCount: number = 0, endedAt?: string, endReason?: "completed" | "gave_up") =>

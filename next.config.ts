@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 // Content-Security-Policy: allows Firebase Auth/Identity Toolkit, GA and
 // Cloudinary; blocks framing, object embeds and form action hijacking.
@@ -15,7 +16,7 @@ const csp = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https://fonts.gstatic.com",
   "media-src 'self' https:",
-  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://api.cloudinary.com https://*.cloudinary.com https://www.google-analytics.com https://*.google-analytics.com wss://*.firebaseio.com http://localhost:* http://192.168.*:*",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://api.cloudinary.com https://*.cloudinary.com https://www.google-analytics.com https://*.google-analytics.com https://*.posthog.com https://*.sentry.io https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io wss://*.firebaseio.com http://localhost:* http://192.168.*:*",
   `frame-src 'self' https://accounts.google.com https://${process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.replace(/^https?:\/\//, '') ?? "energyos-bb7fd.firebaseapp.com"}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
@@ -90,4 +91,12 @@ const nextConfig: NextConfig = {
   // },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  // Source-map upload only runs when Sentry auth/org/project env vars are set;
+  // without them the build still succeeds and the app works normally.
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  widenClientFileUpload: true,
+});

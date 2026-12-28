@@ -156,6 +156,8 @@ interface FocusTimerProps {
   todayStats: { minutesFocused: number; coinsEarned: number };
   history: FocusSession[];
   boostActive: boolean;
+  /** Server-reported active session (device switch / reopened tab). */
+  activeSession?: (FocusSession & { remainingSec: number; paused: boolean }) | null;
   onStart: (targetDurationMinutes: number, taskId: number | undefined, energyType: string) => Promise<{ session: FocusSession }>;
   onEnd: (sessionId: number, focusedSeconds: number, pausedCount?: number, endReason?: FocusSessionEndReason) => Promise<{ session: FocusSession; xpAwarded: number; coinsAwarded: number; streak?: { previousStreak: number; currentStreak: number } | null }>;
   onCancel: (sessionId: number) => Promise<void>;
@@ -210,7 +212,7 @@ function CountdownRing({ progress, size, isPaused, accentColor }: {
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPause, onResume }: FocusTimerProps) {
+export function FocusTimer({ todayStats, history, activeSession, onStart, onEnd, onCancel, onPause, onResume }: FocusTimerProps) {
   const { t } = useLanguage();
   const [duration, setDuration] = useState(FOCUS_DURATION_DEFAULT_MINUTES);
   const [state, setState] = useState<TimerState>("idle");
@@ -233,6 +235,7 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   const [cancelNotice, setCancelNotice] = useState("");
   const [giveUpNotice, setGiveUpNotice] = useState("");
   const [actionError, setActionError] = useState("");
+  const [isOnline, setIsOnline] = useState(true);
   // Genuinely running session returned by an ACTIVE_SESSION 409 — drives the
   // Resume/Cancel modal so a conflict never fails silently.
   const [conflictSession, setConflictSession] = useState<FocusSession | null>(null);
@@ -258,6 +261,8 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
   const noticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const elapsedScaleRef = useRef(1);
   const growthAuraRef = useRef<string | null>(null);
+  const adoptedSessionRef = useRef<number | null>(null);
+  const completionSaveFailedRef = useRef(false);
   const completionSaveErrorRef = useRef("");
   const stageBurstSeqRef = useRef(0);
   const prevStageRef = useRef<TimerGrowthStage | "die" | null>(null);
@@ -474,6 +479,88 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
       clearSessionState();
     }
   }, [maybeShowPostFocusAd]);
+
+  // Mirror completionSaveFailed into a ref so the online listener (bound
+  // once) can auto-retry without re-subscribing.
+  useEffect(() => {
+    completionSaveFailedRef.current = completionSaveFailed;
+  }, [completionSaveFailed]);
+
+  // Offline state + auto-retry: a completion that failed while offline is
+  // retried the moment connectivity returns; the server stays authoritative.
+  useEffect(() => {
+    setIsOnline(typeof navigator === "undefined" ? true : navigator.onLine);
+    function handleOnline() {
+      setIsOnline(true);
+      if (completionSaveFailedRef.current) void completeSession();
+    }
+    function handleOffline() {
+      setIsOnline(false);
+    }
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- completeSession uses stable refs; listeners bind once
+  }, []);
+
+  // Adopt the server-reported active session (device switch / reopened tab /
+  // second device). The countdown is derived from server-stamped times, so a
+  // session survives tab close, refresh, offline and device switch.
+  useEffect(() => {
+    if (!mounted || !activeSession) return;
+    if (adoptedSessionRef.current === activeSession.id) return;
+    // A local session in progress always wins over the server snapshot.
+    if (sessionRef.current || stateRef.current !== "idle") return;
+    adoptedSessionRef.current = activeSession.id;
+
+    const targetSec = Math.max(1, activeSession.targetDurationMinutes) * 60;
+    const remainingSec = Math.max(0, activeSession.remainingSec ?? targetSec);
+    const elapsedSec = Math.max(0, targetSec - remainingSec);
+
+    sessionRef.current = { id: activeSession.id, startedAt: Date.now() - elapsedSec * 1000 };
+    durationRef.current = activeSession.targetDurationMinutes;
+    growthAuraRef.current = activeSession.energyType ?? selectedEnergyRef.current;
+    preloadAuraStageImages(growthAuraRef.current);
+    completedRef.current = false;
+    pausedCountRef.current = 0;
+
+    if (remainingSec <= 0) {
+      // The session already ran its course while we were away — collect it.
+      remainingMsRef.current = 0;
+      remainingRef.current = 0;
+      runningSinceRef.current = null;
+      setRemaining(0);
+      setState("paused");
+      stateRef.current = "paused";
+      void completeSession();
+      return;
+    }
+
+    remainingMsRef.current = remainingSec * 1000;
+    remainingRef.current = remainingSec;
+    setRemaining(remainingSec);
+    setCelebration(null);
+    setIsExtinguished(false);
+    setPromptDismissed(false);
+
+    if (activeSession.paused) {
+      runningSinceRef.current = null;
+      ambientEngine.setPaused(true);
+      setState("paused");
+      stateRef.current = "paused";
+    } else {
+      runningSinceRef.current = Date.now();
+      ambientEngine.setSessionRunning(true);
+      setState("running");
+      stateRef.current = "running";
+      startInterval();
+    }
+    updateGrowthStage();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- helpers use stable refs; adoption must run once per session
+  }, [activeSession, mounted]);
 
   // Save session state on meaningful changes
   useEffect(() => {
@@ -1283,6 +1370,11 @@ export function FocusTimer({ todayStats, history, onStart, onEnd, onCancel, onPa
         </div>
         )}
         {actionError && <p role="alert" className="mt-2 text-center text-xs text-red-300">{actionError}</p>}
+        {!isOnline && state !== "idle" && (
+          <p role="status" className="mt-2 text-center text-xs text-amber-300">
+            {t("dashboard.focusOffline", "Offline — sua sessão continua segura no servidor e será sincronizada ao reconectar.")}
+          </p>
+        )}
         <AnimatePresence>
           {(cancelNotice || giveUpNotice) && (
             <motion.p

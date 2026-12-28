@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/lib/theme-provider";
 import { LanguageProvider } from "@/lib/language-context";
 import { SeasonProvider } from "@/components/seasonal/season-provider";
 import { RewardNotificationProvider } from "@/lib/reward-notification-context";
+import { AnalyticsProvider } from "@/components/analytics/analytics-provider";
 import { AppFooter } from "@/components/app-footer";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-landing-body", display: "swap" });
@@ -64,12 +65,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AuthProvider>
             <ProfileProvider>
               <LanguageProvider>
+                <AnalyticsProvider>
                 <SeasonProvider>
                   <RewardNotificationProvider>
                     {children}
                     <AppFooter />
                   </RewardNotificationProvider>
                 </SeasonProvider>
+                </AnalyticsProvider>
               </LanguageProvider>
             </ProfileProvider>
           </AuthProvider>

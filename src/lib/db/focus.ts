@@ -43,6 +43,28 @@ import { tryCreateNotification } from "./notifications";
 import { countPlantedEnergies } from "@/lib/garden-period";
 import type { IsoPeriod } from "@/lib/month-period";
 
+/**
+ * Post-commit side effects (missions, streak, garden, group checks, presence,
+ * notifications) must never turn an already-paid session into a 500. They are
+ * best-effort: failures are logged and the committed rewards stand.
+ */
+async function bestEffort(label: string, fn: () => Promise<unknown>): Promise<void> {
+  try {
+    await fn();
+  } catch (error) {
+    console.error(`[focus] ${label} failed (session and rewards preserved):`, error);
+  }
+}
+
+async function bestEffortValue<T>(label: string, fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch (error) {
+    console.error(`[focus] ${label} failed (session and rewards preserved):`, error);
+    return null;
+  }
+}
+
 export const GARDEN_ENERGY_TYPES = [
   "flame", "water", "earth", "wind", "thunder", "ice",
   "shadow", "light", "crystal", "cosmic",
@@ -354,10 +376,49 @@ export async function startFocusSession(
     );
     if (!participant.rows[0]) throw new ValidationError("Você não participa desta sala.");
   }
+
+  // Close abandoned sessions (far past their planned end plus a 15-minute
+  // grace period, or paused for hours with nobody resuming) BEFORE checking
+  // for an active session. Each stale session goes through endFocusSession so
+  // the server clock decides completed-vs-gave_up and eligible sessions still
+  // pay their rewards — a tab that died at 99% must not lose the session.
+  // Real timestamps only (never date strings), so a UTC-3 user is not bitten
+  // by UTC rollovers. Room sessions follow the same rule.
+  const stale = await pool.query<{ id: string | number; room_id: string | number | null; paused_count: number | null }>(
+    `select id, room_id, paused_count
+       from focus_sessions
+      where profile_id = $1 and ended_at is null
+        and (
+          (paused_at is null
+            and started_at < now()
+                - make_interval(mins => target_duration_minutes + 15)
+                - make_interval(secs => coalesce(total_paused_seconds, 0)))
+          or paused_at < now() - interval '3 hours'
+        )`,
+    [profileId],
+  );
+  for (const row of stale.rows) {
+    const sid = Number(row.id);
+    const isRoom = row.room_id != null;
+    const pausedCount = Number(row.paused_count) || 0;
+    try {
+      await endFocusSession(profileId, sid, 0, isRoom, pausedCount, undefined, "completed");
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        try {
+          await endFocusSession(profileId, sid, 0, isRoom, pausedCount, undefined, "gave_up");
+        } catch (gaveUpError) {
+          console.error("[focus] failed to close stale session as gave_up", sid, gaveUpError);
+        }
+      } else {
+        console.error("[focus] failed to close stale session", sid, error);
+      }
+    }
+  }
+
   const client = await pool.connect();
   let session: FocusSession;
   let created = false;
-  let staleIds: number[] = [];
   try {
     await client.query("begin");
     await client.query(`select id from profiles where id = $1 for update`, [profileId]);
@@ -369,30 +430,6 @@ export async function startFocusSession(
       );
       if (!participant.rows[0]) throw new ValidationError("Você não participa desta sala.");
     }
-
-    // Close abandoned sessions (far past their planned end plus a 15-minute
-    // grace period, or paused for hours with nobody resuming) as zero-minute
-    // give-ups, so they can't block a new start forever. Real timestamps only
-    // (never date strings), so a UTC-3 user is not bitten by UTC rollovers.
-    // Room sessions follow the same rule — an abandoned room session used to
-    // block solo starts for a full day because of a 24h carve-out.
-    const stale = await client.query<{ id: string | number }>(
-      `update focus_sessions
-          set ended_at = now(), end_reason = 'gave_up',
-              duration_minutes = 0, focused_seconds = 0,
-              paused_at = null, away_started_at = null
-        where profile_id = $1 and ended_at is null
-          and (
-            (paused_at is null
-              and started_at < now()
-                  - make_interval(mins => target_duration_minutes + 15)
-                  - make_interval(secs => coalesce(total_paused_seconds, 0)))
-            or paused_at < now() - interval '3 hours'
-          )
-        returning id`,
-      [profileId],
-    );
-    staleIds = stale.rows.map((r) => Number(r.id));
 
     const active = await client.query<FocusRow>(
       `select id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned,
@@ -457,15 +494,6 @@ export async function startFocusSession(
     throw error;
   } finally {
     client.release();
-  }
-
-  // Wither the garden entries of the sessions we just closed
-  for (const id of staleIds) {
-    try {
-      await finalizeGardenEntries(profileId, id, "gave_up", 0);
-    } catch (error) {
-      console.error("[focus] failed to finalize garden for stale session", id, error);
-    }
   }
 
   // Plant a seed in the garden immediately when session starts (if >= 10 min session)
@@ -775,8 +803,8 @@ export async function endFocusSession(
         const pgError = error as { code?: string };
         if (pgError.code !== "42703" && pgError.code !== "42704" && pgError.code !== "22P02") throw error;
       }
-      await finalizeGardenEntries(profileId, sessionId, "gave_up", durationMinutes);
-      if (sessionRow.room_id) await clearGroupRoomPresence(Number(sessionRow.room_id), profileId);
+      await bestEffort("garden finalize (no-reward path)", () => finalizeGardenEntries(profileId, sessionId, "gave_up", durationMinutes));
+      if (sessionRow.room_id) await bestEffort("room presence cleanup (no-reward path)", () => clearGroupRoomPresence(Number(sessionRow.room_id), profileId));
       return {
         session: mapFocus(updatedRow),
         xpAwarded: 0,
@@ -842,15 +870,15 @@ export async function endFocusSession(
   // can differ from today when a room session is finalized late), so a session
   // is never counted on the wrong date.
   const endDate = dayInTz(updatedRow.ended_at ?? new Date());
-  await recordMissionProgress(profileId, "SESSIONS_COMPLETED", { incrementBy: 1, questDate: endDate });
-  await recordMissionProgress(profileId, "TOTAL_MINUTES", { incrementBy: durationMinutes, questDate: endDate });
+  await bestEffort("mission SESSIONS_COMPLETED", () => recordMissionProgress(profileId, "SESSIONS_COMPLETED", { incrementBy: 1, questDate: endDate }));
+  await bestEffort("mission TOTAL_MINUTES", () => recordMissionProgress(profileId, "TOTAL_MINUTES", { incrementBy: durationMinutes, questDate: endDate }));
 
   if (isRoomSession) {
-    await recordMissionProgress(profileId, "ROOM_SESSION_COMPLETED", { incrementBy: 1, questDate: endDate });
+    await bestEffort("mission ROOM_SESSION_COMPLETED", () => recordMissionProgress(profileId, "ROOM_SESSION_COMPLETED", { incrementBy: 1, questDate: endDate }));
   }
 
   if (durationMinutes >= 60) {
-    await recordMissionProgress(profileId, "LONG_SESSION_60", { incrementBy: 1, questDate: endDate });
+    await bestEffort("mission LONG_SESSION_60", () => recordMissionProgress(profileId, "LONG_SESSION_60", { incrementBy: 1, questDate: endDate }));
   }
 
   // "Focus before 9am" is evaluated against the session start in the product TZ.
@@ -860,7 +888,7 @@ export async function endFocusSession(
     ),
   );
   if (startedLocalHour < 9) {
-    await recordMissionProgress(profileId, "EARLY_SESSION_9AM", { incrementBy: 1, questDate: endDate });
+    await bestEffort("mission EARLY_SESSION_9AM", () => recordMissionProgress(profileId, "EARLY_SESSION_9AM", { incrementBy: 1, questDate: endDate }));
   }
 
   // Real-time streak: a session that reached at least `STREAK_COMPLETION_THRESHOLD`
@@ -875,14 +903,14 @@ export async function endFocusSession(
   // o recálculo é idempotente e roda uma única transação.
   let streakDelta: { previousStreak: number; currentStreak: number } | null = null;
   if (durationMinutes >= 1) {
-    streakDelta = await onFocusSessionCompleted(profileId, endDate);
+    streakDelta = await bestEffortValue("streak update", () => onFocusSessionCompleted(profileId, endDate));
   }
 
   // Garden: finalize the energy(ies) that were planted when the session started.
   // Sessions that reached their target duration become "alive"; abandoned sessions
   // become "withered" — mirroring the streak qualification rule.
   const completed = durationMinutes >= completedThreshold;
-  await finalizeGardenEntries(profileId, sessionId, completed ? "completed" : "gave_up", durationMinutes);
+  await bestEffort("garden finalize", () => finalizeGardenEntries(profileId, sessionId, completed ? "completed" : "gave_up", durationMinutes));
 
   // Record an immutable event for this session. This table has no FK to
   // focus_rooms or focus_sessions, so rows survive any room/session deletion.
@@ -946,7 +974,7 @@ export async function endFocusSession(
       const completedAt = typeof endedAt === "string"
         ? endedAt
         : endedAt.toISOString();
-      await recordGroupContribution(profileId, sessionId, durationMinutes, completedAt);
+      await bestEffort("group contribution", () => recordGroupContribution(profileId, sessionId, durationMinutes, completedAt));
     }
   }
 
@@ -974,20 +1002,20 @@ export async function endFocusSession(
     }
   }
   if (sessionRow.room_id) {
-    await clearGroupRoomPresence(Number(sessionRow.room_id), profileId);
+    await bestEffort("room presence cleanup", () => clearGroupRoomPresence(Number(sessionRow.room_id), profileId));
   }
 
   const questsUpdated = 1;
   updatedRow.xp_earned = xpAwarded;
 
-  await tryCreateNotification({
+  await bestEffort("focus completion notification", () => tryCreateNotification({
     userId: profileId,
     type: "focus_session",
     title: "Sessão de foco concluída",
     body: `${durationMinutes} min de foco${xpAwarded > 0 ? ` · +${xpAwarded} XP` : ""}${coins > 0 ? ` · +${coins} moedas` : ""}.`,
     data: { url: "/dashboard", sessionId },
     idempotencyKey: `focus-done:${sessionId}`,
-  });
+  }));
 
   return {
     session: mapFocus(updatedRow),
@@ -996,6 +1024,61 @@ export async function endFocusSession(
     questsUpdated,
     streak: streakDelta,
     unlockedGroupAchievements,
+  };
+}
+
+/**
+ * TEST-ONLY: move a session's started_at into the past so E2E suites don't
+ * wait real minutes. Hard-gated: no-op unless FOCUS_E2E=1 AND non-production.
+ */
+export async function backdateFocusSessionStart(profileId: string, sessionId: number, seconds: number): Promise<void> {
+  if (process.env.FOCUS_E2E !== "1" || process.env.NODE_ENV === "production") return;
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 86_400) return;
+  parseProfileId(profileId);
+  await pool.query(
+    `update focus_sessions
+        set started_at = started_at - make_interval(secs => $3)
+      where profile_id = $1 and id = $2 and ended_at is null`,
+    [profileId, sessionId, Math.floor(seconds)],
+  );
+}
+
+export interface ActiveFocusSession extends FocusSession {
+  /** Server-computed seconds left, pauses excluded. 0 when overdue. */
+  remainingSec: number;
+  paused: boolean;
+}
+
+/**
+ * The user's single active (un-ended) focus session, if any. The server is
+ * the source of truth: remainingSec is computed from started_at/paused_at/
+ * total_paused_seconds, never from a client clock.
+ */
+export async function getActiveFocusSession(profileId: string): Promise<ActiveFocusSession | null> {
+  parseProfileId(profileId);
+  const result = await pool.query<FocusRow>(
+    `select id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned,
+            end_reason, focused_seconds, energy_type, paused_at, total_paused_seconds, now() as server_now
+       from focus_sessions
+      where profile_id = $1 and ended_at is null
+      order by started_at desc
+      limit 1`,
+    [profileId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  const nowMs = row.server_now ? timestampMs(row.server_now) : Date.now();
+  const focused = focusedSecondsAt(
+    timestampMs(row.started_at),
+    nowMs,
+    Number(row.total_paused_seconds) || 0,
+    row.paused_at ? timestampMs(row.paused_at) : null,
+  );
+  const targetSec = Math.max(1, Number(row.target_duration_minutes) || 25) * 60;
+  return {
+    ...mapFocus(row),
+    remainingSec: Math.max(0, targetSec - focused),
+    paused: row.paused_at != null,
   };
 }
 

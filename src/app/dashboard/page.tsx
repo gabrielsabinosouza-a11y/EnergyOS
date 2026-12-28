@@ -156,7 +156,7 @@ function DashboardContent() {
   const [kanbanLabels, setKanbanLabels] = useState<KanbanLabel[]>([]);
   const [weeklyPlans, setWeeklyPlans] = useState<WeeklyPlanItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [focusData, setFocusData] = useState<{ history: FocusSession[]; todayStats: { minutesFocused: number; coinsEarned: number }; xp: UserXP } | null>(null);
+  const [focusData, setFocusData] = useState<{ history: FocusSession[]; todayStats: { minutesFocused: number; coinsEarned: number }; xp: UserXP; activeSession?: (FocusSession & { remainingSec: number; paused: boolean }) | null } | null>(null);
   const [coins, setCoins] = useState(0);
   const [xpBoostUntil, setXpBoostUntil] = useState<string | null>(null);
   const [loadingPage, setLoadingPage] = useState(true);
@@ -1174,6 +1174,7 @@ function DashboardContent() {
           <FocusTimer
             todayStats={focusData?.todayStats ?? { minutesFocused: 0, coinsEarned: 0 }}
             history={focusData?.history ?? []}
+            activeSession={focusData?.activeSession ?? null}
             boostActive={!!xpBoostUntil}
             onStart={startFocus}
             onEnd={endFocus}

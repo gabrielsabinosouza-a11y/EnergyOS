@@ -4,9 +4,11 @@ import { handleRoute, jsonOk, readJsonBody } from "@/lib/http";
 import { rateLimitForProfile } from "@/lib/rate-limit";
 import { ensureUserBootstrap } from "@/lib/db/bootstrap";
 import {
+  backdateFocusSessionStart,
   cancelFocusSession,
   endFocusSession,
   expireAwayFocusSessions,
+  getActiveFocusSession,
   getFocusHistory,
   getLifetimeFocusMinutes,
   getTodayFocusStats,
@@ -20,13 +22,14 @@ export async function GET(request: NextRequest) {
   return handleRoute(request, async () => {
     const { profileId } = await requireAuth(request);
     await expireAwayFocusSessions(profileId);
-    const [history, todayStats, xp, lifetimeFocusMinutes] = await Promise.all([
+    const [history, todayStats, xp, lifetimeFocusMinutes, activeSession] = await Promise.all([
       getFocusHistory(profileId),
       getTodayFocusStats(profileId),
       getUserXP(profileId),
       getLifetimeFocusMinutes(profileId),
+      getActiveFocusSession(profileId),
     ]);
-    return jsonOk({ history, todayStats, xp, lifetimeFocusMinutes });
+    return jsonOk({ history, todayStats, xp, lifetimeFocusMinutes, activeSession });
   });
 }
 
@@ -43,6 +46,12 @@ export async function POST(request: NextRequest) {
       const energyType = body.energyType as string | undefined;
       const roomId = body.roomId === undefined ? undefined : Number(body.roomId);
       const session = await startFocusSession(profileId, targetDurationMinutes, body.taskId as number | undefined, energyType, roomId);
+      // E2E-only time travel; backdateFocusSessionStart is a no-op unless
+      // FOCUS_E2E=1 and NODE_ENV !== "production".
+      const backdateSeconds = Number(body.backdateSeconds);
+      if (Number.isFinite(backdateSeconds) && backdateSeconds > 0) {
+        await backdateFocusSessionStart(profileId, session.id, backdateSeconds);
+      }
       return jsonOk({ session }, 201);
     }
 
