@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 
+import { router } from 'expo-router';
+
 import { useAuth } from '@/auth/context';
 import { ApiError, api } from '@/shared/api';
 import {
@@ -21,6 +23,8 @@ import {
   StatCard,
   Text,
 } from '@/shared/components';
+import { DailyQuestsCard } from '@/features/dashboard/daily-quests-card';
+import { KanbanCard } from '@/features/dashboard/kanban-card';
 import { HabitItem } from '@/features/dashboard/habit-item';
 import type {
   CheckinResponse,
@@ -389,6 +393,10 @@ export default function TodayScreen() {
         ) : null}
       </Card>
 
+      <DailyQuestsCard />
+
+      <KanbanCard />
+
       <Card style={styles.section}>
         <View style={styles.row}>
           <Text variant="sectionTitle">Tarefas de hoje</Text>
@@ -446,6 +454,25 @@ export default function TodayScreen() {
           </Text>
         ) : null}
       </Card>
+
+      <View style={styles.duoRow}>
+        <Pressable
+          accessibilityLabel="Abrir timer de foco"
+          onPress={() => router.push('/(tabs)/focus')}
+          style={[styles.duoCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Image source={focusIcon} style={styles.duoIcon} contentFit="contain" />
+          <Text variant="label">Foco</Text>
+          <Text color={theme.textMuted} variant="caption">{snapshot.weeklyFocusMinutes} min esta semana</Text>
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Abrir metas"
+          onPress={() => router.push('/more/goals')}
+          style={[styles.duoCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Image source={require('../../../assets/landing/target.png')} style={styles.duoIcon} contentFit="contain" />
+          <Text variant="label">Metas</Text>
+          <Text color={theme.textMuted} variant="caption">Acompanhe seu progresso</Text>
+        </Pressable>
+      </View>
 
       <Card style={styles.section}>
         <Text variant="sectionTitle">Hábitos de hoje</Text>
@@ -586,6 +613,12 @@ const styles = StyleSheet.create({
   streakStat: { alignItems: 'center', gap: 4 },
   streakStatIcon: { height: 26, width: 26 },
   stats: { flexDirection: 'row', gap: 12 },
+  duoRow: { flexDirection: 'row', gap: 12 },
+  duoCard: {
+    alignItems: 'center', borderRadius: 18, borderWidth: 1,
+    flex: 1, gap: 8, padding: 18,
+  },
+  duoIcon: { height: 30, width: 30 },
   section: { gap: 14 },
   energyOptions: { flexDirection: 'row', gap: 10 },
   energyOption: {
