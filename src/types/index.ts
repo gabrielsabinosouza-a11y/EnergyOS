@@ -771,6 +771,10 @@ export interface FocusSession {
   /** Aura equipped when the session started — stored on the session so later
    *  changes to the equipped aura do not affect ongoing or past sessions. */
   energyType?: string;
+  pauseStartedAt?: string | null;
+  awayStartedAt?: string | null;
+  totalPausedSeconds?: number;
+  pausedCount?: number;
 }
 
 export interface UserXP {

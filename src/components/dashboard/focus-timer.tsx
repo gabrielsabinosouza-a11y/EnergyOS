@@ -48,7 +48,7 @@ import {
   focusPhaseAt,
   GRACE_PERIOD_SECONDS,
   type FocusSessionEndReason,
-} from "@/../apps/mobile/src/shared/focus-session-state";
+} from "@energyos/energy-domain/focus-session-state";
 import { claimFocusAdSession } from "@/lib/focus-post-ad";
 
 // ─── Session Persistence Types ───────────────────────────────────────────────

@@ -10,7 +10,7 @@ import { assertPremiumAuraAccess } from "./store";
 import {
   canCancelFocusSession,
   focusPhaseAt,
-} from "@/../apps/mobile/src/shared/focus-session-state";
+} from "@energyos/energy-domain/focus-session-state";
 
 // Types matching the database schema
 export type RoomStatus = "waiting" | "active" | "paused" | "completed" | "expired" | "restarting" | "confirming";

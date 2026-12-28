@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./energy-assets": "./src/energy-assets.ts",
     "./aura-images": "./src/aura-images.ts",
-    "./focus-growth": "./src/focus-growth.ts"
+    "./focus-growth": "./src/focus-growth.ts",
+    "./focus-session-state": "./src/focus-session-state.ts"
   }
 }

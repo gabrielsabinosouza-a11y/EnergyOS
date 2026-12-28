@@ -66,7 +66,7 @@ import {
 import {
   focusPhaseAt,
   GRACE_PERIOD_SECONDS,
-} from "@/../apps/mobile/src/shared/focus-session-state";
+} from "@energyos/energy-domain/focus-session-state";
 
 type PageState = "list" | "create" | "join" | "room";
 

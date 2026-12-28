@@ -14,7 +14,7 @@ import {
   focusedSecondsAt,
   focusPhaseAt,
   type FocusSessionEndReason,
-} from "@/../apps/mobile/src/shared/focus-session-state";
+} from "@energyos/energy-domain/focus-session-state";
 import { recordMissionProgress } from "./daily-quests";
 import { onFocusSessionCompleted } from "./tasks";
 import { addCoins } from "./settings";
@@ -326,6 +326,10 @@ function mapFocus(row: FocusRow): FocusSession {
     endReason: row.end_reason ?? undefined,
     focusedSeconds: row.focused_seconds,
     energyType: row.energy_type ?? undefined,
+    pauseStartedAt: row.paused_at ? (typeof row.paused_at === "string" ? row.paused_at : row.paused_at.toISOString()) : null,
+    awayStartedAt: row.away_started_at ? (typeof row.away_started_at === "string" ? row.away_started_at : row.away_started_at.toISOString()) : null,
+    totalPausedSeconds: Number(row.total_paused_seconds) || 0,
+    pausedCount: Number(row.paused_count) || 0,
   };
 }
 export async function startFocusSession(
@@ -396,7 +400,7 @@ export async function startFocusSession(
 
     const active = await client.query<FocusRow>(
       `select id, profile_id, room_id, duration_minutes, target_duration_minutes, started_at, ended_at, task_id, xp_earned,
-              end_reason, focused_seconds, energy_type
+              end_reason, focused_seconds, energy_type, paused_at, away_started_at, total_paused_seconds, paused_count
        from focus_sessions where profile_id = $1 and ended_at is null limit 1`,
       [profileId],
     );
