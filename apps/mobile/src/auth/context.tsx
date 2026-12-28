@@ -17,6 +17,7 @@ import {
 } from 'firebase/auth';
 
 import { auth, isFirebaseConfigured } from './firebase';
+import { googleSignOut, signInWithGoogle as nativeGoogleSignIn } from './google';
 
 export type AuthStatus = 'restoring' | 'ready' | 'unconfigured' | 'error';
 
@@ -26,6 +27,7 @@ type AuthContextValue = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   sendResetEmail: (email: string) => Promise<void>;
+  signInWithGoogle: () => Promise<'success' | 'cancelled'>;
   signOutUser: () => Promise<void>;
 };
 
@@ -115,7 +117,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
       async sendResetEmail(email) {
         await sendPasswordResetEmail(requireAuth(), email.trim());
       },
+      async signInWithGoogle() {
+        return nativeGoogleSignIn();
+      },
       async signOutUser() {
+        await googleSignOut();
         await signOut(requireAuth());
       },
     }),

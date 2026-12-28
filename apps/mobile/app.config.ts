@@ -9,9 +9,11 @@ const config: ExpoConfig = {
   scheme: "energyos",
   userInterfaceStyle: "automatic",
   ios: {
+    bundleIdentifier: "com.energyos.app",
     icon: "./assets/expo.icon",
   },
   android: {
+    package: "com.energyos.app",
     adaptiveIcon: {
       backgroundColor: "#E6F4FE",
       foregroundImage: "./assets/images/android-icon-foreground.png",
@@ -26,6 +28,8 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-router",
+    "expo-dev-client",
+    "@react-native-google-signin/google-signin",
     "expo-notifications",
     [
       "expo-splash-screen",

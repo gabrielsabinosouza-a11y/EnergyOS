@@ -16,14 +16,28 @@ function validatePassword(password: string, confirmation: string) {
 }
 
 export default function SignUpScreen() {
-  const { signUp } = useAuth();
+  const { signUp, signInWithGoogle } = useAuth();
   const theme = useTheme();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState('');
+
+  async function handleGoogle() {
+    setGoogleBusy(true);
+    setError('');
+    try {
+      const result = await signInWithGoogle();
+      if (result === 'cancelled') setError('Login com Google cancelado.');
+    } catch (authError) {
+      setError(getAuthErrorMessage(authError));
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
 
   async function handleSignUp() {
     const validation = validatePassword(password, confirmation);
@@ -100,6 +114,13 @@ export default function SignUpScreen() {
             onPress={handleSignUp}
             title="Criar minha conta"
             accessibilityHint="Cria sua conta EnergyOS"
+          />
+          <Button
+            loading={googleBusy}
+            onPress={handleGoogle}
+            title="Continuar com Google"
+            variant="secondary"
+            accessibilityHint="Cria ou acessa sua conta com Google"
           />
         </Card>
 

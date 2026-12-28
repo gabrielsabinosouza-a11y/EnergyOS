@@ -2,6 +2,7 @@ import { Redirect } from 'expo-router';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 
 import { useAuth } from '@/auth/context';
+import { LandingPage } from '@/features/landing/landing-page';
 import { useTheme } from '@/hooks/use-theme';
 import { ErrorState, Screen, Text } from '@/shared/components';
 
@@ -40,7 +41,11 @@ export default function IndexRoute() {
     );
   }
 
-  return <Redirect href={user ? '/(tabs)' : '/(auth)/sign-in'} />;
+  if (user) {
+    return <Redirect href="/(tabs)" />;
+  }
+
+  return <LandingPage />;
 }
 
 const styles = StyleSheet.create({
