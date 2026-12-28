@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MotiView } from 'moti';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -11,9 +12,10 @@ type AvatarProps = {
   name: string;
   size?: number;
   badge?: ReactNode;
+  frameSource?: string;
 };
 
-export function Avatar({ badge, name, size = 56, source }: AvatarProps) {
+export function Avatar({ badge, frameSource, name, size = 56, source }: AvatarProps) {
   const reducedMotion = useReducedMotion();
   const imageSource = typeof source === 'string' ? { uri: source } : source;
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase();
@@ -29,13 +31,21 @@ export function Avatar({ badge, name, size = 56, source }: AvatarProps) {
       </MotiView>
       <View style={[styles.imageFrame, { height: size, left: 4, top: 4, width: size }]}>
         {imageSource ? (
-          <Image accessibilityLabel={`Foto de ${name}`} source={imageSource} style={styles.image} />
+          <Image accessibilityLabel={`Foto de ${name}`} contentFit="cover" source={imageSource} style={styles.image} />
         ) : (
           <View style={styles.initials}>
             <Text style={[styles.initialsText, { fontSize: Math.max(16, size * 0.32) }]}>{initials}</Text>
           </View>
         )}
       </View>
+      {frameSource ? (
+        <Image
+          accessibilityLabel="Moldura equipada"
+          contentFit="contain"
+          source={{ uri: frameSource }}
+          style={[styles.frame, { height: size + 16, left: -4, top: -4, width: size + 16 }]}
+        />
+      ) : null}
       {badge ? <View style={styles.badge}>{badge}</View> : null}
     </View>
   );
@@ -54,6 +64,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
   },
   image: { height: '100%', width: '100%' },
+  frame: { position: 'absolute' },
   initials: {
     alignItems: 'center',
     backgroundColor: colors.backgroundSelected,

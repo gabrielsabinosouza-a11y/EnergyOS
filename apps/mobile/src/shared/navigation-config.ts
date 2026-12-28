@@ -2,7 +2,7 @@ export interface NavigationItem {
   id: string;
   label: string;
   shortLabel: string;
-  icon: string;
+  icon: 'dashboard' | 'planner' | 'rooms' | 'friends' | 'profile';
   mobileRoute: string;
 }
 
@@ -11,35 +11,35 @@ export const navigationItems: NavigationItem[] = [
     id: 'overview',
     label: 'Hoje',
     shortLabel: 'Hoje',
-    icon: 'house',
+    icon: 'dashboard',
     mobileRoute: '/(tabs)',
   },
   {
     id: 'planner',
     label: 'Planejar',
     shortLabel: 'Planejar',
-    icon: 'calendar',
+    icon: 'planner',
     mobileRoute: '/(tabs)/planner',
   },
   {
     id: 'focusRooms',
     label: 'Foco',
     shortLabel: 'Foco',
-    icon: 'timer',
+    icon: 'rooms',
     mobileRoute: '/(tabs)/focus',
   },
   {
     id: 'friends',
     label: 'Social',
     shortLabel: 'Social',
-    icon: 'users',
+    icon: 'friends',
     mobileRoute: '/(tabs)/social',
   },
   {
     id: 'profile',
     label: 'Perfil',
     shortLabel: 'Perfil',
-    icon: 'user',
+    icon: 'profile',
     mobileRoute: '/(tabs)/profile',
   },
 ];
