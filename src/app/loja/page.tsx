@@ -1294,6 +1294,7 @@ export default function LojaPage() {
 
   // Premium early access: 72h before an event starts, Premium users can see
   // and buy that event's items. Driven entirely by the shared season windows.
+  const isPremiumUser = coinBoost?.isPremium === true;
   const earlyAccessSeason = useMemo<SeasonDef | null>(() => {
     if (!isPremiumUser || calendarSeason) return null;
     const nowMs = Date.now();
@@ -1316,10 +1317,6 @@ export default function LojaPage() {
     return upcoming[0]?.season ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeNow]);
-  const nextEventStartsAt = nextEventSeason && (!displaySeason || !seasonPurchasable)
-    ? getNextSeasonStart(nextEventSeason)
-    : null;
-  const nextEventCountdown = useSeasonCountdown(nextEventStartsAt);
 
   const displaySeason = useMemo<SeasonDef | null>(() => {
     // Purchasability follows the calendar window, not the user's theme
@@ -1347,6 +1344,10 @@ export default function LojaPage() {
     !seasonCountdown.expired &&
     (calendarSeason?.id === displaySeason.id ||
       (earlyAccessActive && earlyAccessSeason?.id === displaySeason.id));
+  const nextEventStartsAt = nextEventSeason && (!displaySeason || !seasonPurchasable)
+    ? getNextSeasonStart(nextEventSeason)
+    : null;
+  const nextEventCountdown = useSeasonCountdown(nextEventStartsAt);
   const earlyAccessStartsAt = earlyAccessActive && displaySeason
     ? getNextSeasonStart(displaySeason)
     : null;
@@ -1675,7 +1676,6 @@ export default function LojaPage() {
   const xpBoostUseDisabled =
     xpBoostActive || store.xpBoostQuantity <= 0 || processing === "xp-boost-use";
 
-  const isPremiumUser = coinBoost?.isPremium === true;
   const coinBoostActive = isCoinBoostActive(coinBoost?.boost);
   const coinBoostRemaining = !coinBoost?.boost?.expiresAt || coinBoostNow === 0
     ? 0

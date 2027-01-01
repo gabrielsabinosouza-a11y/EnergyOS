@@ -680,7 +680,7 @@ export async function setOccurrenceCompleted(
   occurrenceDate = parseDate(occurrenceDate, "Data da ocorrência");
 
   const client = await pool.connect();
-  let reward = { xpAwarded: 0, coinsAwarded: 0 };
+  let reward: PlannerRewardResult = { xpAwarded: 0, coinsAwarded: 0, coinMultiplier: 1 };
   try {
     await client.query("begin");
     const owner = await client.query<SeriesRuleRow>(

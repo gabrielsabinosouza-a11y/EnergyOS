@@ -588,7 +588,7 @@ export const api = {
   startFocus: (targetDurationMinutes: number, taskId?: number, energyType?: string, roomId?: number) =>
     request<{ session: FocusSession }>("/api/focus", { method: "POST", body: JSON.stringify({ action: "start", targetDurationMinutes, taskId, energyType, roomId }) }),
   endFocus: (sessionId: number, focusedSeconds: number, isRoomSession: boolean = false, pausedCount: number = 0, endedAt?: string, endReason?: "completed" | "gave_up") =>
-    request<{ session: FocusSession; xpAwarded: number; coinsAwarded: number; questsUpdated: number; streak?: { previousStreak: number; currentStreak: number } | null; unlockedGroupAchievements: GroupAchievementUnlock[] }>("/api/focus", { method: "POST", body: JSON.stringify({ action: endReason ?? "end", sessionId, focusedSeconds, isRoomSession, pausedCount, endedAt: endedAt ?? undefined }) }),
+    request<{ session: FocusSession; xpAwarded: number; coinsAwarded: number; coinMultiplier?: number; questsUpdated: number; streak?: { previousStreak: number; currentStreak: number } | null; unlockedGroupAchievements: GroupAchievementUnlock[] }>("/api/focus", { method: "POST", body: JSON.stringify({ action: endReason ?? "end", sessionId, focusedSeconds, isRoomSession, pausedCount, endedAt: endedAt ?? undefined }) }),
   cancelFocus: (sessionId: number) =>
     request<{ cancelled: true }>("/api/focus", { method: "POST", body: JSON.stringify({ action: "cancel", sessionId }) }),
   pauseFocus: (sessionId: number) =>

@@ -181,7 +181,7 @@ export async function setWeeklyPlanCompleted(
   parseProfileId(profileId);
   if (!Number.isInteger(planId) || planId <= 0) throw new ValidationError("Plano inválido.");
   const client = await pool.connect();
-  let reward: PlannerRewardResult = { xpAwarded: 0, coinsAwarded: 0 };
+  let reward: PlannerRewardResult = { xpAwarded: 0, coinsAwarded: 0, coinMultiplier: 1 };
   let plan: WeeklyPlan;
   try {
     await client.query("begin");

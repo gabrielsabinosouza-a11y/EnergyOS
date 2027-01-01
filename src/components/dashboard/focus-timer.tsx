@@ -159,7 +159,7 @@ interface FocusTimerProps {
   /** Server-reported active session (device switch / reopened tab). */
   activeSession?: (FocusSession & { remainingSec: number; paused: boolean }) | null;
   onStart: (targetDurationMinutes: number, taskId: number | undefined, energyType: string) => Promise<{ session: FocusSession }>;
-  onEnd: (sessionId: number, focusedSeconds: number, pausedCount?: number, endReason?: FocusSessionEndReason) => Promise<{ session: FocusSession; xpAwarded: number; coinsAwarded: number; streak?: { previousStreak: number; currentStreak: number } | null }>;
+  onEnd: (sessionId: number, focusedSeconds: number, pausedCount?: number, endReason?: FocusSessionEndReason) => Promise<{ session: FocusSession; xpAwarded: number; coinsAwarded: number; coinMultiplier?: number; streak?: { previousStreak: number; currentStreak: number } | null }>;
   onCancel: (sessionId: number) => Promise<void>;
   onPause: (sessionId: number) => Promise<void>;
   onResume: (sessionId: number) => Promise<void>;
