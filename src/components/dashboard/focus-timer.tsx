@@ -873,7 +873,7 @@ export function FocusTimer({ todayStats, history, activeSession, onStart, onEnd,
         type: "xp",
         amount: result.xpAwarded,
         title: t("dashboard.focusSessionCompletedTitle", "Sessão de Foco Concluída"),
-        subtitle: `+${result.coinsAwarded} moedas${(result.coinMultiplier ?? 1) > 1 ? " · 2x" : ""}`,
+        subtitle: `+${result.coinsAwarded} moedas${(result.coinMultiplier ?? 1) > 1 ? ` · ${result.coinMultiplier}x` : ""}`,
       });
     }
 

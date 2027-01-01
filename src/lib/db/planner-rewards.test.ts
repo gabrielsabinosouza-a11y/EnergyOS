@@ -67,6 +67,38 @@ test("first planner completion grants the configured XP and coins", async () => 
   assert.deepEqual(totals(), { balance: 20, totalXp: 20, missionProgress: 1 });
 });
 
+test("applies the server coin multiplier (2x potion-only and 4x premium+potion)", async () => {
+  const free = createRewardDependencies();
+  free.dependencies.coinMultiplier = async () => 2;
+  const freeReward = await grantPlannerCompletionReward(
+    "profile-1",
+    "weekly_plan",
+    21,
+    true,
+    client,
+    undefined,
+    free.dependencies,
+  );
+  assert.equal(freeReward.coinMultiplier, 2);
+  assert.equal(freeReward.coinsAwarded, PLANNER_TASK_REWARD.coins * 2);
+  assert.equal(free.totals().balance, PLANNER_TASK_REWARD.coins * 2);
+
+  const premium = createRewardDependencies();
+  premium.dependencies.coinMultiplier = async () => 4;
+  const premiumReward = await grantPlannerCompletionReward(
+    "profile-1",
+    "weekly_plan",
+    22,
+    true,
+    client,
+    undefined,
+    premium.dependencies,
+  );
+  assert.equal(premiumReward.coinMultiplier, 4);
+  assert.equal(premiumReward.coinsAwarded, PLANNER_TASK_REWARD.coins * 4);
+  assert.equal(premium.totals().balance, PLANNER_TASK_REWARD.coins * 4);
+});
+
 test("unchecking and rechecking a plan does not grant a second reward", async () => {
   const { dependencies, totals } = createRewardDependencies();
   await grantPlannerCompletionReward("profile-1", "weekly_plan", 12, true, client, undefined, dependencies);

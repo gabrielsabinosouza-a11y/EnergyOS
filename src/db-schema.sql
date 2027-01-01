@@ -1335,7 +1335,8 @@ create index if not exists active_xp_boost_expires_idx on active_xp_boost(expire
 
 -- ── Double Coins event booster (Poção de Moedas em Dobro) ─────────────────
 -- Same shape as the XP boost tables; inventory lives in user_potions with
--- item_type='coin_boost_2x'. Premium users get permanent 2x coins instead.
+-- item_type='coin_boost_2x'. Premium users get permanent 2x coins; an active
+-- potion stacks on top for up to 4x.
 create table if not exists active_coin_boost (
   profile_id text primary key references profiles(id) on delete cascade,
   multiplier integer not null default 2,

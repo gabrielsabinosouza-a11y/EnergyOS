@@ -400,6 +400,35 @@ describe("activateCoinBoost", () => {
     );
   });
 
+  it("ativa poção já comprada mesmo fora de evento (após o evento acabar)", async () => {
+    // 15/jun/2027 não pertence a nenhuma temporada — a compra seria
+    // rejeitada, mas uma poção já comprada continua ativável.
+    mock.timers.enable({ apis: ["Date"], now: new Date("2027-06-15T15:00:00Z") });
+    if (Object.keys(originalEnv).length === 0) snapshotEnv();
+    setEnvSeason(null);
+    const db = state(0, 1);
+    usePurchaseState(db);
+
+    const result = await activateCoinBoost(PROFILE_ID);
+
+    assert.equal(result.quantity, 0);
+    assert.equal(result.boost.multiplier, COIN_BOOST_MULTIPLIER);
+    assert.equal(db.potionQuantity, 0);
+  });
+
+  it("permite ativar novamente depois que o boost anterior expira", async () => {
+    const db = state(0, 2);
+    usePurchaseState(db);
+
+    await activateCoinBoost(PROFILE_ID);
+    // Boost anterior expira: o próximo activation deve consumir outra poção.
+    db.activeBoostExpiresAt = Date.now() - 1000;
+
+    const second = await activateCoinBoost(PROFILE_ID);
+    assert.equal(second.quantity, 0);
+    assert.equal(db.potionQuantity, 0);
+  });
+
   it("rejeita segunda ativação enquanto o boost está ativo (double click)", async () => {
     const db = state(0, 2);
     usePurchaseState(db);

@@ -358,7 +358,7 @@ export function SessionCelebration({
                 />
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-[#ffb86b]/80">moedas</span>
                 {(data.coinMultiplier ?? 1) > 1 && (
-                  <span className="rounded-full bg-[#ffd76b]/20 px-1.5 py-0.5 text-[9px] font-black text-[#ffd76b]">2x</span>
+                  <span className="rounded-full bg-[#ffd76b]/20 px-1.5 py-0.5 text-[9px] font-black text-[#ffd76b]">{data.coinMultiplier}x</span>
                 )}
               </motion.div>
               <motion.div

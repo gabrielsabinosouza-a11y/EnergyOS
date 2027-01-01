@@ -343,7 +343,8 @@ export function HeaderPills({
       setCoinBoostRemaining(remaining);
       if (remaining === 0) {
         setCoinBoostExpiresAt(null);
-        setCoinBoostMultiplier(1);
+        // Refresh from the server so Premium falls back to its permanent
+        // 2x instead of a hardcoded 1x.
         void loadCoinBoost();
       }
     };
@@ -378,14 +379,21 @@ export function HeaderPills({
       setCoinPotionQuantity(result.quantity);
       setCoinBoostExpiresAt(result.boost.expiresAt);
       setCoinBoostRemaining(Math.max(0, Math.floor((new Date(result.boost.expiresAt).getTime() - Date.now()) / 1000)));
-      setCoinBoostMultiplier((prev) => Math.max(prev, result.boost.multiplier));
+      // Effective multiplier: Premium base (2x) × potion (2x) = 4x. The
+      // previous multiplier was the no-boost base loaded from the server,
+      // so multiply — then refresh from the server to stay authoritative.
+      setCoinBoostMultiplier((prev) => {
+        const base = isPremium !== null ? (isPremium ? 2 : 1) : prev;
+        return Math.min(4, base * result.boost.multiplier);
+      });
+      void loadCoinBoost();
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       setCoinBoostError(
-        /ativa/i.test(message)
-          ? t("header.coinBoost.alreadyActive", "Poção já ativa")
-          : /n.o possui/i.test(message)
-            ? t("header.coinBoost.noPotions", "Você não possui poções para ativar.")
+        /n.o possui|no potion/i.test(message)
+          ? t("header.coinBoost.noPotions", "Você não possui poções para ativar.")
+          : /ativa|already active/i.test(message)
+            ? t("header.coinBoost.alreadyActive", "Poção já ativa")
             : t("header.coinBoost.activateFailed", "Não foi possível ativar a poção."),
       );
     } finally {

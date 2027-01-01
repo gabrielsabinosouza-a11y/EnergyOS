@@ -57,7 +57,7 @@ import { AvatarWithFrame, FRAME_ASSETS, resolveFrameAsset } from "@/components/a
 import { isPremiumFrameId, PREMIUM_FRAME_IDS } from "@/lib/premium-frames";
 import { AuraStageImage } from "@/components/aura-stage-image";
 import { XP_BOOST_ITEM, XP_BOOST_MAX_HELD, XP_BOOST_DURATION_MS, isXpBoostActive } from "@/lib/xp-boost";
-import { COIN_BOOST_ITEM, COIN_BOOST_DURATION_MS, isCoinBoostActive } from "@/lib/coin-boost";
+import { COIN_BOOST_ITEM, COIN_BOOST_DURATION_MS, isCoinBoostActive, resolveCoinMultiplier } from "@/lib/coin-boost";
 import { XpBoostCelebration } from "@/components/xp-boost/xp-boost-celebration";
 import { formatRemaining } from "@/components/xp-boost/xp-boost-indicator";
 import { XP_BOOST_INVENTORY_EVENT } from "@/lib/xp-boost-events";
@@ -1412,6 +1412,37 @@ export default function LojaPage() {
     }
   }, [store]);
 
+  // Deep-link "#coin-boost-card" (header coins pill → "Go to Store"). The
+  // card only exists after the store payload resolves, so the browser's
+  // native hash jump fires too early — scroll once it is actually mounted,
+  // and again if the hash arrives while already on this page.
+  useEffect(() => {
+    if (!store || typeof window === "undefined") return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    const tryScroll = () => {
+      if (cancelled) return;
+      if (window.location.hash !== "#coin-boost-card") return;
+      const target = document.getElementById("coin-boost-card");
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      if (attempts < 20) {
+        attempts += 1;
+        timer = setTimeout(tryScroll, 100);
+      }
+    };
+    tryScroll();
+    window.addEventListener("hashchange", tryScroll);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("hashchange", tryScroll);
+      if (timer) clearTimeout(timer);
+    };
+  }, [store]);
+
   if (authLoading || loading) {
     return (
       <AppShell>
@@ -1642,10 +1673,21 @@ export default function LojaPage() {
       applyServerBalance(balance);
       setCoinBoost((s) => (s ? { ...s, quantity } : s));
       trackEvent("store_item_bought", { itemType: "coin_boost", price: COIN_BOOST_ITEM.price });
-      notifyItemPurchased(COIN_BOOST_ITEM.name, COIN_BOOST_ITEM.price);
+      notifyItemPurchased(t("store.coinBoost.name", COIN_BOOST_ITEM.name), COIN_BOOST_ITEM.price);
       flash(t("store.toasts.coinBoostPurchased", "Poção de Moedas em Dobro comprada!"));
     } catch (e) {
-      setCardError({ id: "coin-boost", message: e instanceof Error ? e.message : t("store.errors.buyCoinBoost", "Erro ao comprar poção de moedas.") });
+      // Server errors arrive in Portuguese; map by status to translated
+      // copy instead of surfacing the raw server message.
+      const status = (e as { status?: number }).status;
+      const message =
+        status === 409
+          ? t("store.coinBoost.inventoryFull", "Inventário cheio")
+          : status === 403
+            ? t("store.coinBoost.purchaseEventOnly", "Esta poção só é vendida durante eventos limitados — usuários Premium a partir de 72 horas antes.")
+            : status === 400
+              ? t("store.coinBoost.insufficientCoins", "Moedas insuficientes.")
+              : t("store.errors.buyCoinBoost", "Erro ao comprar poção de moedas.");
+      setCardError({ id: "coin-boost", message });
     } finally {
       setProcessing(null);
     }
@@ -1660,10 +1702,21 @@ export default function LojaPage() {
     setCardError(null);
     try {
       const { boost, quantity } = await api.activateCoinBoost();
-      setCoinBoost((s) => (s ? { ...s, quantity, boost } : s));
+      // Effective multiplier recomputed from the server-provided Premium
+      // flag so Premium + potion displays 4x, not the stale pre-activation 2x.
+      setCoinBoost((s) =>
+        s ? { ...s, quantity, boost, multiplier: resolveCoinMultiplier(s.isPremium, true) } : s,
+      );
     } catch (e) {
       coinBoostUseLockRef.current = false;
-      setCardError({ id: "coin-boost", message: e instanceof Error ? e.message : t("store.errors.useCoinBoost", "Erro ao usar poção de moedas.") });
+      const status = (e as { status?: number }).status;
+      const serverMessage = e instanceof Error ? e.message : "";
+      const message = /possui|no potion/i.test(serverMessage)
+        ? t("store.coinBoost.noPotions", "Você não possui poções para ativar.")
+        : status === 409 || /ativa|already active/i.test(serverMessage)
+          ? t("store.coinBoost.alreadyActive", "Poção já ativa")
+          : t("store.errors.useCoinBoost", "Erro ao usar poção de moedas.");
+      setCardError({ id: "coin-boost", message });
     } finally {
       setProcessing(null);
     }
@@ -1694,9 +1747,9 @@ export default function LojaPage() {
         <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04]"
           style={{ boxShadow: `0 0 24px -6px ${COIN_BOOST_ITEM.glow}` }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={COIN_BOOST_ITEM.iconPath} alt={COIN_BOOST_ITEM.name} className="h-12 w-12 object-contain" />
+          <img src={COIN_BOOST_ITEM.iconPath} alt={t("store.coinBoost.name", COIN_BOOST_ITEM.name)} className="h-12 w-12 object-contain" />
           {coinBoostActive && (
-            <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#ffd76b] text-[10px] font-black text-black">2x</span>
+            <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#ffd76b] text-[10px] font-black text-black">{coinBoost?.multiplier ?? 2}x</span>
           )}
         </div>
         <div className="min-w-0 flex-1">
@@ -1740,52 +1793,51 @@ export default function LojaPage() {
           )}
 
           <div className="flex flex-wrap items-center gap-2">
-            {coinBoost?.purchasable ? (
-              <>
-                <button
-                  onClick={handleUseCoinBoost}
-                  disabled={coinBoostUseDisabled}
-                  title={coinBoostActive ? t("store.coinBoost.alreadyActive", "Poção já ativa") : undefined}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-[#ffd76b]/20 px-4 py-2.5 text-xs font-semibold text-[#ffd76b] transition hover:bg-[#ffd76b]/30 disabled:opacity-40"
-                >
-                  {processing === "coin-boost-use" ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : coinBoostActive ? (
-                    <>{t("store.coinBoost.alreadyActive", "Poção já ativa")}</>
-                  ) : (
-                    <>{t("store.coinBoost.use", "Usar poção")}</>
-                  )}
-                </button>
-                {(coinBoost?.quantity ?? 0) >= (coinBoost?.maxHeld ?? 1) ? (
-                  <span className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-[var(--text-faint)]">
-                    <Lock size={13} /> {t("store.coinBoost.inventoryFull", "Inventário cheio")} ({coinBoost?.quantity}/{coinBoost?.maxHeld ?? 1})
-                  </span>
+            {/* Owned potions stay usable after the event ends — only the
+                Buy button is season-gated, never Activate. */}
+            {(coinBoost?.purchasable || (coinBoost?.quantity ?? 0) > 0 || coinBoostActive) && (
+              <button
+                onClick={handleUseCoinBoost}
+                disabled={coinBoostUseDisabled}
+                title={coinBoostActive ? t("store.coinBoost.alreadyActive", "Poção já ativa") : undefined}
+                className="flex items-center justify-center gap-2 rounded-xl bg-[#ffd76b]/20 px-4 py-2.5 text-xs font-semibold text-[#ffd76b] transition hover:bg-[#ffd76b]/30 disabled:opacity-40"
+              >
+                {processing === "coin-boost-use" ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : coinBoostActive ? (
+                  <>{t("store.coinBoost.alreadyActive", "Poção já ativa")}</>
                 ) : (
-                  <div className="min-w-0 flex-1 sm:max-w-[220px]">
-                    <PriceButton
-                      price={COIN_BOOST_ITEM.price}
-                      state={
-                        processing === "coin-boost-buy"
-                          ? "loading"
-                          : (store?.balance ?? 0) < COIN_BOOST_ITEM.price
-                            ? "unaffordable"
-                            : "affordable"
-                      }
-                      onClick={handleBuyCoinBoost}
-                      itemName={COIN_BOOST_ITEM.name}
-                      balance={store?.balance ?? 0}
-                      disabled={!!processing}
-                      preview={
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={COIN_BOOST_ITEM.iconPath} alt="" className="h-10 w-10 object-contain" />
-                      }
-                    />
-                  </div>
+                  <>{t("store.coinBoost.use", "Usar poção")}</>
                 )}
-                <span className="text-[11px] text-[var(--text-faint)]">
-                  {t("store.coinBoost.youHave", "Você possui:")} <strong className="text-[#ffd76b]">{coinBoost?.quantity ?? 0} / {coinBoost?.maxHeld ?? 1}</strong>
+              </button>
+            )}
+            {coinBoost?.purchasable ? (
+              (coinBoost?.quantity ?? 0) >= (coinBoost?.maxHeld ?? 1) ? (
+                <span className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-[var(--text-faint)]">
+                  <Lock size={13} /> {t("store.coinBoost.inventoryFull", "Inventário cheio")} ({coinBoost?.quantity}/{coinBoost?.maxHeld ?? 1})
                 </span>
-              </>
+              ) : (
+                <div className="min-w-0 flex-1 sm:max-w-[220px]">
+                  <PriceButton
+                    price={COIN_BOOST_ITEM.price}
+                    state={
+                      processing === "coin-boost-buy"
+                        ? "loading"
+                        : (store?.balance ?? 0) < COIN_BOOST_ITEM.price
+                          ? "unaffordable"
+                          : "affordable"
+                    }
+                    onClick={handleBuyCoinBoost}
+                    itemName={t("store.coinBoost.name", COIN_BOOST_ITEM.name)}
+                    balance={store?.balance ?? 0}
+                    disabled={!!processing}
+                    preview={
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={COIN_BOOST_ITEM.iconPath} alt="" className="h-10 w-10 object-contain" />
+                    }
+                  />
+                </div>
+              )
             ) : (
               <span className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-[var(--text-faint)]">
                 <Lock size={13} />
@@ -1794,6 +1846,9 @@ export default function LojaPage() {
                   : t("store.coinBoost.eventOnly", "Disponível apenas durante eventos sazonais")}
               </span>
             )}
+            <span className="text-[11px] text-[var(--text-faint)]">
+              {t("store.coinBoost.youHave", "Você possui:")} <strong className="text-[#ffd76b]">{coinBoost?.quantity ?? 0} / {coinBoost?.maxHeld ?? 1}</strong>
+            </span>
           </div>
         </div>
       </div>
@@ -2034,7 +2089,7 @@ export default function LojaPage() {
               transition={{ duration: 0.4 }}
               className="glass-card mb-8 relative overflow-hidden p-6 backdrop-blur-xl sm:p-8"
             >
-              <SectionHeader icon={<FlaskConical size={14} />} color={COIN_BOOST_ITEM.accent} title={COIN_BOOST_ITEM.name} delay={0.05} />
+              <SectionHeader icon={<FlaskConical size={14} />} color={COIN_BOOST_ITEM.accent} title={t("store.coinBoost.name", COIN_BOOST_ITEM.name)} delay={0.05} />
               {coinBoostCard}
             </motion.section>
           )}
