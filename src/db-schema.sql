@@ -1291,8 +1291,10 @@ create table if not exists vacation_periods (
   unique (user_id, activation_key)
 );
 
-create unique index if not exists vacation_periods_one_active_uidx
+create unique index if not exists vacation_periods_one_active_per_user
   on vacation_periods (user_id) where status = 'active';
+create index if not exists vacation_periods_user_start_idx
+  on vacation_periods (user_id, start_at desc);
 create index if not exists vacation_periods_user_end_idx
   on vacation_periods (user_id, ended_at desc);
 create index if not exists vacation_periods_expiry_idx
