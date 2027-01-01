@@ -37,6 +37,7 @@ function createRewardDependencies() {
     recordMissionProgress: async () => {
       missionProgress += 1;
     },
+    coinMultiplier: async () => 1,
   };
 
   return {
@@ -74,7 +75,7 @@ test("unchecking and rechecking a plan does not grant a second reward", async ()
   const rechecked = await grantPlannerCompletionReward("profile-1", "weekly_plan", 12, true, client, undefined, dependencies);
 
   assert.deepEqual(unchecked, { xpAwarded: 0, coinsAwarded: 0 });
-  assert.deepEqual(rechecked, { xpAwarded: 0, coinsAwarded: 0 });
+  assert.deepEqual(rechecked, { xpAwarded: 0, coinsAwarded: 0, coinMultiplier: 1 });
   assert.deepEqual(totals(), { balance: 20, totalXp: 20, missionProgress: 1 });
 });
 
@@ -102,6 +103,6 @@ test("each recurring occurrence has an independent one-time reward", async () =>
 
   assert.equal(first.xpAwarded, 20);
   assert.equal(second.xpAwarded, 20);
-  assert.deepEqual(repeated, { xpAwarded: 0, coinsAwarded: 0 });
+  assert.deepEqual(repeated, { xpAwarded: 0, coinsAwarded: 0, coinMultiplier: 1 });
   assert.deepEqual(totals(), { balance: 40, totalXp: 40, missionProgress: 2 });
 });

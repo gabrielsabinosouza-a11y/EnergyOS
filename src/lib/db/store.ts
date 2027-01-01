@@ -514,11 +514,19 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
     NEXT_PUBLIC_FORCE_SEASON: process.env.NEXT_PUBLIC_FORCE_SEASON,
   });
   const activeSeason = getActiveSeason(now, override);
+  const seasonEnv = {
+    NODE_ENV: process.env.NODE_ENV,
+    SEASON_OVERRIDE: process.env.SEASON_OVERRIDE,
+    NEXT_PUBLIC_FORCE_SEASON: process.env.NEXT_PUBLIC_FORCE_SEASON,
+  };
   // Visibility rule: out-of-season seasonal items the user does NOT own are
   // never sent to the client (devtools must not reveal them). Owned seasonal
   // items stay visible/equippable forever (KEEP_OWNED_SEASONAL_VISIBLE).
+  // Premium early access (72h before the window) also exposes that season's
+  // items — isSeasonPurchasableNow already encodes the premium window.
   const visibleItems = items.filter((it) =>
-    isSeasonalItemVisible(it.seasonId as SeasonId | null, it.owned, now, override),
+    isSeasonalItemVisible(it.seasonId as SeasonId | null, it.owned, now, override) ||
+    (!!it.seasonId && isSeasonPurchasableNow(it.seasonId, now, seasonEnv, isPremium)),
   );
   const ownedAuras = resolveOwnedAuras(
     auras.rows.map((row) => row.aura_type),
@@ -526,7 +534,8 @@ export async function getStoreState(profileId: string): Promise<StoreState> {
   );
   const ownedAuraSet = new Set(ownedAuras);
   const seasonalAuraIds = SEASONAL_AURAS.filter((a) =>
-    isSeasonalItemVisible(a.seasonId, ownedAuraSet.has(a.id), now, override),
+    isSeasonalItemVisible(a.seasonId, ownedAuraSet.has(a.id), now, override) ||
+    isSeasonPurchasableNow(a.seasonId, now, seasonEnv, isPremium),
   ).map((a) => a.id);
   const season = activeSeason
     ? { id: activeSeason.id, name: activeSeason.name, endsAt: getSeasonEndDate(activeSeason, now).toISOString() }

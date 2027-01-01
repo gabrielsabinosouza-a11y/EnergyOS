@@ -41,6 +41,8 @@ export interface PendingCelebration {
   sessionId: number;
   coins: number;
   xp: number;
+  /** Coin multiplier applied server-side (2 = double coins event/Premium). */
+  coinMultiplier?: number;
   durationMinutes: number;
   /** Streak before/after when the API reported a change (optional). */
   streakPrevious?: number;

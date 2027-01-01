@@ -244,6 +244,7 @@ export interface DailyTaskHistoryEntry {
 }
 
 let xpBoostPurchaseInFlight: Promise<{ balance: number; quantity: number }> | null = null;
+let coinBoostPurchaseInFlight: Promise<{ balance: number; quantity: number }> | null = null;
 
 export const api = {
   // Dashboard
@@ -875,6 +876,22 @@ export const api = {
   },
   activateXpBoost: () =>
     request<{ boost: import("@/types").ActiveXPBoost; extended: boolean; quantity: number }>("/api/store/xp-boost/activate", { method: "POST" }),
+  getCoinBoost: () =>
+    request<import("@/types").CoinBoostStoreStatus>("/api/store/coin-boost"),
+  purchaseCoinBoost: () => {
+    if (coinBoostPurchaseInFlight) return coinBoostPurchaseInFlight;
+    const idempotencyKey = globalThis.crypto.randomUUID();
+    const purchase = request<{ balance: number; quantity: number }>("/api/store/coin-boost", {
+      method: "POST",
+      body: JSON.stringify({ quantity: 1, idempotencyKey }),
+    }).finally(() => {
+      if (coinBoostPurchaseInFlight === purchase) coinBoostPurchaseInFlight = null;
+    });
+    coinBoostPurchaseInFlight = purchase;
+    return purchase;
+  },
+  activateCoinBoost: () =>
+    request<{ boost: import("@/types").ActiveCoinBoost; quantity: number }>("/api/store/coin-boost/activate", { method: "POST" }),
   getRecaps: () => request<{ recaps: import("@/types").MonthlyRecap[] }>("/api/recap"),
   generateRecap: (month?: string) =>
     request<{ recap: import("@/types").MonthlyRecap }>(month ? `/api/recap?month=${month}` : "/api/recap", { method: "POST" }),

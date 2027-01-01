@@ -1105,6 +1105,26 @@ export interface ActiveXPBoost {
   isActive: boolean;
 }
 
+export interface ActiveCoinBoost {
+  userId: string;
+  activatedAt: string;
+  expiresAt: string;
+  multiplier: number;
+  isActive: boolean;
+}
+
+export interface CoinBoostStoreStatus {
+  quantity: number;
+  itemType: string;
+  boost: ActiveCoinBoost | null;
+  multiplier: number;
+  isPremium: boolean;
+  permanentBoost: boolean;
+  maxHeld: number;
+  event: { id: string; name: string; accent: string } | null;
+  purchasable: boolean;
+}
+
 // ── Calendar: external sync types ─────────────────────────────────────────
 
 export interface CalendarConnection {

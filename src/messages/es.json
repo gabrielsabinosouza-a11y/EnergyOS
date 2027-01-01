@@ -1056,7 +1056,9 @@
       "endsIn": "Termina en",
       "lastHours": "¡Últimas horas!",
       "returnsIn": "Vuelve en",
-      "title": "Edición Limitada"
+      "title": "Edición Limitada",
+      "startsIn": "Empieza en",
+      "earlyAccess": "Acceso anticipado Premium"
     },
     "errors": {
       "useXpBoost": "Error al usar poção.",
@@ -1071,7 +1073,10 @@
       "buyDecoration": "Error al comprar decoración.",
       "load": "No se pudo cargar la tienda.",
       "xpBoostLoad": "No se pudo cargar la poción de XP.",
-      "shieldLoad": "No se pudieron cargar los escudos."
+      "shieldLoad": "No se pudieron cargar los escudos.",
+      "coinBoostLoad": "No se pudo cargar la poción de monedas.",
+      "buyCoinBoost": "Error al comprar la poción de monedas.",
+      "useCoinBoost": "Error al usar la poción de monedas."
     },
     "toasts": {
       "xpBoostPurchased": "¡Poción de XP doble comprada!",
@@ -1080,7 +1085,8 @@
       "bannerUnlocked": "¡Banner desbloqueado!",
       "unequipped": "¡Desequipado!",
       "equipped": "¡Equipado!",
-      "purchased": "¡Compra realizada!"
+      "purchased": "¡Compra realizada!",
+      "coinBoostPurchased": "¡Poción de Monedas x2 comprada!"
     },
     "items": {
       "streakShield": "Escudo de racha",
@@ -1095,7 +1101,19 @@
     "coinsEach": "monedas cada",
     "coins": "monedas",
     "title": "Tienda",
-    "eyebrow": "PERSONALIZACIÓN"
+    "eyebrow": "PERSONALIZACIÓN",
+    "coinBoost": {
+      "eventItem": "Objeto de evento",
+      "premiumPermanent": "2x permanente en Premium",
+      "active": "monedas activas",
+      "included": "Incluido en tu Premium",
+      "alreadyActive": "Poción ya activa",
+      "use": "Usar poción",
+      "inventoryFull": "Inventario lleno",
+      "youHave": "Posees:",
+      "nextEvent": "Próximo evento",
+      "eventOnly": "Disponible solo durante eventos de temporada"
+    }
   },
   "profile": {
     "errors": {

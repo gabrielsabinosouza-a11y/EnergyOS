@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
         action === "gave_up" ||
         (action === "end" && focusedSeconds === 0);
       const endReason = isGiveUp ? "gave_up" : "completed";
-      const { session, xpAwarded, coinsAwarded, questsUpdated, streak } = await endFocusSession(
+      const { session, xpAwarded, coinsAwarded, coinMultiplier, questsUpdated, streak } = await endFocusSession(
         profileId,
         Number(body.sessionId),
         focusedSeconds,
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
         undefined,
         endReason,
       );
-      return jsonOk({ session, xpAwarded, coinsAwarded, questsUpdated, streak });
+      return jsonOk({ session, xpAwarded, coinsAwarded, coinMultiplier, questsUpdated, streak });
     }
 
     return jsonOk({ error: "Ação inválida" }, 400);

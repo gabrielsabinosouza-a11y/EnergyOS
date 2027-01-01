@@ -4,22 +4,26 @@ import { recordMissionProgress } from "./daily-quests";
 import { addCoins } from "./settings";
 import { addLeagueXP } from "./league-new";
 import { creditXP } from "./xp";
+import { coinMultiplierFor } from "./coin-boost";
 
 export interface PlannerRewardDependencies {
   creditXP: typeof creditXP;
   addCoins: typeof addCoins;
   recordMissionProgress: typeof recordMissionProgress;
+  coinMultiplier: typeof coinMultiplierFor;
 }
 
 const plannerRewardDependencies: PlannerRewardDependencies = {
   creditXP,
   addCoins,
   recordMissionProgress,
+  coinMultiplier: coinMultiplierFor,
 };
 
 export interface PlannerRewardResult {
   xpAwarded: number;
   coinsAwarded: number;
+  coinMultiplier: number;
   balance?: number;
 }
 
@@ -32,16 +36,18 @@ export async function grantPlannerCompletionReward(
   questDate?: string,
   dependencies: PlannerRewardDependencies = plannerRewardDependencies,
 ): Promise<PlannerRewardResult> {
-  if (!completed) return { xpAwarded: 0, coinsAwarded: 0 };
+  if (!completed) return { xpAwarded: 0, coinsAwarded: 0, coinMultiplier: 1 };
 
   const xpAwarded = await dependencies.creditXP(profileId, source, sourceId, PLANNER_TASK_REWARD.xp, {
     db: client,
     coinsAmount: PLANNER_TASK_REWARD.coins,
     questDate,
   });
-  if (xpAwarded === 0) return { xpAwarded: 0, coinsAwarded: 0 };
+  if (xpAwarded === 0) return { xpAwarded: 0, coinsAwarded: 0, coinMultiplier: 1 };
 
-  const settings = await dependencies.addCoins(profileId, PLANNER_TASK_REWARD.coins, client);
+  const coinMultiplier = await dependencies.coinMultiplier(profileId, client);
+  const coinsAwarded = PLANNER_TASK_REWARD.coins * coinMultiplier;
+  const settings = await dependencies.addCoins(profileId, coinsAwarded, client);
   await dependencies.recordMissionProgress(profileId, "WEEKLY_PLAN_COMPLETED", {
     incrementBy: 1,
     client,
@@ -49,7 +55,8 @@ export async function grantPlannerCompletionReward(
 
   return {
     xpAwarded,
-    coinsAwarded: PLANNER_TASK_REWARD.coins,
+    coinsAwarded,
+    coinMultiplier,
     balance: settings.coins,
   };
 }

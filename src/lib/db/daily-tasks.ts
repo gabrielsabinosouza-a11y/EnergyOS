@@ -7,6 +7,7 @@ import { getHabitAsset } from "../habit-icons";
 import { recordMissionProgress } from "./daily-quests";
 import { clampDailyProgress, normalizeDailyTarget } from "../daily-habit-progress";
 import { addCoins } from "./settings";
+import { coinMultiplierFor } from "./coin-boost";
 import { creditXP } from "./xp";
 import { addLeagueXP } from "./league-new";
 import { ensureXpLedgerSourceCheck } from "./xp-ledger";
@@ -799,7 +800,7 @@ async function updateDailyTaskProgress(
   taskId: number,
   requestedCount: number | null,
   taskDate?: string,
-): Promise<{ task: UserDailyTask; xpAwarded: number; coinsAwarded: number; completionTriggered: boolean }> {
+): Promise<{ task: UserDailyTask; xpAwarded: number; coinsAwarded: number; coinMultiplier: number; completionTriggered: boolean }> {
   parseProfileId(profileId);
   const date = taskDate ?? todayIso();
   await ensureDailyTasksSchema();
@@ -856,6 +857,7 @@ async function updateDailyTaskProgress(
 
     let xpAwarded = 0;
     let coinsAwarded = 0;
+    let coinMultiplier = 1;
 
     if (completionTriggered) {
       const rewardedToday = await client.query<{ n: string | number }>(
@@ -869,7 +871,8 @@ async function updateDailyTaskProgress(
           db: client,
         });
         if (xpAwarded > 0) {
-          coinsAwarded = HABIT_COINS;
+          coinMultiplier = await coinMultiplierFor(profileId, client);
+          coinsAwarded = HABIT_COINS * coinMultiplier;
           await addCoins(profileId, coinsAwarded, client);
         }
       }
@@ -918,8 +921,11 @@ async function updateDailyTaskProgress(
           [profileId, date, HABIT_ALL_BONUS_COINS],
         );
         if (bonus.rowCount) {
-          coinsAwarded += HABIT_ALL_BONUS_COINS;
-          await addCoins(profileId, HABIT_ALL_BONUS_COINS, client);
+          const bonusMultiplier = await coinMultiplierFor(profileId, client);
+          coinMultiplier = Math.max(coinMultiplier, bonusMultiplier);
+          const bonusCoins = HABIT_ALL_BONUS_COINS * bonusMultiplier;
+          coinsAwarded += bonusCoins;
+          await addCoins(profileId, bonusCoins, client);
         }
       }
     }
@@ -977,7 +983,7 @@ async function updateDailyTaskProgress(
       archived: Boolean(t.rows[0].archived),
       sortOrder: Number(t.rows[0].sort_order ?? 0),
     };
-    return { task, xpAwarded, coinsAwarded, completionTriggered };
+    return { task, xpAwarded, coinsAwarded, coinMultiplier, completionTriggered };
   } catch (error) {
     await client.query("rollback").catch(() => {});
     throw error;
@@ -992,7 +998,7 @@ export async function setDailyTaskProgress(
   taskId: number,
   completedCount: number,
   taskDate?: string,
-): Promise<{ task: UserDailyTask; xpAwarded: number; coinsAwarded: number; completionTriggered: boolean }> {
+): Promise<{ task: UserDailyTask; xpAwarded: number; coinsAwarded: number; coinMultiplier: number; completionTriggered: boolean }> {
   if (!Number.isInteger(completedCount)) throw new ValidationError("A contagem diária deve ser um número inteiro.");
   return updateDailyTaskProgress(profileId, taskId, completedCount, taskDate);
 }
@@ -1003,7 +1009,7 @@ export async function toggleDailyTask(
   taskId: number,
   completed: boolean,
   taskDate?: string,
-): Promise<{ task: UserDailyTask; xpAwarded: number; coinsAwarded: number; completionTriggered: boolean }> {
+): Promise<{ task: UserDailyTask; xpAwarded: number; coinsAwarded: number; coinMultiplier: number; completionTriggered: boolean }> {
   return updateDailyTaskProgress(profileId, taskId, completed ? null : 0, taskDate);
 }
 

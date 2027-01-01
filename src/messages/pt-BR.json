@@ -1056,7 +1056,9 @@
       "endsIn": "Termina em",
       "lastHours": "Últimas horas!",
       "returnsIn": "Volta em",
-      "title": "Edição Limitada"
+      "title": "Edição Limitada",
+      "startsIn": "Começa em",
+      "earlyAccess": "Acesso antecipado Premium"
     },
     "errors": {
       "useXpBoost": "Erro ao usar poção.",
@@ -1071,7 +1073,10 @@
       "buyDecoration": "Erro ao comprar decoração.",
       "load": "Não foi possível carregar a loja.",
       "xpBoostLoad": "Não foi possível carregar a poção de XP.",
-      "shieldLoad": "Não foi possível carregar os escudos."
+      "shieldLoad": "Não foi possível carregar os escudos.",
+      "coinBoostLoad": "Não foi possível carregar a poção de moedas.",
+      "buyCoinBoost": "Erro ao comprar poção de moedas.",
+      "useCoinBoost": "Erro ao usar poção de moedas."
     },
     "toasts": {
       "xpBoostPurchased": "Poção de XP Duplo comprada!",
@@ -1080,7 +1085,8 @@
       "bannerUnlocked": "Banner desbloqueado!",
       "unequipped": "Desquipado!",
       "equipped": "Equipado!",
-      "purchased": "Compra realizada!"
+      "purchased": "Compra realizada!",
+      "coinBoostPurchased": "Poção de Moedas em Dobro comprada!"
     },
     "items": {
       "streakShield": "Escudo de streak",
@@ -1095,7 +1101,19 @@
     "coinsEach": "moedas cada",
     "coins": "moedas",
     "title": "Loja",
-    "eyebrow": "PERSONALIZAÇÃO"
+    "eyebrow": "PERSONALIZAÇÃO",
+    "coinBoost": {
+      "eventItem": "Item de evento",
+      "premiumPermanent": "2x permanente no Premium",
+      "active": "moedas ativas",
+      "included": "Incluído no seu Premium",
+      "alreadyActive": "Poção já ativa",
+      "use": "Usar poção",
+      "inventoryFull": "Inventário cheio",
+      "youHave": "Você possui:",
+      "nextEvent": "Próximo evento",
+      "eventOnly": "Disponível apenas durante eventos sazonais"
+    }
   },
   "profile": {
     "errors": {

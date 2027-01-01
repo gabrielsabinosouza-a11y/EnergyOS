@@ -6,6 +6,7 @@ import { assertCategoryForProfile, resolveDefaultCategoryId } from "./categories
 import { recordMissionProgress } from "./daily-quests";
 import { awardKanbanXP } from "./xp";
 import { addCoins } from "./settings";
+import { coinMultiplierFor } from "./coin-boost";
 import { addLeagueXP } from "./league-new";
 import { KANBAN_DONE_XP, KANBAN_DONE_COINS } from "../daily-limits";
 
@@ -392,11 +393,12 @@ export async function moveKanbanTask(
 export async function awardKanbanCompletion(
   profileId: string,
   taskId: number,
-): Promise<{ xpAwarded: number; coinsAwarded: number }> {
+): Promise<{ xpAwarded: number; coinsAwarded: number; coinMultiplier: number }> {
   parseProfileId(profileId);
   const client = await pool.connect();
   let xpAwarded = 0;
   let coinsAwarded = 0;
+  let coinMultiplier = 1;
   try {
     await client.query("begin");
 
@@ -414,8 +416,9 @@ export async function awardKanbanCompletion(
     } else {
       xpAwarded = await awardKanbanXP(profileId, taskId, KANBAN_DONE_XP, client);
       if (xpAwarded > 0) {
-        await addCoins(profileId, KANBAN_DONE_COINS, client);
-        coinsAwarded = KANBAN_DONE_COINS;
+        coinMultiplier = await coinMultiplierFor(profileId, client);
+        coinsAwarded = KANBAN_DONE_COINS * coinMultiplier;
+        await addCoins(profileId, coinsAwarded, client);
         // Count the daily mission only on the first-ever completion so moving
         // a card back and forth to "done" never double-counts rewards or missions.
         await recordMissionProgress(profileId, "TASKS_COMPLETED", { incrementBy: 1, client });
@@ -433,7 +436,7 @@ export async function awardKanbanCompletion(
   // transaction client to avoid exhausting the pool under concurrent rewards.
   if (xpAwarded > 0) await addLeagueXP(profileId, xpAwarded);
 
-  return { xpAwarded, coinsAwarded };
+  return { xpAwarded, coinsAwarded, coinMultiplier };
 }
 
 export async function promoteTaskToKanban(profileId: string, taskId: number): Promise<KanbanTask> {

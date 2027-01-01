@@ -18,6 +18,7 @@ import {
 import { recordMissionProgress } from "./daily-quests";
 import { onFocusSessionCompleted } from "./tasks";
 import { addCoins } from "./settings";
+import { coinMultiplierFor } from "./coin-boost";
 import { creditXP } from "./xp";
 import { addLeagueXP } from "./league-new";
 import { recordGroupContribution } from "./group-leaderboard";
@@ -687,7 +688,7 @@ export async function endFocusSession(
   endedAt?: string | Date,
   endReason: FocusSessionEndReason = "completed",
   options?: { allowEarlyCompletion?: boolean },
-): Promise<{ session: FocusSession; xpAwarded: number; coinsAwarded: number; questsUpdated: number; streak: { previousStreak: number; currentStreak: number } | null; unlockedGroupAchievements: GroupAchievementUnlock[] }> {
+): Promise<{ session: FocusSession; xpAwarded: number; coinsAwarded: number; coinMultiplier: number; questsUpdated: number; streak: { previousStreak: number; currentStreak: number } | null; unlockedGroupAchievements: GroupAchievementUnlock[] }> {
   parseProfileId(profileId);
   if (!Number.isInteger(sessionId) || sessionId <= 0) throw new ValidationError("Sessão inválida.");
   if (!Number.isFinite(focusedSeconds) || focusedSeconds < 0) throw new ValidationError("Duração inválida.");
@@ -698,6 +699,8 @@ export async function endFocusSession(
   let durationMinutes = 0;
   let coins = 0;
   let xpAwarded = 0;
+  let coinMultiplier = 1;
+  let coinsAwarded = 0;
   const client = await pool.connect();
   let transactionCommitted = false;
   try {
@@ -721,6 +724,7 @@ export async function endFocusSession(
         session: mapFocus(sessionRow),
         xpAwarded: Number(sessionRow.xp_earned) || 0,
         coinsAwarded: sessionRow.end_reason === "gave_up" ? 0 : focusCoinsForDuration(storedDuration),
+        coinMultiplier: 1,
         questsUpdated: 0,
         streak: null,
         unlockedGroupAchievements: [],
@@ -782,6 +786,7 @@ export async function endFocusSession(
         session: mapFocus(row),
         xpAwarded: Number(row.xp_earned) || 0,
         coinsAwarded: row.end_reason === "gave_up" ? 0 : focusCoinsForDuration(Math.max(0, Number(row.duration_minutes) || 0)),
+        coinMultiplier: 1,
         questsUpdated: 0,
         streak: null,
         unlockedGroupAchievements: [],
@@ -809,13 +814,15 @@ export async function endFocusSession(
         session: mapFocus(updatedRow),
         xpAwarded: 0,
         coinsAwarded: 0,
+        coinMultiplier: 1,
         questsUpdated: 0,
         streak: null,
         unlockedGroupAchievements: [],
       };
     }
 
-    // Coins stay at the base amount; XP may be doubled by an active 2x boost.
+    // Coins double while a 2x source is active (Premium permanent or coin
+    // potion); XP may be doubled by an active 2x boost. Multipliers never stack.
     xpAwarded = baseXP > 0
       ? await creditXP(profileId, "focus", sessionId, baseXP, { db: client })
       : 0;
@@ -825,7 +832,9 @@ export async function endFocusSession(
       [profileId, sessionId, xpAwarded],
     );
 
-    if (coins > 0) await addCoins(profileId, coins, client);
+    coinMultiplier = coins > 0 ? await coinMultiplierFor(profileId, client) : 1;
+    coinsAwarded = coins * coinMultiplier;
+    if (coinsAwarded > 0) await addCoins(profileId, coinsAwarded, client);
 
     await client.query("COMMIT");
     transactionCommitted = true;
@@ -1012,7 +1021,7 @@ export async function endFocusSession(
     userId: profileId,
     type: "focus_session",
     title: "Sessão de foco concluída",
-    body: `${durationMinutes} min de foco${xpAwarded > 0 ? ` · +${xpAwarded} XP` : ""}${coins > 0 ? ` · +${coins} moedas` : ""}.`,
+    body: `${durationMinutes} min de foco${xpAwarded > 0 ? ` · +${xpAwarded} XP` : ""}${coinsAwarded > 0 ? ` · +${coinsAwarded} moedas` : ""}.`,
     data: { url: "/dashboard", sessionId },
     idempotencyKey: `focus-done:${sessionId}`,
   }));
@@ -1020,7 +1029,8 @@ export async function endFocusSession(
   return {
     session: mapFocus(updatedRow),
     xpAwarded,
-    coinsAwarded: coins,
+    coinsAwarded,
+    coinMultiplier,
     questsUpdated,
     streak: streakDelta,
     unlockedGroupAchievements,

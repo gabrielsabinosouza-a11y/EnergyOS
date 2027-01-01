@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, Suspense } from "react";
-import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useCallback, useEffect, useRef, useState, Suspense } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { deleteUser, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "firebase/auth";
 import { useAuthRedirect } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
@@ -30,6 +29,7 @@ import { KIWIFY_CUSTOMER_AREA_URL } from "@/config/premium";
 import type { PremiumStatus } from "@/lib/premium";
 import { getMyRole } from "@/lib/api-client";
 import { AdminPanelCard } from "@/components/settings/admin-panel-link";
+import { TimeField } from "@/components/settings/time-picker";
 
 type SettingsForm = Omit<UserSettings, "profileId">;
 type SettingKey = keyof SettingsForm;
@@ -207,7 +207,7 @@ export default function ConfiguracoesPage() {
 
   if (loading || !user) return <LoadingScreen />;
 
-  function persistField<K extends SettingKey>(key: K, value: SettingsForm[K]) {
+  function persistField<K extends SettingKey>(key: K, value: SettingsForm[K]): Promise<boolean> {
     const previous = formRef.current[key];
     const optimistic = { ...formRef.current, [key]: value };
     formRef.current = optimistic;
@@ -223,10 +223,10 @@ export default function ConfiguracoesPage() {
       setSaveError(t("settings.errors.saveFailed", "Não foi possível salvar esta preferência neste dispositivo. Libere espaço e tente novamente."));
       failedSaves.current.set(key, value);
       setRetryAvailable(true);
-      return;
+      return Promise.resolve(false);
     }
 
-    const save = saveQueue.current.then(async () => {
+    const save = saveQueue.current.then(async (): Promise<boolean> => {
       try {
         if (key === "dailyFocusRankingVisible") {
           await api.updateDailyFocusRankingVisible(value as boolean);
@@ -241,6 +241,7 @@ export default function ConfiguracoesPage() {
         window.setTimeout(() => {
           setSaveStates((states) => states[key] === "saved" ? { ...states, [key]: undefined } : states);
         }, 2400);
+        return true;
       } catch (error) {
         if (Object.is(formRef.current[key], value)) {
           formRef.current = { ...formRef.current, [key]: previous };
@@ -256,9 +257,11 @@ export default function ConfiguracoesPage() {
         setRetryAvailable(true);
         setSaveStates((states) => ({ ...states, [key]: "error" }));
         setSaveError(t("settings.errors.saveFailedPrefix", "Não foi possível salvar a preferência") + ": " + (error instanceof Error ? error.message : t("settings.errors.unknown", "Erro desconhecido.")));
+        return false;
       }
     });
-    saveQueue.current = save;
+    saveQueue.current = save.then(() => undefined);
+    return save;
   }
 
   // Enabling a reminder requests notification permission on the gesture when
@@ -618,18 +621,20 @@ export default function ConfiguracoesPage() {
                 <SettingsSection id="schedule" title={t("settings.schedule.title", "Horários padrão")} kicker={t("settings.schedule.kicker", "SEU RITMO")} icon={<Clock3 size={18} />} delay={0.08} reducedMotion={reduceMotion}>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <TimeField
+                      kind="sleep"
                       label={t("settings.schedule.sleepTime", "Horário de sono")}
                       value={form.sleepTime ?? "23:00"}
-                      icon={<Moon size={16} />}
                       status={saveStates.sleepTime}
-                      onChange={(value) => persistField("sleepTime", value)}
+                      otherTime={form.focusTime ?? "08:00"}
+                      onSave={(value) => persistField("sleepTime", value)}
                     />
                     <TimeField
+                      kind="focus"
                       label={t("settings.schedule.focusTime", "Horário de foco")}
                       value={form.focusTime ?? "08:00"}
-                      icon={<Zap size={16} />}
                       status={saveStates.focusTime}
-                      onChange={(value) => persistField("focusTime", value)}
+                      otherTime={form.sleepTime ?? "23:00"}
+                      onSave={(value) => persistField("focusTime", value)}
                     />
                   </div>
                   {form.sleepTime === form.focusTime ? (
@@ -643,7 +648,10 @@ export default function ConfiguracoesPage() {
                         <strong>
                           {(() => {
                             const minutes = sleepDurationMinutes(form.sleepTime ?? "23:00", form.focusTime ?? "08:00");
-                            return minutes === null ? t("settings.schedule.setSleepTime", "Defina seus horários") : `Você dorme ${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}min` : ""} por noite`;
+                            if (minutes === null) return t("settings.schedule.setSleepTime", "Defina seus horários");
+                            return t("settings.schedule.sleepSummary", "Você dorme {hours}h{minutes} por noite")
+                              .replace("{hours}", String(Math.floor(minutes / 60)))
+                              .replace("{minutes}", minutes % 60 ? ` ${minutes % 60}min` : "");
                           })()}
                         </strong>
                         <span>{t("settings.schedule.sleepSummaryDesc", "Considerando o intervalo até seu horário de foco, inclusive atravessando a meia-noite.")}</span>

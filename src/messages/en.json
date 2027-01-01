@@ -1056,7 +1056,9 @@
       "endsIn": "Ends in",
       "lastHours": "Last hours!",
       "returnsIn": "Returns in",
-      "title": "Limited Edition"
+      "title": "Limited Edition",
+      "startsIn": "Starts in",
+      "earlyAccess": "Premium early access"
     },
     "errors": {
       "useXpBoost": "Error using potion.",
@@ -1071,7 +1073,10 @@
       "buyDecoration": "Error buying decoration.",
       "load": "Could not load the store.",
       "xpBoostLoad": "Could not load the XP potion.",
-      "shieldLoad": "Could not load the shields."
+      "shieldLoad": "Could not load the shields.",
+      "coinBoostLoad": "Could not load the coin potion.",
+      "buyCoinBoost": "Error buying the coin potion.",
+      "useCoinBoost": "Error using the coin potion."
     },
     "toasts": {
       "xpBoostPurchased": "Double XP potion purchased!",
@@ -1080,7 +1085,8 @@
       "bannerUnlocked": "Banner unlocked!",
       "unequipped": "Unequipped!",
       "equipped": "Equipped!",
-      "purchased": "Purchase complete!"
+      "purchased": "Purchase complete!",
+      "coinBoostPurchased": "Double Coins Potion purchased!"
     },
     "items": {
       "streakShield": "Streak shield",
@@ -1095,7 +1101,19 @@
     "coinsEach": "coins each",
     "coins": "coins",
     "title": "Store",
-    "eyebrow": "CUSTOMIZATION"
+    "eyebrow": "CUSTOMIZATION",
+    "coinBoost": {
+      "eventItem": "Event item",
+      "premiumPermanent": "Permanent 2x with Premium",
+      "active": "coins active",
+      "included": "Included in your Premium",
+      "alreadyActive": "Potion already active",
+      "use": "Use potion",
+      "inventoryFull": "Inventory full",
+      "youHave": "You have:",
+      "nextEvent": "Next event",
+      "eventOnly": "Available only during seasonal events"
+    }
   },
   "profile": {
     "errors": {

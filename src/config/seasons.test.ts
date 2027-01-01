@@ -219,3 +219,29 @@ test("getDevNow parses ?now= outside production only", () => {
   assert.equal(getDevNow(dev, ""), null);
   assert.equal(getDevNow({ NODE_ENV: "production" }, "?now=2026-12-31T23:59:50"), null);
 });
+
+test("isSeasonPurchasableNow: Premium gets 72h early access, free users do not", () => {
+  // Christmas 2026 starts Nov 1 00:00 SP → early access opens Oct 29 00:00 SP.
+  const before72 = sp("2026-10-28T23:59:59");
+  const at72 = sp("2026-10-29T00:00:00");
+  const beforeStart = sp("2026-10-31T23:59:59");
+  const atStart = sp("2026-11-01T00:00:00");
+  const atEnd = sp("2026-12-31T23:59:59");
+  const afterEnd = sp("2027-01-01T00:00:00");
+
+  // Free users: only inside the window.
+  assert.equal(isSeasonPurchasableNow("christmas", before72, {}, false), false);
+  assert.equal(isSeasonPurchasableNow("christmas", at72, {}, false), false);
+  assert.equal(isSeasonPurchasableNow("christmas", beforeStart, {}, false), false);
+  assert.equal(isSeasonPurchasableNow("christmas", atStart, {}, false), true);
+  assert.equal(isSeasonPurchasableNow("christmas", atEnd, {}, false), true);
+  assert.equal(isSeasonPurchasableNow("christmas", afterEnd, {}, false), false);
+
+  // Premium users: purchasable from 72h before start through the end.
+  assert.equal(isSeasonPurchasableNow("christmas", before72, {}, true), false);
+  assert.equal(isSeasonPurchasableNow("christmas", at72, {}, true), true);
+  assert.equal(isSeasonPurchasableNow("christmas", beforeStart, {}, true), true);
+  assert.equal(isSeasonPurchasableNow("christmas", atStart, {}, true), true);
+  assert.equal(isSeasonPurchasableNow("christmas", atEnd, {}, true), true);
+  assert.equal(isSeasonPurchasableNow("christmas", afterEnd, {}, true), false);
+});

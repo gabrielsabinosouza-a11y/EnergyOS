@@ -52,11 +52,12 @@ import {
   PREMIUM_AURA_TYPES,
   type EnergyType,
 } from "@/lib/energy-assets";
-import type { StoreItem, DecorationRarity, ActiveXPBoost } from "@/types";
+import type { StoreItem, DecorationRarity, ActiveXPBoost, ActiveCoinBoost, CoinBoostStoreStatus } from "@/types";
 import { AvatarWithFrame, FRAME_ASSETS, resolveFrameAsset } from "@/components/avatar";
 import { isPremiumFrameId, PREMIUM_FRAME_IDS } from "@/lib/premium-frames";
 import { AuraStageImage } from "@/components/aura-stage-image";
 import { XP_BOOST_ITEM, XP_BOOST_MAX_HELD, XP_BOOST_DURATION_MS, isXpBoostActive } from "@/lib/xp-boost";
+import { COIN_BOOST_ITEM, COIN_BOOST_MAX_HELD, COIN_BOOST_DURATION_MS, isCoinBoostActive } from "@/lib/coin-boost";
 import { XpBoostCelebration } from "@/components/xp-boost/xp-boost-celebration";
 import { formatRemaining } from "@/components/xp-boost/xp-boost-indicator";
 import { XP_BOOST_INVENTORY_EVENT } from "@/lib/xp-boost-events";
@@ -67,6 +68,7 @@ import {
   SEASONS,
   SEASONAL_AURAS,
   getNextSeasonStart,
+  getPremiumEarlyAccessStart,
   getSeasonEndDate,
   getSeasonalAura,
   isSeasonalAuraId,
@@ -1078,6 +1080,10 @@ export default function LojaPage() {
   const [boostNow, setBoostNow] = useState(0);
   const bannerFileRef = useRef<HTMLInputElement>(null);
   const xpBoostUseLockRef = useRef(false);
+  const coinBoostUseLockRef = useRef(false);
+  const [coinBoost, setCoinBoost] = useState<CoinBoostStoreStatus | null>(null);
+  const [coinBoostNow, setCoinBoostNow] = useState(0);
+  const [storeNow, setStoreNow] = useState(() => Date.now());
   const reduced = useReducedMotion();
   const [ownedAuras, setOwnedAuras] = useState<string[]>(["flame", "water"]);
   const { notifyReward } = useRewardNotifications();
@@ -1112,10 +1118,11 @@ export default function LojaPage() {
     try {
       // Each endpoint is independent: a failure in an optional panel must
       // never block the store itself, and every outcome must end loading.
-      const [storeResult, boostResult, shieldResult] = await Promise.allSettled([
+      const [storeResult, boostResult, shieldResult, coinBoostResult] = await Promise.allSettled([
         api.getStore(),
         api.getXpBoost(),
         api.getStreakShieldDesigns(),
+        api.getCoinBoost(),
       ]);
 
       if (storeResult.status === "rejected") {
@@ -1138,6 +1145,9 @@ export default function LojaPage() {
       if (shieldResult.status === "rejected") {
         partialFailures.push(t("store.errors.shieldLoad", "Não foi possível carregar os escudos."));
       }
+      if (coinBoostResult.status === "rejected") {
+        partialFailures.push(t("store.errors.coinBoostLoad", "Não foi possível carregar a poção de moedas."));
+      }
       setError(partialFailures.join(" "));
 
       setStore({
@@ -1152,6 +1162,7 @@ export default function LojaPage() {
         ? shieldDesignData.designs.find((d) => d.id === shieldDesignData.equipped)?.iconUrl ?? null
         : null;
       setEquippedShieldIconUrl(equippedIcon);
+      setCoinBoost(coinBoostResult.status === "fulfilled" ? coinBoostResult.value : null);
     } catch {
       setError(t("store.errors.load", "Não foi possível carregar a loja."));
     } finally {
@@ -1230,6 +1241,35 @@ export default function LojaPage() {
     ? 0
     : Math.max(0, Math.floor((new Date(store.xpBoost.expiresAt).getTime() - boostNow) / 1000));
 
+  // Store-wide 1s tick so season-boundary memos (early access, next event)
+  // re-evaluate as time crosses window edges.
+  useEffect(() => {
+    const id = window.setInterval(() => setStoreNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Same live countdown for the coin potion's active boost.
+  useEffect(() => {
+    const expiresAt = coinBoost?.boost?.expiresAt;
+    if (!expiresAt) {
+      coinBoostUseLockRef.current = false;
+      return;
+    }
+    const remainingMs = new Date(expiresAt).getTime() - Date.now();
+    const timeout = setTimeout(() => {
+      coinBoostUseLockRef.current = false;
+      setCoinBoost((s) => (s?.boost ? { ...s, boost: null } : s));
+    }, Math.max(0, remainingMs));
+    const tick = () => setCoinBoostNow(Date.now());
+    const initialTick = setTimeout(tick, 0);
+    const interval = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(timeout);
+      clearTimeout(initialTick);
+      clearInterval(interval);
+    };
+  }, [coinBoost?.boost?.expiresAt]);
+
   // ── Edição Limitada: which season the section shows ──
   // Hooks must run before the loading early-return below. Active season wins.
   // Off-season, the section only appears when the user owns items of a season
@@ -1252,17 +1292,47 @@ export default function LojaPage() {
     return ids;
   }, [storeItems, ownedAuras, ownedItemIds]);
 
+  // Premium early access: 72h before an event starts, Premium users can see
+  // and buy that event's items. Driven entirely by the shared season windows.
+  const earlyAccessSeason = useMemo<SeasonDef | null>(() => {
+    if (!isPremiumUser || calendarSeason) return null;
+    const nowMs = Date.now();
+    return SEASONS.find((season) => {
+      const earlyStart = getPremiumEarlyAccessStart(season, new Date(nowMs)).getTime();
+      return nowMs >= earlyStart && nowMs < earlyStart + 72 * 60 * 60 * 1000;
+    }) ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPremiumUser, calendarSeason, storeNow]);
+  const earlyAccessActive = !!earlyAccessSeason && !calendarSeason;
+
+  // Next limited event on the calendar — drives the coin potion card even
+  // when no seasonal section is rendered (gap between events).
+  const nextEventSeason = useMemo<SeasonDef | null>(() => {
+    const nowMs = Date.now();
+    const upcoming = SEASONS
+      .map((season) => ({ season, start: getNextSeasonStart(season, new Date(nowMs)).getTime() }))
+      .filter((entry) => entry.start > nowMs)
+      .sort((a, b) => a.start - b.start);
+    return upcoming[0]?.season ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeNow]);
+  const nextEventStartsAt = nextEventSeason && (!displaySeason || !seasonPurchasable)
+    ? getNextSeasonStart(nextEventSeason)
+    : null;
+  const nextEventCountdown = useSeasonCountdown(nextEventStartsAt);
+
   const displaySeason = useMemo<SeasonDef | null>(() => {
     // Purchasability follows the calendar window, not the user's theme
     // choice — Premium users on the Prime theme must still see the active
     // season's items as buyable.
     if (calendarSeason) return calendarSeason;
+    if (earlyAccessSeason) return earlyAccessSeason;
     const owned = SEASONS.filter((s) => ownedSeasonIds.has(s.id));
     if (!owned.length) return null;
     return owned.reduce((a, b) =>
       getNextSeasonStart(a).getTime() <= getNextSeasonStart(b).getTime() ? a : b,
     );
-  }, [calendarSeason, ownedSeasonIds]);
+  }, [calendarSeason, earlyAccessSeason, ownedSeasonIds]);
 
   // Prefer the server-validated end instant from /api/store; fall back to the
   // client-side season clock (same SP window math, used only for display).
@@ -1274,10 +1344,17 @@ export default function LojaPage() {
   const seasonCountdown = useSeasonCountdown(seasonEndsAt);
   const seasonPurchasable =
     !!displaySeason &&
-    calendarSeason?.id === displaySeason.id &&
-    !seasonCountdown.expired;
+    !seasonCountdown.expired &&
+    (calendarSeason?.id === displaySeason.id ||
+      (earlyAccessActive && earlyAccessSeason?.id === displaySeason.id));
+  const earlyAccessStartsAt = earlyAccessActive && displaySeason
+    ? getNextSeasonStart(displaySeason)
+    : null;
+  const earlyAccessCountdown = useSeasonCountdown(earlyAccessStartsAt);
   const seasonalReturnLabel = displaySeason
-    ? `${t("store.seasonal.returnsIn", "Volta em")} ${formatSeasonMonthYear(getNextSeasonStart(displaySeason))}`
+    ? earlyAccessActive
+      ? `${t("store.seasonal.startsIn", "Começa em")} ${formatSeasonMonthYear(getNextSeasonStart(displaySeason))}`
+      : `${t("store.seasonal.returnsIn", "Volta em")} ${formatSeasonMonthYear(getNextSeasonStart(displaySeason))}`
     : "";
   // Server-filtered: out-of-season unowned seasonal frames never reach the
   // client. The owned/purchasable guard is a defensive fallback.
@@ -1556,12 +1633,176 @@ export default function LojaPage() {
     }
   }
 
+  async function handleBuyCoinBoost() {
+    setProcessing("coin-boost-buy");
+    setCardError(null);
+    try {
+      const { balance, quantity } = await api.purchaseCoinBoost();
+      applyServerBalance(balance);
+      setCoinBoost((s) => (s ? { ...s, quantity } : s));
+      trackEvent("store_item_bought", { itemType: "coin_boost", price: COIN_BOOST_ITEM.price });
+      notifyItemPurchased(COIN_BOOST_ITEM.name, COIN_BOOST_ITEM.price);
+      flash(t("store.toasts.coinBoostPurchased", "Poção de Moedas em Dobro comprada!"));
+    } catch (e) {
+      setCardError({ id: "coin-boost", message: e instanceof Error ? e.message : t("store.errors.buyCoinBoost", "Erro ao comprar poção de moedas.") });
+    } finally {
+      setProcessing(null);
+    }
+  }
+
+  async function handleUseCoinBoost() {
+    if (coinBoostUseLockRef.current) return;
+    if (!coinBoost || isCoinBoostActive(coinBoost.boost) || coinBoost.quantity <= 0) return;
+
+    coinBoostUseLockRef.current = true;
+    setProcessing("coin-boost-use");
+    setCardError(null);
+    try {
+      const { boost, quantity } = await api.activateCoinBoost();
+      setCoinBoost((s) => (s ? { ...s, quantity, boost } : s));
+    } catch (e) {
+      coinBoostUseLockRef.current = false;
+      setCardError({ id: "coin-boost", message: e instanceof Error ? e.message : t("store.errors.useCoinBoost", "Erro ao usar poção de moedas.") });
+    } finally {
+      setProcessing(null);
+    }
+  }
+
   /* ─── Derived ─────────────────────────────────────────────── */
 
   const equippedItem = store.items.find((it) => it.equipped);
   const xpBoostActive = isXpBoostActive(store.xpBoost);
   const xpBoostUseDisabled =
     xpBoostActive || store.xpBoostQuantity <= 0 || processing === "xp-boost-use";
+
+  const isPremiumUser = coinBoost?.isPremium === true;
+  const coinBoostActive = isCoinBoostActive(coinBoost?.boost);
+  const coinBoostRemaining = !coinBoost?.boost?.expiresAt || coinBoostNow === 0
+    ? 0
+    : Math.max(0, Math.floor((new Date(coinBoost.boost.expiresAt).getTime() - coinBoostNow) / 1000));
+  const coinBoostUseDisabled =
+    coinBoostActive || (coinBoost?.quantity ?? 0) <= 0 || processing === "coin-boost-use";
+
+  /* ─── Poção de Moedas em Dobro (event item) ────────────────── */
+  const coinBoostCard = (
+    <div className="relative mb-5 overflow-hidden rounded-2xl border p-4"
+      style={{
+        borderColor: `${COIN_BOOST_ITEM.accent}33`,
+        background: `linear-gradient(135deg, ${COIN_BOOST_ITEM.accent}0d, transparent 60%)`,
+      }}>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04]"
+          style={{ boxShadow: `0 0 24px -6px ${COIN_BOOST_ITEM.glow}` }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={COIN_BOOST_ITEM.iconPath} alt={COIN_BOOST_ITEM.name} className="h-12 w-12 object-contain" />
+          {coinBoostActive && (
+            <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#ffd76b] text-[10px] font-black text-black">2x</span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <p className="text-sm font-bold text-white">{COIN_BOOST_ITEM.name}</p>
+            {coinBoost?.event && (
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                style={{ background: `${COIN_BOOST_ITEM.accent}1a`, color: COIN_BOOST_ITEM.accent, border: `1px solid ${COIN_BOOST_ITEM.accent}44` }}>
+                {t("store.coinBoost.eventItem", "Item de evento")} · {coinBoost.event.name}
+              </span>
+            )}
+            {isPremiumUser && (
+              <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                style={{ background: "rgba(230,180,80,0.14)", color: "#e6b450", border: "1px solid rgba(230,180,80,0.4)" }}>
+                <PremiumIcon size={11} alt="" /> {t("store.coinBoost.premiumPermanent", "2x permanente no Premium")}
+              </span>
+            )}
+            {coinBoostActive && (
+              <motion.span
+                animate={{ opacity: [0.7, 1, 0.7] }}
+                transition={{ duration: 2, repeat: Infinity }}
+                className="flex items-center gap-1 rounded-full border border-[#ffd76b]/40 bg-[#ffd76b]/10 px-2 py-0.5 text-[10px] font-semibold text-[#ffd76b]"
+              >
+                2x {t("store.coinBoost.active", "moedas ativas")}
+                {coinBoostRemaining > 0 && (
+                  <span className="font-mono font-medium text-[#ffd76b]/80">· {formatRemaining(coinBoostRemaining)}</span>
+                )}
+              </motion.span>
+            )}
+          </div>
+          <p className="mb-2 text-xs text-[var(--text-muted)]">{COIN_BOOST_ITEM.description}</p>
+
+          {cardError?.id === "coin-boost" && (
+            <motion.p
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-3 flex items-center gap-1.5 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-300"
+            >
+              <AlertCircle size={12} /> {cardError.message}
+            </motion.p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isPremiumUser ? (
+              <span className="flex items-center gap-2 rounded-xl border border-[#e6b450]/30 bg-[#e6b450]/10 px-4 py-2.5 text-xs font-semibold text-[#e6b450]">
+                <PremiumIcon size={14} alt="" /> {t("store.coinBoost.included", "Incluído no seu Premium")}
+              </span>
+            ) : coinBoost?.purchasable ? (
+              <>
+                <button
+                  onClick={handleUseCoinBoost}
+                  disabled={coinBoostUseDisabled}
+                  title={coinBoostActive ? t("store.coinBoost.alreadyActive", "Poção já ativa") : undefined}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-[#ffd76b]/20 px-4 py-2.5 text-xs font-semibold text-[#ffd76b] transition hover:bg-[#ffd76b]/30 disabled:opacity-40"
+                >
+                  {processing === "coin-boost-use" ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : coinBoostActive ? (
+                    <>{t("store.coinBoost.alreadyActive", "Poção já ativa")}</>
+                  ) : (
+                    <>{t("store.coinBoost.use", "Usar poção")}</>
+                  )}
+                </button>
+                {(coinBoost?.quantity ?? 0) >= COIN_BOOST_MAX_HELD ? (
+                  <span className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-[var(--text-faint)]">
+                    <Lock size={13} /> {t("store.coinBoost.inventoryFull", "Inventário cheio")} ({coinBoost?.quantity}/{COIN_BOOST_MAX_HELD})
+                  </span>
+                ) : (
+                  <div className="min-w-0 flex-1 sm:max-w-[220px]">
+                    <PriceButton
+                      price={COIN_BOOST_ITEM.price}
+                      state={
+                        processing === "coin-boost-buy"
+                          ? "loading"
+                          : (store?.balance ?? 0) < COIN_BOOST_ITEM.price
+                            ? "unaffordable"
+                            : "affordable"
+                      }
+                      onClick={handleBuyCoinBoost}
+                      itemName={COIN_BOOST_ITEM.name}
+                      balance={store?.balance ?? 0}
+                      disabled={!!processing}
+                      preview={
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={COIN_BOOST_ITEM.iconPath} alt="" className="h-10 w-10 object-contain" />
+                      }
+                    />
+                  </div>
+                )}
+                <span className="text-[11px] text-[var(--text-faint)]">
+                  {t("store.coinBoost.youHave", "Você possui:")} <strong className="text-[#ffd76b]">{coinBoost?.quantity ?? 0} / {COIN_BOOST_MAX_HELD}</strong>
+                </span>
+              </>
+            ) : (
+              <span className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-[var(--text-faint)]">
+                <Lock size={13} />
+                {nextEventCountdown.text
+                  ? `${t("store.coinBoost.nextEvent", "Próximo evento")}: ${coinBoost?.event?.name ?? nextEventSeason?.name ?? ""} · ${nextEventCountdown.text}`
+                  : t("store.coinBoost.eventOnly", "Disponível apenas durante eventos sazonais")}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   /* ─── Render ──────────────────────────────────────────────── */
 
@@ -1697,19 +1938,32 @@ export default function LojaPage() {
                 >
                   {t("store.seasonal.title", "Edição Limitada")} · {displaySeason.name}
                 </span>
+                {earlyAccessActive && (
+                  <span className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold"
+                    style={{ background: "rgba(230,180,80,0.14)", color: "#e6b450", border: "1px solid rgba(230,180,80,0.4)" }}>
+                    <PremiumIcon size={12} alt="" /> {t("store.seasonal.earlyAccess", "Acesso antecipado Premium")}
+                  </span>
+                )}
                 {seasonPurchasable ? (
-                  seasonCountdown.urgent ? (
+                  earlyAccessActive ? (
+                    <span
+                      className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-semibold"
+                      style={{ background: `${displaySeason!.accent}14`, color: displaySeason!.accent, border: `1px solid ${displaySeason!.accent}44` }}
+                    >
+                      <Timer size={12} /> {t("store.seasonal.startsIn", "Começa em")} {earlyAccessCountdown.text}
+                    </span>
+                  ) : seasonCountdown.urgent ? (
                     <motion.span
                       animate={{ opacity: [1, 0.55, 1] }}
                       transition={{ duration: 1.2, repeat: Infinity }}
-                      className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold"
+                      className={`${earlyAccessActive ? "" : "ml-auto "}flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold`}
                       style={{ background: "rgba(255,120,80,0.14)", color: "#ff8a5c", border: "1px solid rgba(255,138,61,0.4)" }}
                     >
                       <Timer size={12} /> {t("store.seasonal.lastHours", "Últimas horas!")} {seasonCountdown.text}
                     </motion.span>
                   ) : (
                     <span
-                      className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-semibold"
+                      className={`${earlyAccessActive ? "" : "ml-auto "}flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-semibold`}
                       style={{ background: `${displaySeason.accent}14`, color: displaySeason.accent, border: `1px solid ${displaySeason.accent}44` }}
                     >
                       <Timer size={12} /> {t("store.seasonal.endsIn", "Termina em")} {seasonCountdown.text}
@@ -1721,6 +1975,8 @@ export default function LojaPage() {
                   </span>
                 )}
               </div>
+
+              {coinBoostCard}
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                 {seasonalAuras.map((aura) => (
@@ -1771,6 +2027,19 @@ export default function LojaPage() {
                   />
                 ))}
               </div>
+            </motion.section>
+          )}
+
+          {/* ─── Poção de Moedas em Dobro (sem seção sazonal visível) ─── */}
+          {(!displaySeason || !hasSeasonalItems) && nextEventSeason && (
+            <motion.section
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4 }}
+              className="glass-card mb-8 relative overflow-hidden p-6 backdrop-blur-xl sm:p-8"
+            >
+              <SectionHeader icon={<FlaskConical size={14} />} color={COIN_BOOST_ITEM.accent} title={COIN_BOOST_ITEM.name} delay={0.05} />
+              {coinBoostCard}
             </motion.section>
           )}
 
