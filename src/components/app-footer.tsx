@@ -2,26 +2,28 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-
-const COPYRIGHT = "© 2026 EnergyOS. All rights reserved.";
-const DEVELOPER = "Developed and maintained by Gabriel Felipe Sabino de Souza.";
+import { useLanguage } from "@/lib/language-context";
 
 export function AppFooter() {
   const pathname = usePathname();
+  const { t } = useLanguage();
   const compact = ["/login", "/cadastro", "/signup", "/auth/callback"].includes(pathname);
+
+  const copyright = t("footer.rightsReserved", "© 2026 EnergyOS. All rights reserved.");
+  const developer = t("footer.developedBy", "Developed and maintained by Gabriel Felipe Sabino de Souza.");
 
   return (
     <footer className={`app-footer${compact ? " app-footer-compact" : ""}`}>
       <p className="app-footer-attribution">
-        <span>{COPYRIGHT}</span>
-        {!compact && <span>{DEVELOPER}</span>}
+        <span>{copyright}</span>
+        {!compact && <span>{developer}</span>}
       </p>
       {compact ? (
-        <p className="app-footer-developer">{DEVELOPER}</p>
+        <p className="app-footer-developer">{developer}</p>
       ) : (
-        <nav className="app-footer-links" aria-label="Links legais">
-          <Link href="/terms">Termos de Uso</Link>
-          <Link href="/privacy">Política de Privacidade</Link>
+        <nav className="app-footer-links" aria-label={t("footer.legalLinks", "Legal links")}>
+          <Link href="/terms">{t("footer.termsOfUse", "Terms of Use")}</Link>
+          <Link href="/privacy">{t("footer.privacyPolicy", "Privacy Policy")}</Link>
         </nav>
       )}
     </footer>

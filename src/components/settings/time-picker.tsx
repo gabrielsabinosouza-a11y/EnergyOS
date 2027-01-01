@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, Check, Clock3, Loader2, Moon, X, Zap } from "lucide-react";
 import { useLanguage } from "@/lib/language-context";
 import { normalizeSettingsTime, sleepDurationMinutes } from "@/lib/settings-time";
@@ -65,56 +65,94 @@ function TimeWheel({
   reducedMotion: boolean;
   onChange: (value: number) => void;
 }) {
-  const motionValue = useMotionValue(value);
-  const spring = useSpring(motionValue, { stiffness: 320, damping: 34, mass: 0.6 });
   const [display, setDisplay] = useState(value);
+  const displayRef = useRef(value);
   const targetRef = useRef(value);
   const lastRoundedRef = useRef(value);
+  const onChangeRef = useRef(onChange);
+  const rafRef = useRef<number | undefined>(undefined);
   const snapTimerRef = useRef<number | undefined>(undefined);
   const dragRef = useRef<{ pointerId: number; startY: number; startTarget: number; lastY: number; lastTime: number; velocity: number } | null>(null);
 
-  // Keep the unbounded target in sync when the value changes from outside.
   useEffect(() => {
-    const delta = signedDelta(value, mod(Math.round(targetRef.current), count), count);
-    if (delta !== 0 && !dragRef.current) {
-      targetRef.current = Math.round(targetRef.current) + delta;
-      motionValue.set(targetRef.current);
-      if (reducedMotion) setDisplay(targetRef.current);
+    onChangeRef.current = onChange;
+  });
+
+  const emitIfChanged = useCallback(
+    (position: number) => {
+      const rounded = mod(Math.round(position), count);
+      if (rounded !== lastRoundedRef.current) {
+        lastRoundedRef.current = rounded;
+        onChangeRef.current(rounded);
+      }
+    },
+    [count],
+  );
+
+  const pumpRef = useRef<() => void>(() => {});
+
+  // Exponential spring toward the target driven by rAF. Deliberately not
+  // framer-motion's useSpring: rapid retargets (double ArrowDown, wheel
+  // spins) could drop a step there, while this loop always settles on the
+  // latest targetRef.
+  const pump = useCallback(() => {
+    const diff = targetRef.current - displayRef.current;
+    if (Math.abs(diff) < 0.0015) {
+      displayRef.current = targetRef.current;
+      setDisplay(displayRef.current);
+      emitIfChanged(displayRef.current);
+      rafRef.current = undefined;
+      return;
     }
+    displayRef.current += diff * 0.24;
+    setDisplay(displayRef.current);
+    emitIfChanged(displayRef.current);
+    rafRef.current = requestAnimationFrame(() => pumpRef.current());
+  }, [emitIfChanged]);
+
+  useEffect(() => {
+    pumpRef.current = pump;
+  });
+
+  const kick = useCallback(
+    (position: number) => {
+      targetRef.current = position;
+      if (reducedMotion) {
+        displayRef.current = position;
+        setDisplay(position);
+        emitIfChanged(position);
+        return;
+      }
+      if (rafRef.current === undefined) rafRef.current = requestAnimationFrame(pump);
+    },
+    [emitIfChanged, pump, reducedMotion],
+  );
+
+  useEffect(() => () => {
+    window.clearTimeout(snapTimerRef.current);
+    if (rafRef.current !== undefined) cancelAnimationFrame(rafRef.current);
+  }, []);
+
+  // Keep the unbounded target in sync when the value changes from outside.
+  // Skip echoes of this wheel's own emissions: the prop lags the target
+  // while the spring settles, and syncing to it would fight fast input
+  // (double ArrowDown, wheel spins, flicks).
+  useEffect(() => {
+    if (dragRef.current) return;
+    const currentRounded = mod(Math.round(targetRef.current), count);
+    if (value === currentRounded || value === lastRoundedRef.current) return;
+    kick(Math.round(targetRef.current) + signedDelta(value, currentRounded, count));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
-  useEffect(() => {
-    const unsubscribe = spring.on("change", (latest) => {
-      setDisplay(latest);
-      const rounded = mod(Math.round(latest), count);
-      if (rounded !== lastRoundedRef.current) {
-        lastRoundedRef.current = rounded;
-        onChange(rounded);
-      }
-    });
-    return unsubscribe;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count]);
-
-  useEffect(() => () => window.clearTimeout(snapTimerRef.current), []);
-
   const scheduleSnap = useCallback(() => {
     window.clearTimeout(snapTimerRef.current);
-    snapTimerRef.current = window.setTimeout(() => {
-      targetRef.current = Math.round(targetRef.current);
-      motionValue.set(targetRef.current);
-      if (reducedMotion) setDisplay(targetRef.current);
-    }, 140);
-  }, [motionValue, reducedMotion]);
+    snapTimerRef.current = window.setTimeout(() => kick(Math.round(targetRef.current)), 140);
+  }, [kick]);
 
   const moveBy = useCallback(
-    (amount: number) => {
-      targetRef.current += amount;
-      motionValue.set(targetRef.current);
-      if (reducedMotion) setDisplay(targetRef.current);
-    },
-    [motionValue, reducedMotion],
+    (amount: number) => kick(targetRef.current + amount),
+    [kick],
   );
 
   // Mouse wheel needs a non-passive listener so the page behind doesn't scroll.
@@ -152,9 +190,7 @@ function TimeWheel({
     if (!drag || drag.pointerId !== event.pointerId) return;
     const now = performance.now();
     const dy = drag.startY - event.clientY;
-    targetRef.current = drag.startTarget + dy / ITEM_HEIGHT;
-    motionValue.set(targetRef.current);
-    if (reducedMotion) setDisplay(targetRef.current);
+    kick(drag.startTarget + dy / ITEM_HEIGHT);
     const dt = now - drag.lastTime;
     if (dt > 0) drag.velocity = ((drag.lastY - event.clientY) / dt) * 16;
     drag.lastY = event.clientY;
@@ -166,17 +202,12 @@ function TimeWheel({
     if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
     // Momentum carried by the flick, then settle on the nearest item.
-    targetRef.current += (drag.velocity / ITEM_HEIGHT) * 6;
-    targetRef.current = Math.round(targetRef.current);
-    motionValue.set(targetRef.current);
-    if (reducedMotion) setDisplay(targetRef.current);
+    kick(Math.round(targetRef.current + (drag.velocity / ITEM_HEIGHT) * 6));
   }
 
   function handleItemClick(item: number) {
     const base = Math.round(targetRef.current);
-    targetRef.current = base + signedDelta(item, mod(base, count), count);
-    motionValue.set(targetRef.current);
-    if (reducedMotion) setDisplay(targetRef.current);
+    kick(base + signedDelta(item, mod(base, count), count));
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -192,18 +223,14 @@ function TimeWheel({
               : null;
     if (step !== null) {
       event.preventDefault();
-      targetRef.current = Math.round(targetRef.current) + step;
+      kick(Math.round(targetRef.current) + step);
     } else if (event.key === "Home") {
       event.preventDefault();
-      targetRef.current = Math.round(targetRef.current) + signedDelta(0, selected, count);
+      kick(Math.round(targetRef.current) + signedDelta(0, selected, count));
     } else if (event.key === "End") {
       event.preventDefault();
-      targetRef.current = Math.round(targetRef.current) + signedDelta(count - 1, selected, count);
-    } else {
-      return;
+      kick(Math.round(targetRef.current) + signedDelta(count - 1, selected, count));
     }
-    motionValue.set(targetRef.current);
-    if (reducedMotion) setDisplay(targetRef.current);
   }
 
   const center = Math.round(display);
@@ -223,7 +250,6 @@ function TimeWheel({
       aria-valuemax={count - 1}
       aria-valuenow={selected}
       aria-valuetext={pad(selected)}
-      aria-orientation="vertical"
       className="time-wheel"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -300,9 +326,7 @@ function TimePickerModal({
   const [saveFailed, setSaveFailed] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const hourWheelWrapRef = useRef<HTMLDivElement>(null);
-  const closeRef = useCallback(() => saved || saving, [saved, saving]);
-  const closeRefRef = useRef(closeRef);
-  closeRefRef.current = closeRef;
+  const canClose = !saving && !saved;
 
   const [draftHours, draftMinutes] = draft.split(":");
   const hourValue = Number(draftHours) || 0;
@@ -334,14 +358,14 @@ function TimePickerModal({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !closeRefRef.current()) {
+      if (event.key === "Escape" && canClose) {
         event.preventDefault();
         onClose();
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, canClose]);
 
   function handleCardKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "Tab") return;
@@ -398,7 +422,7 @@ function TimePickerModal({
         exit={{ opacity: 0 }}
         transition={{ duration: reducedMotion ? 0 : 0.22 }}
         onClick={() => {
-          if (!closeRefRef.current()) onClose();
+          if (canClose) onClose();
         }}
       />
       <motion.div

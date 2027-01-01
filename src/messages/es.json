@@ -15,6 +15,13 @@
     "logout": "Cerrar sesión",
     "language": "Idioma"
   },
+  "footer": {
+    "rightsReserved": "© 2026 EnergyOS. Todos los derechos reservados.",
+    "developedBy": "Desarrollado y mantenido por Gabriel Felipe Sabino de Souza.",
+    "termsOfUse": "Términos de uso",
+    "privacyPolicy": "Política de privacidad",
+    "legalLinks": "Enlaces legales"
+  },
   "settings": {
     "title": "Configuración",
     "subtitle": "Tu ritmo, tus reglas. Personaliza la experiencia de energyOS.",
@@ -57,6 +64,9 @@
       "sleepSummaryDesc": "Considerando el intervalo hasta tu hora de enfoque, incluso cruzando la medianoche.",
       "setSleepTime": "Establece tus horarios",
       "saveTime": "Guardar hora",
+      "savingTime": "Guardando…",
+      "savedTime": "Guardado",
+      "saveFailed": "No se pudo guardar esta hora. Inténtalo de nuevo.",
       "cancel": "Cancelar",
       "minute": "Minuto",
       "hour": "Hora",

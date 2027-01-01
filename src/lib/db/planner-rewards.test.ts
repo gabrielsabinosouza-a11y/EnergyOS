@@ -74,7 +74,7 @@ test("unchecking and rechecking a plan does not grant a second reward", async ()
   const unchecked = await grantPlannerCompletionReward("profile-1", "weekly_plan", 12, false, client, undefined, dependencies);
   const rechecked = await grantPlannerCompletionReward("profile-1", "weekly_plan", 12, true, client, undefined, dependencies);
 
-  assert.deepEqual(unchecked, { xpAwarded: 0, coinsAwarded: 0 });
+  assert.deepEqual(unchecked, { xpAwarded: 0, coinsAwarded: 0, coinMultiplier: 1 });
   assert.deepEqual(rechecked, { xpAwarded: 0, coinsAwarded: 0, coinMultiplier: 1 });
   assert.deepEqual(totals(), { balance: 20, totalXp: 20, missionProgress: 1 });
 });
