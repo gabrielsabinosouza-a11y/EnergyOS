@@ -1122,7 +1122,24 @@
       "inventoryFull": "Inventário cheio",
       "youHave": "Você possui:",
       "nextEvent": "Próximo evento",
-      "eventOnly": "Disponível apenas durante eventos sazonais"
+      "eventOnly": "Disponível apenas durante eventos sazonais",
+      "name": "Poção de Moedas em Dobro",
+      "description": "Durante 60 minutos, toda moeda ganha em tarefas, foco e hábitos é multiplicada. Premium chega a 4x.",
+      "premiumStacks": "até 4x com poção"
+    }
+  },
+  "header": {
+    "coinBoost": {
+      "openPanel": "Abrir painel de moedas",
+      "coinsActive": "moedas ativas",
+      "noActive": "Sem boost de moedas ativo · ative ou compre uma poção durante um evento",
+      "loading": "Atualizando poções…",
+      "alreadyActive": "Poção já ativa",
+      "noPotions": "Você não possui poções para ativar.",
+      "activateFailed": "Não foi possível ativar a poção.",
+      "activate": "Ativar",
+      "goToStore": "Ir para a Loja",
+      "buyHint": "Compre a poção na Loja durante um evento limitado."
     }
   },
   "profile": {

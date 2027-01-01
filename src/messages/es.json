@@ -1122,7 +1122,24 @@
       "inventoryFull": "Inventario lleno",
       "youHave": "Posees:",
       "nextEvent": "Próximo evento",
-      "eventOnly": "Disponible solo durante eventos de temporada"
+      "eventOnly": "Disponible solo durante eventos de temporada",
+      "name": "Poción de Monedas Dobles",
+      "description": "Durante 60 minutos, toda moneda ganada en tareas, enfoque y hábitos se multiplica. Premium llega a 4x.",
+      "premiumStacks": "hasta 4x con poción"
+    }
+  },
+  "header": {
+    "coinBoost": {
+      "openPanel": "Abrir panel de monedas",
+      "coinsActive": "monedas activas",
+      "noActive": "Sin boost de monedas activo · activa o compra una poción durante un evento",
+      "loading": "Actualizando pociones…",
+      "alreadyActive": "Poción ya activa",
+      "noPotions": "No tienes pociones para activar.",
+      "activateFailed": "No se pudo activar la poción.",
+      "activate": "Activar",
+      "goToStore": "Ir a la Tienda",
+      "buyHint": "Compra la poción en la Tienda durante un evento limitado."
     }
   },
   "profile": {

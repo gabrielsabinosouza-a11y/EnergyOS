@@ -6,7 +6,7 @@ import {
   getCoinBoostStoreStatus,
   purchaseCoinBoost,
 } from "@/lib/db/coin-boost";
-import { COIN_BOOST_ITEM_TYPE, COIN_BOOST_MAX_HELD } from "@/lib/coin-boost";
+import { COIN_BOOST_ITEM_TYPE, COIN_BOOST_SLOTS_PREMIUM } from "@/lib/coin-boost";
 import { tryCreateNotification } from "@/lib/db/notifications";
 import { assertObject, parseNumber, ValidationError } from "@/lib/db/validation";
 
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     const payload = assertObject(body);
     const quantity = parseNumber(payload.quantity, "Quantidade", {
       min: 1,
-      max: COIN_BOOST_MAX_HELD,
+      max: COIN_BOOST_SLOTS_PREMIUM,
       integer: true,
     });
     if (typeof payload.idempotencyKey !== "string") {

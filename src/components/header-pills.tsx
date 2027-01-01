@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, Check, ChevronDown, Loader2, Lock, Plus, X } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, FlaskConical, Loader2, Lock, Plus, X } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { CoinIcon } from "@/components/coin-icon";
@@ -19,6 +19,12 @@ import {
   XP_BOOST_DURATION_MS,
   XP_BOOST_ITEM,
 } from "@/lib/xp-boost";
+import {
+  COIN_BOOST_COST,
+  COIN_BOOST_DURATION_MS,
+  COIN_BOOST_ITEM,
+  COIN_BOOST_SLOTS_FREE,
+} from "@/lib/coin-boost";
 import { XP_BOOST_SLOTS_FREE, XP_BOOST_SLOTS_PREMIUM } from "@/config/premium";
 import { formatRemaining } from "@/components/xp-boost/xp-boost-indicator";
 import { publishXpBoostInventory } from "@/lib/xp-boost-events";
@@ -104,6 +110,19 @@ export function HeaderPills({
   const xpPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const boostActionLockRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  // Coin potion panel (double coins event item)
+  const [coinOpen, setCoinOpen] = useState(false);
+  const [coinPotionQuantity, setCoinPotionQuantity] = useState(0);
+  const [coinMaxSlots, setCoinMaxSlots] = useState(COIN_BOOST_SLOTS_FREE);
+  const [coinBoostExpiresAt, setCoinBoostExpiresAt] = useState<string | null>(null);
+  const [coinBoostRemaining, setCoinBoostRemaining] = useState(0);
+  const [coinBoostMultiplier, setCoinBoostMultiplier] = useState(1);
+  const [coinBoostLoading, setCoinBoostLoading] = useState(false);
+  const [coinBoostActivating, setCoinBoostActivating] = useState(false);
+  const [coinBoostError, setCoinBoostError] = useState<string | null>(null);
+  const coinMenuRef = useRef<HTMLDivElement>(null);
+  const coinBoostLockRef = useRef(false);
 
   const levelInfo = xp !== null ? levelFromXP(xp) : null;
 
@@ -210,11 +229,14 @@ export function HeaderPills({
   }, [onCoinsChange]);
 
   useEffect(() => {
-    const closeXp = () => {
-      if (!boostConfirmation && !boostAction) setXpOpen(false);
+    const closeMenus = () => {
+      if (!boostConfirmation && !boostAction) {
+        setXpOpen(false);
+        setCoinOpen(false);
+      }
     };
-    window.addEventListener(HEADER_POPOVER_OPEN_EVENT, closeXp);
-    return () => window.removeEventListener(HEADER_POPOVER_OPEN_EVENT, closeXp);
+    window.addEventListener(HEADER_POPOVER_OPEN_EVENT, closeMenus);
+    return () => window.removeEventListener(HEADER_POPOVER_OPEN_EVENT, closeMenus);
   }, [boostAction, boostConfirmation]);
 
   useEffect(() => {
@@ -273,8 +295,110 @@ export function HeaderPills({
     return () => clearInterval(interval);
   }, [boostExpiresAt, onBoostChange, potionQuantity, xpOpen]);
 
+  // Close coin menu when clicking outside
+  useEffect(() => {
+    if (!coinOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      if (coinMenuRef.current && !coinMenuRef.current.contains(event.target as Node)) {
+        setCoinOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [coinOpen]);
+
+  // Coin boost status: fetched once on mount (so the pill badge survives
+  // reloads via server state) and refreshed every time the panel opens.
+  const loadCoinBoost = useCallback(async () => {
+    setCoinBoostLoading(true);
+    try {
+      const data = await api.getCoinBoost();
+      setCoinPotionQuantity(data.quantity ?? 0);
+      setCoinMaxSlots(data.maxHeld ?? COIN_BOOST_SLOTS_FREE);
+      setCoinBoostMultiplier(data.multiplier ?? 1);
+      const expiresAt = data.boost?.expiresAt ?? null;
+      setCoinBoostExpiresAt(expiresAt);
+      setCoinBoostRemaining(
+        expiresAt ? Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000)) : 0,
+      );
+    } catch {
+      // Panel degrades gracefully — the store page still works.
+    } finally {
+      setCoinBoostLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCoinBoost();
+  }, [loadCoinBoost]);
+
+  // Live countdown while a coin boost is active.
+  useEffect(() => {
+    if (!coinBoostExpiresAt) {
+      setCoinBoostRemaining(0);
+      return;
+    }
+    const tick = () => {
+      const remaining = Math.max(0, Math.floor((new Date(coinBoostExpiresAt).getTime() - Date.now()) / 1000));
+      setCoinBoostRemaining(remaining);
+      if (remaining === 0) {
+        setCoinBoostExpiresAt(null);
+        setCoinBoostMultiplier(1);
+        void loadCoinBoost();
+      }
+    };
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [coinBoostExpiresAt, loadCoinBoost]);
+
+  async function toggleCoinMenu() {
+    window.dispatchEvent(new Event(HEADER_POPOVER_OPEN_EVENT));
+    const nextOpen = !coinOpen;
+    setCoinOpen(nextOpen);
+    setCoinBoostError(null);
+    if (nextOpen) void loadCoinBoost();
+  }
+
+  async function handleActivateCoinBoost() {
+    if (coinBoostLockRef.current) return;
+    if (!coinPotionQuantity || coinBoostExpiresAt) {
+      setCoinBoostError(
+        coinBoostExpiresAt
+          ? t("header.coinBoost.alreadyActive", "Poção já ativa")
+          : t("header.coinBoost.noPotions", "Você não possui poções para ativar."),
+      );
+      return;
+    }
+    coinBoostLockRef.current = true;
+    setCoinBoostActivating(true);
+    setCoinBoostError(null);
+    try {
+      const result = await api.activateCoinBoost();
+      setCoinPotionQuantity(result.quantity);
+      setCoinBoostExpiresAt(result.boost.expiresAt);
+      setCoinBoostRemaining(Math.max(0, Math.floor((new Date(result.boost.expiresAt).getTime() - Date.now()) / 1000)));
+      setCoinBoostMultiplier((prev) => Math.max(prev, result.boost.multiplier));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      setCoinBoostError(
+        /ativa/i.test(message)
+          ? t("header.coinBoost.alreadyActive", "Poção já ativa")
+          : /n.o possui/i.test(message)
+            ? t("header.coinBoost.noPotions", "Você não possui poções para ativar.")
+            : t("header.coinBoost.activateFailed", "Não foi possível ativar a poção."),
+      );
+    } finally {
+      coinBoostLockRef.current = false;
+      setCoinBoostActivating(false);
+    }
+  }
+
+  const coinBoostActive = coinBoostRemaining > 0;
+  const coinBoostDurationMinutes = Math.round(COIN_BOOST_DURATION_MS / 60_000);
+
   const handleCoinClick = () => {
-    navigate.push("/loja");
+    navigate.push("/loja#coin-boost-card");
   };
 
   async function toggleXpMenu() {
@@ -368,8 +492,9 @@ export function HeaderPills({
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {/* Coin Pill */}
+      {/* Coin Pill — opens the coin potion panel */}
       {coins !== null && (
+        <div ref={coinMenuRef} className="relative">
         <motion.button
           initial={{ opacity: 0, y: -8, scale: 0.9 }}
           animate={{
@@ -388,7 +513,7 @@ export function HeaderPills({
             borderColor: "rgba(255,184,107,.4)",
           }}
           whileTap={{ scale: 0.97 }}
-          onClick={handleCoinClick}
+          onClick={toggleCoinMenu}
           className="flex items-center gap-1.5 rounded-full border border-[#ffb86b]/30 bg-[color-mix(in_srgb,var(--bg-surface)_88%,transparent)] px-3 py-1.5 shadow-lg backdrop-blur-md transition hover:border-[#ffb86b]/50"
           style={{
             boxShadow:
@@ -396,17 +521,125 @@ export function HeaderPills({
                 ? "0 0 24px -4px rgba(255,184,107,.55)"
                 : undefined,
           }}
-          aria-label="Ir para a loja"
-          title="Abrir loja"
+          aria-label={t("header.coinBoost.openPanel", "Abrir painel de moedas")}
+          title={t("header.coinBoost.openPanel", "Abrir painel de moedas")}
           role="button"
           tabIndex={0}
+          aria-expanded={coinOpen}
         >
           <CoinIcon size={16} className="transition-transform duration-200" />
           <AnimatedNumber
             value={coins}
             className="font-mono text-sm font-bold tabular-nums text-[#ffb86b]"
           />
+          {coinBoostActive && (
+            <span className="rounded-full bg-[#ffd76b]/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#ffd76b]">
+              {coinBoostMultiplier}x
+            </span>
+          )}
+          <ChevronDown
+            size={12}
+            className={`text-[var(--text-faint)] transition-transform ${coinOpen ? "rotate-180" : ""}`}
+          />
         </motion.button>
+
+        {/* Coin Boost Panel */}
+        <AnimatePresence>
+          {coinOpen && (
+            <motion.div
+              role="menu"
+              initial={{ opacity: 0, y: -6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.98 }}
+              transition={{ duration: 0.15 }}
+              className="absolute right-0 z-[100] mt-2 w-[min(22rem,calc(100vw-1rem))] rounded-2xl border border-[var(--border)] bg-[var(--bg-primary)] p-4 shadow-2xl shadow-black/50"
+            >
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <p className="font-display flex items-center gap-1.5 text-base font-semibold text-[#ffb86b]">
+                  <CoinIcon size={16} /> {coins.toLocaleString()} {t("store.coins", "moedas")}
+                </p>
+                {coinBoostActive && (
+                  <span className="flex items-center gap-1 rounded-full border border-[#ffd76b]/40 bg-[#ffd76b]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#ffd76b]">
+                    {coinBoostMultiplier}x · {formatRemaining(coinBoostRemaining)}
+                  </span>
+                )}
+              </div>
+
+              {/* Active boost / inventory status */}
+              {coinBoostActive ? (
+                <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-[#ffd76b]/40 bg-[#ffd76b]/10 px-3 py-2">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-[#ffd76b]">
+                    <Image src={COIN_BOOST_ITEM.iconPath} alt="" width={14} height={14} unoptimized className="h-3.5 w-3.5 object-contain" />
+                    {coinBoostMultiplier}x {t("header.coinBoost.coinsActive", "moedas ativas")}
+                  </span>
+                  <span className="font-mono text-[10px] text-[#ffd76b]/80">
+                    {formatRemaining(coinBoostRemaining)}
+                  </span>
+                </div>
+              ) : (
+                <div className="mb-3 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] px-3 py-2 text-xs leading-5 text-[var(--text-faint)]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={COIN_BOOST_ITEM.iconPath} alt="" className="mt-0.5 h-3.5 w-3.5 shrink-0 object-contain" />
+                  <span>{t("header.coinBoost.noActive", "Sem boost de moedas ativo · ative ou compre uma poção durante um evento")}</span>
+                </div>
+              )}
+
+              {/* Inventory */}
+              <div className="mb-3 flex items-start gap-2 text-xs leading-5 text-[var(--text-secondary)]">
+                <FlaskConical size={13} className="mt-1 shrink-0 text-[#ffd76b]" />
+                <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                  <span>{t("store.coinBoost.youHave", "Você possui:")}</span>
+                  <strong className="text-[#ffd76b]">{coinPotionQuantity} / {coinMaxSlots}</strong>
+                  <span className="text-[var(--text-faint)]">· {COIN_BOOST_COST} {t("store.coinsEach", "coins each")}</span>
+                </div>
+              </div>
+
+              {coinBoostLoading && (
+                <p className="mb-2 flex items-center justify-center gap-1.5 text-[10px] text-[var(--text-faint)]">
+                  <Loader2 size={12} className="animate-spin" /> {t("header.coinBoost.loading", "Atualizando poções…")}
+                </p>
+              )}
+
+              {coinBoostError && (
+                <p role="alert" className="mb-2 flex items-start gap-1.5 text-[10px] leading-4 text-rose-300">
+                  <AlertCircle size={12} className="mt-0.5 shrink-0" /> {coinBoostError}
+                </p>
+              )}
+
+              {/* Actions: Activate + Go to Store */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleActivateCoinBoost}
+                  disabled={coinBoostActivating || coinBoostActive || coinPotionQuantity <= 0 || coinBoostLoading}
+                  title={coinBoostActive ? t("header.coinBoost.alreadyActive", "Poção já ativa") : coinPotionQuantity <= 0 ? t("header.coinBoost.noPotions", "Você não possui poções para ativar.") : undefined}
+                  className="flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#ffd76b]/20 px-2 py-2 text-xs font-semibold text-[#ffd76b] transition hover:bg-[#ffd76b]/30 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {coinBoostActivating ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : coinBoostActive ? (
+                    t("header.coinBoost.alreadyActive", "Poção já ativa")
+                  ) : (
+                    <>{t("header.coinBoost.activate", "Ativar")} · {coinBoostDurationMinutes}min</>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCoinClick}
+                  className="flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#ffb86b]/30 bg-[#ffb86b]/10 px-2 py-2 text-xs font-semibold text-[#ffb86b] transition hover:bg-[#ffb86b]/20"
+                >
+                  {t("header.coinBoost.goToStore", "Ir para a Loja")}
+                </button>
+              </div>
+              {coinPotionQuantity <= 0 && !coinBoostActive && !coinBoostLoading && (
+                <p className="mt-2 text-[11px] leading-4 text-[var(--text-faint)]">
+                  {t("header.coinBoost.buyHint", "Compre a poção na Loja durante um evento limitado.")}
+                </p>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+        </div>
       )}
 
       {isPremium === true && (

@@ -10,8 +10,11 @@ import {
 } from "./coin-boost";
 import {
   COIN_BOOST_COST,
-  COIN_BOOST_MAX_HELD,
+  COIN_BOOST_DURATION_MS,
   COIN_BOOST_MULTIPLIER,
+  COIN_BOOST_SLOTS_FREE,
+  COIN_BOOST_SLOTS_PREMIUM,
+  MAX_COIN_MULTIPLIER,
   isCoinBoostActive,
   resolveCoinMultiplier,
 } from "@/lib/coin-boost";
@@ -26,6 +29,7 @@ let premiumUser = false;
 interface PurchaseState {
   coins: number;
   potionQuantity: number;
+  activeBoostExpiresAt: number;
   purchases: Map<string, { requested_quantity: number; balance: number; potion_quantity: number }>;
   transactionOpen: boolean;
 }
@@ -107,13 +111,18 @@ function usePurchaseState(state: PurchaseState) {
         return { rows: [] };
       }
       if (statement.startsWith("select expires_at from active_coin_boost")) {
-        return { rows: [] };
+        return {
+          rows: state.activeBoostExpiresAt > Date.now()
+            ? [{ expires_at: new Date(state.activeBoostExpiresAt) }]
+            : [],
+        };
       }
       if (statement.startsWith("update user_potions set quantity = quantity - 1")) {
         state.potionQuantity = Math.max(0, state.potionQuantity - 1);
         return { rows: [] };
       }
       if (statement.startsWith("insert into active_coin_boost")) {
+        state.activeBoostExpiresAt = new Date(String(params[2])).getTime();
         return { rows: [] };
       }
       throw new Error(`Unexpected SQL in coin-boost test: ${statement}`);
@@ -163,7 +172,7 @@ function usePurchaseState(state: PurchaseState) {
 }
 
 function state(coins: number, potionQuantity = 0): PurchaseState {
-  return { coins, potionQuantity, purchases: new Map(), transactionOpen: false };
+  return { coins, potionQuantity, activeBoostExpiresAt: 0, purchases: new Map(), transactionOpen: false };
 }
 
 function withActiveEvent() {
@@ -172,11 +181,12 @@ function withActiveEvent() {
 }
 
 describe("resolveCoinMultiplier / isCoinBoostActive", () => {
-  it("never stacks past 2x", () => {
+  it("premium 2x and potion 2x multiply up to the 4x ceiling", () => {
     assert.equal(resolveCoinMultiplier(false, false), 1);
     assert.equal(resolveCoinMultiplier(true, false), 2);
     assert.equal(resolveCoinMultiplier(false, true), 2);
-    assert.equal(resolveCoinMultiplier(true, true), 2);
+    assert.equal(resolveCoinMultiplier(true, true), MAX_COIN_MULTIPLIER);
+    assert.equal(MAX_COIN_MULTIPLIER, 4);
   });
 
   it("potion boost is active only before expiresAt", () => {
@@ -200,42 +210,53 @@ describe("coinMultiplierFor", () => {
     assert.equal(await coinMultiplierFor(PROFILE_ID, fakeDb(false, false) as never), 1);
   });
 
-  it("returns 2 for Premium (permanent) and for an active potion", async () => {
+  it("returns 2 for Premium alone or potion alone, 4 when both apply", async () => {
     assert.equal(await coinMultiplierFor(PROFILE_ID, fakeDb(true, false) as never), 2);
     assert.equal(await coinMultiplierFor(PROFILE_ID, fakeDb(false, true) as never), 2);
-  });
-
-  it("caps at 2 when Premium and potion are both active (no stacking)", async () => {
-    assert.equal(await coinMultiplierFor(PROFILE_ID, fakeDb(true, true) as never), 2);
+    assert.equal(await coinMultiplierFor(PROFILE_ID, fakeDb(true, true) as never), 4);
   });
 });
 
 describe("purchaseCoinBoost", () => {
-  it("compra uma poção por 250 moedas durante um evento ativo", async () => {
+  it("cobra 225 moedas por poção durante um evento ativo", async () => {
     withActiveEvent();
     const db = state(1000);
     usePurchaseState(db);
 
     const result = await purchaseCoinBoost(PROFILE_ID, 1, FIRST_KEY);
 
-    assert.deepEqual(result, { balance: 750, quantity: 1 });
-    assert.equal(db.coins, 750);
+    assert.deepEqual(result, { balance: 775, quantity: 1 });
+    assert.equal(db.coins, 775);
     assert.equal(db.potionQuantity, 1);
-    assert.equal(COIN_BOOST_COST, 250);
+    assert.equal(COIN_BOOST_COST, 225);
   });
 
-  it("rejeita Premium — o dobro de moedas já é permanente", async () => {
+  it("permite Premium comprar durante o evento, com limite de 2 slots", async () => {
     withActiveEvent();
     premiumUser = true;
     const db = state(1000);
     usePurchaseState(db);
 
+    const first = await purchaseCoinBoost(PROFILE_ID, 1, FIRST_KEY);
+    assert.deepEqual(first, { balance: 775, quantity: 1 });
+
+    const second = await purchaseCoinBoost(PROFILE_ID, 1, SECOND_KEY);
+    assert.deepEqual(second, { balance: 550, quantity: 2 });
+    assert.equal(db.coins, 550);
+  });
+
+  it("rejeita Premium além de 2 poções sem cobrar", async () => {
+    withActiveEvent();
+    premiumUser = true;
+    const db = state(1000, COIN_BOOST_SLOTS_PREMIUM);
+    usePurchaseState(db);
+
     await assert.rejects(
       purchaseCoinBoost(PROFILE_ID, 1, FIRST_KEY),
-      (error: unknown) => error instanceof AppError && error.status === 403,
+      (error: unknown) => error instanceof AppError && error.status === 409,
     );
     assert.equal(db.coins, 1000);
-    assert.equal(db.potionQuantity, 0);
+    assert.equal(db.potionQuantity, COIN_BOOST_SLOTS_PREMIUM);
   });
 
   it("rejeita usuário free fora de evento (data no gap entre temporadas)", async () => {
@@ -256,14 +277,71 @@ describe("purchaseCoinBoost", () => {
     assert.equal(db.potionQuantity, 0);
   });
 
-  it("rejeita quando o inventário atinge o limite sem alterar saldo", async () => {
+  it("rejeita usuário free na janela de early access do Premium (72h antes)", async () => {
+    // Páscoa começa em 01/mar (SP). 27/fev 12:00 UTC = 27/fev 09:00 SP — dentro das 72h
+    // e fora de qualquer outra temporada ativa.
+    mock.timers.enable({ apis: ["Date"], now: new Date("2027-02-27T12:00:00Z") });
+    if (Object.keys(originalEnv).length === 0) snapshotEnv();
+    setEnvSeason(null);
+    const db = state(1000);
+    usePurchaseState(db);
+
+    await assert.rejects(
+      purchaseCoinBoost(PROFILE_ID, 1, FIRST_KEY),
+      (error: unknown) => error instanceof AppError && error.status === 403,
+    );
+    assert.equal(db.coins, 1000);
+    assert.equal(db.potionQuantity, 0);
+  });
+
+  it("permite Premium na janela de early access (72h antes do evento)", async () => {
+    mock.timers.enable({ apis: ["Date"], now: new Date("2027-02-27T12:00:00Z") });
+    if (Object.keys(originalEnv).length === 0) snapshotEnv();
+    setEnvSeason(null);
+    premiumUser = true;
+    const db = state(1000);
+    usePurchaseState(db);
+
+    const result = await purchaseCoinBoost(PROFILE_ID, 1, FIRST_KEY);
+    assert.deepEqual(result, { balance: 775, quantity: 1 });
+  });
+
+  it("rejeita Premium fora de qualquer janela de evento", async () => {
+    mock.timers.enable({ apis: ["Date"], now: new Date("2027-06-15T15:00:00Z") });
+    if (Object.keys(originalEnv).length === 0) snapshotEnv();
+    setEnvSeason(null);
+    premiumUser = true;
+    const db = state(1000);
+    usePurchaseState(db);
+
+    await assert.rejects(
+      purchaseCoinBoost(PROFILE_ID, 1, FIRST_KEY),
+      (error: unknown) => error instanceof AppError && error.status === 403,
+    );
+    assert.equal(db.coins, 1000);
+  });
+
+  it("rejeita usuário free no limite de 1 slot sem alterar saldo", async () => {
     withActiveEvent();
-    const db = state(1000, COIN_BOOST_MAX_HELD);
+    const db = state(1000, COIN_BOOST_SLOTS_FREE);
     usePurchaseState(db);
 
     await assert.rejects(
       purchaseCoinBoost(PROFILE_ID, 1, FIRST_KEY),
       (error: unknown) => error instanceof AppError && error.status === 409,
+    );
+    assert.equal(db.coins, 1000);
+  });
+
+  it("rejeita compra acima do limite de slots do plano", async () => {
+    withActiveEvent();
+    const db = state(1000);
+    usePurchaseState(db);
+
+    // Free: máximo 1 slot — pedir 2 de uma vez deve falhar na validação.
+    await assert.rejects(
+      purchaseCoinBoost(PROFILE_ID, 2, FIRST_KEY),
+      (error: unknown) => error instanceof AppError && error.status === 400,
     );
     assert.equal(db.coins, 1000);
   });
@@ -276,9 +354,9 @@ describe("purchaseCoinBoost", () => {
     const first = await purchaseCoinBoost(PROFILE_ID, 1, FIRST_KEY);
     const replay = await purchaseCoinBoost(PROFILE_ID, 1, FIRST_KEY);
 
-    assert.deepEqual(first, { balance: 250, quantity: 1 });
+    assert.deepEqual(first, { balance: 275, quantity: 1 });
     assert.deepEqual(replay, first);
-    assert.equal(db.coins, 250);
+    assert.equal(db.coins, 275);
     assert.equal(db.potionQuantity, 1);
   });
 
@@ -308,7 +386,7 @@ describe("activateCoinBoost", () => {
     assert.equal(result.quantity, 0);
     assert.equal(result.boost.multiplier, COIN_BOOST_MULTIPLIER);
     const durationMs = new Date(result.boost.expiresAt).getTime() - Date.now();
-    assert.ok(durationMs > 59 * 60 * 1000 && durationMs <= 60 * 60 * 1000);
+    assert.ok(durationMs > COIN_BOOST_DURATION_MS - 60_000 && durationMs <= COIN_BOOST_DURATION_MS);
     assert.equal(db.potionQuantity, 0);
   });
 
@@ -320,5 +398,24 @@ describe("activateCoinBoost", () => {
       activateCoinBoost(PROFILE_ID),
       (error: unknown) => error instanceof AppError && error.status === 409,
     );
+  });
+
+  it("rejeita segunda ativação enquanto o boost está ativo (double click)", async () => {
+    const db = state(0, 2);
+    usePurchaseState(db);
+
+    const first = await activateCoinBoost(PROFILE_ID);
+    assert.equal(first.quantity, 1);
+
+    // Simula o double click: a segunda chamada encontra boost ativo e falha
+    // sem consumir outra poção.
+    await assert.rejects(
+      activateCoinBoost(PROFILE_ID),
+      (error: unknown) => error instanceof AppError
+        && error.status === 409
+        && /ativa/i.test(error.message),
+    );
+    assert.equal(db.potionQuantity, 1);
+    assert.equal(db.activeBoostExpiresAt > Date.now(), true);
   });
 });

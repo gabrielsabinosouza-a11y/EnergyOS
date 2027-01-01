@@ -1122,7 +1122,24 @@
       "inventoryFull": "Inventory full",
       "youHave": "You have:",
       "nextEvent": "Next event",
-      "eventOnly": "Available only during seasonal events"
+      "eventOnly": "Available only during seasonal events",
+      "name": "Double Coins Potion",
+      "description": "For 60 minutes, every coin earned from tasks, focus and habits is multiplied. Premium reaches 4x.",
+      "premiumStacks": "up to 4x with potion"
+    }
+  },
+  "header": {
+    "coinBoost": {
+      "openPanel": "Open coins panel",
+      "coinsActive": "coins active",
+      "noActive": "No coin boost active · activate or buy a potion during an event",
+      "loading": "Refreshing potions…",
+      "alreadyActive": "Potion already active",
+      "noPotions": "You have no potions to activate.",
+      "activateFailed": "Could not activate the potion.",
+      "activate": "Activate",
+      "goToStore": "Go to Store",
+      "buyHint": "Buy the potion in the Store during a limited event."
     }
   },
   "profile": {

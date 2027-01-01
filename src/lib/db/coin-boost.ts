@@ -3,15 +3,15 @@ import pool from "../db";
 import {
   COIN_BOOST_ITEM_TYPE,
   COIN_BOOST_COST,
-  COIN_BOOST_MAX_HELD,
   COIN_BOOST_DURATION_MS,
   COIN_BOOST_MULTIPLIER,
+  coinBoostMaxSlots,
   resolveCoinMultiplier,
 } from "@/lib/coin-boost";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../errors";
 import { parseProfileId } from "./validation";
 import { getEntitlements } from "./subscriptions";
-import { getActiveSeason, getSeasonOverride, type SeasonDef } from "@/config/seasons";
+import { SEASONS, getActiveSeason, getSeasonOverride, isSeasonPurchasableNow, type SeasonDef } from "@/config/seasons";
 import { ACCESS_GRANTING_STATUSES } from "@/config/premium";
 
 export interface UserCoinPotionInventory {
@@ -44,28 +44,46 @@ export async function getUserCoinPotionInventory(profileId: string): Promise<Use
   return { userId: profileId, itemType: COIN_BOOST_ITEM_TYPE, quantity };
 }
 
-/** The limited event (season) that currently gates potion sales, if any. */
-export function getActiveEventSeason(now: Date = new Date()): SeasonDef | null {
-  return getActiveSeason(now, getSeasonOverride({
+function seasonEnv() {
+  return {
     NODE_ENV: process.env.NODE_ENV,
     SEASON_OVERRIDE: process.env.SEASON_OVERRIDE,
     NEXT_PUBLIC_FORCE_SEASON: process.env.NEXT_PUBLIC_FORCE_SEASON,
-  }));
+  };
+}
+
+/** The limited event (season) that currently gates potion sales, if any. */
+export function getActiveEventSeason(now: Date = new Date()): SeasonDef | null {
+  return getActiveSeason(now, getSeasonOverride(seasonEnv()));
+}
+
+/**
+ * The season whose sale window covers `now` for this tier, if any.
+ * Free users: only while the event is active. Premium users: from 72h before
+ * the event starts until it ends (isSeasonPurchasableNow implements both).
+ */
+export function getCoinBoostSaleSeason(isPremium: boolean, now: Date = new Date()): SeasonDef | null {
+  const env = seasonEnv();
+  return SEASONS.find((season) => isSeasonPurchasableNow(season.id, now, env, isPremium)) ?? null;
 }
 
 /**
  * Purchase gate for the coin potion. Free users may only buy while a limited
- * event is active (server clock). Premium users already have permanent 2x
- * coins and can never buy the potion.
+ * event is active (server clock); Premium users may buy from 72h before the
+ * event starts until it ends. Premium keeps permanent 2x coins — the potion
+ * stacks on top for up to 4x — so Premium is no longer blocked.
+ * Returns the caller's Premium flag for slot-cap resolution.
  */
-export async function assertCoinBoostPurchasable(profileId: string): Promise<void> {
+export async function assertCoinBoostPurchasable(profileId: string): Promise<boolean> {
   const entitlements = await getEntitlements(profileId);
-  if (entitlements.isPremium) {
-    throw new ForbiddenError("O Premium já inclui o dobro de moedas permanente.");
+  if (!getCoinBoostSaleSeason(entitlements.isPremium)) {
+    throw new ForbiddenError(
+      entitlements.isPremium
+        ? "A Poção de Moedas em Dobro só está à venda durante eventos sazonais (a partir de 72h antes para o Premium)."
+        : "A Poção de Moedas em Dobro só está à venda durante eventos sazonais.",
+    );
   }
-  if (!getActiveEventSeason()) {
-    throw new ForbiddenError("A Poção de Moedas em Dobro só está à venda durante eventos sazonais.");
-  }
+  return entitlements.isPremium;
 }
 
 export async function purchaseCoinBoost(
@@ -74,8 +92,9 @@ export async function purchaseCoinBoost(
   idempotencyKey: string,
 ): Promise<{ balance: number; quantity: number }> {
   parseProfileId(profileId);
-  await assertCoinBoostPurchasable(profileId);
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > COIN_BOOST_MAX_HELD) {
+  const isPremium = await assertCoinBoostPurchasable(profileId);
+  const maxSlots = coinBoostMaxSlots(isPremium);
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > maxSlots) {
     throw new BadRequestError("Quantidade de poções inválida.");
   }
   if (
@@ -124,7 +143,7 @@ export async function purchaseCoinBoost(
     );
     const currentQuantity = inventory.rows[0]?.quantity ?? 0;
 
-    if (currentQuantity >= COIN_BOOST_MAX_HELD || currentQuantity + quantity > COIN_BOOST_MAX_HELD) {
+    if (currentQuantity >= maxSlots || currentQuantity + quantity > maxSlots) {
       throw new ConflictError("Você já possui o máximo de poções.");
     }
 
@@ -288,8 +307,8 @@ export async function activateCoinBoost(profileId: string): Promise<{
 }
 
 /**
- * Effective coin multiplier for reward paths: 2 while the user is Premium
- * (permanent, subscription-gated) OR has an active coin potion — never more.
+ * Effective coin multiplier for reward paths: Premium permanent 2x multiplies
+ * with an active coin potion 2x, capped at MAX_COIN_MULTIPLIER (4x).
  * Accepts a transaction client so it can run inside the caller's reward
  * transaction; defaults to the shared pool.
  */
@@ -317,26 +336,26 @@ export async function coinMultiplierFor(
 /** Store-panel payload: inventory, active boost, Premium state and event gate. */
 export async function getCoinBoostStoreStatus(profileId: string) {
   parseProfileId(profileId);
-  const [inventory, boost, entitlements, season] = await Promise.all([
+  const [inventory, boost, entitlements] = await Promise.all([
     getUserCoinPotionInventory(profileId),
     getActiveCoinBoost(profileId),
     getEntitlements(profileId),
-    Promise.resolve(getActiveEventSeason()),
   ]);
   const multiplier = resolveCoinMultiplier(entitlements.isPremium, boost !== null);
+  const saleSeason = getCoinBoostSaleSeason(entitlements.isPremium);
   return {
     quantity: inventory?.quantity ?? 0,
     itemType: COIN_BOOST_ITEM_TYPE,
     boost,
     multiplier,
     isPremium: entitlements.isPremium,
-    /** Premium's permanent 2x — shown instead of a buy button. */
+    /** Premium's permanent 2x — shown as a badge, potion stacks to 4x. */
     permanentBoost: entitlements.isPremium,
-    maxHeld: COIN_BOOST_MAX_HELD,
-    event: season
-      ? { id: season.id, name: season.name, accent: season.accent }
+    maxHeld: coinBoostMaxSlots(entitlements.isPremium),
+    event: saleSeason
+      ? { id: saleSeason.id, name: saleSeason.name, accent: saleSeason.accent }
       : null,
-    purchasable: !entitlements.isPremium && season !== null,
+    purchasable: saleSeason !== null,
   };
 }
 

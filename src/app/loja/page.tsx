@@ -57,7 +57,7 @@ import { AvatarWithFrame, FRAME_ASSETS, resolveFrameAsset } from "@/components/a
 import { isPremiumFrameId, PREMIUM_FRAME_IDS } from "@/lib/premium-frames";
 import { AuraStageImage } from "@/components/aura-stage-image";
 import { XP_BOOST_ITEM, XP_BOOST_MAX_HELD, XP_BOOST_DURATION_MS, isXpBoostActive } from "@/lib/xp-boost";
-import { COIN_BOOST_ITEM, COIN_BOOST_MAX_HELD, COIN_BOOST_DURATION_MS, isCoinBoostActive } from "@/lib/coin-boost";
+import { COIN_BOOST_ITEM, COIN_BOOST_DURATION_MS, isCoinBoostActive } from "@/lib/coin-boost";
 import { XpBoostCelebration } from "@/components/xp-boost/xp-boost-celebration";
 import { formatRemaining } from "@/components/xp-boost/xp-boost-indicator";
 import { XP_BOOST_INVENTORY_EVENT } from "@/lib/xp-boost-events";
@@ -1685,7 +1685,7 @@ export default function LojaPage() {
 
   /* ─── Poção de Moedas em Dobro (event item) ────────────────── */
   const coinBoostCard = (
-    <div className="relative mb-5 overflow-hidden rounded-2xl border p-4"
+    <div id="coin-boost-card" className="relative mb-5 overflow-hidden rounded-2xl border p-4"
       style={{
         borderColor: `${COIN_BOOST_ITEM.accent}33`,
         background: `linear-gradient(135deg, ${COIN_BOOST_ITEM.accent}0d, transparent 60%)`,
@@ -1701,7 +1701,7 @@ export default function LojaPage() {
         </div>
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-2">
-            <p className="text-sm font-bold text-white">{COIN_BOOST_ITEM.name}</p>
+            <p className="text-sm font-bold text-white">{t("store.coinBoost.name", COIN_BOOST_ITEM.name)}</p>
             {coinBoost?.event && (
               <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
                 style={{ background: `${COIN_BOOST_ITEM.accent}1a`, color: COIN_BOOST_ITEM.accent, border: `1px solid ${COIN_BOOST_ITEM.accent}44` }}>
@@ -1711,7 +1711,7 @@ export default function LojaPage() {
             {isPremiumUser && (
               <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
                 style={{ background: "rgba(230,180,80,0.14)", color: "#e6b450", border: "1px solid rgba(230,180,80,0.4)" }}>
-                <PremiumIcon size={11} alt="" /> {t("store.coinBoost.premiumPermanent", "2x permanente no Premium")}
+                <PremiumIcon size={11} alt="" /> {t("store.coinBoost.premiumPermanent", "2x permanente no Premium")}{isPremiumUser ? ` · ${t("store.coinBoost.premiumStacks", "até 4x com poção")}` : ""}
               </span>
             )}
             {coinBoostActive && (
@@ -1720,14 +1720,14 @@ export default function LojaPage() {
                 transition={{ duration: 2, repeat: Infinity }}
                 className="flex items-center gap-1 rounded-full border border-[#ffd76b]/40 bg-[#ffd76b]/10 px-2 py-0.5 text-[10px] font-semibold text-[#ffd76b]"
               >
-                2x {t("store.coinBoost.active", "moedas ativas")}
+                {coinBoost?.multiplier ?? 2}x {t("store.coinBoost.active", "moedas ativas")}
                 {coinBoostRemaining > 0 && (
                   <span className="font-mono font-medium text-[#ffd76b]/80">· {formatRemaining(coinBoostRemaining)}</span>
                 )}
               </motion.span>
             )}
           </div>
-          <p className="mb-2 text-xs text-[var(--text-muted)]">{COIN_BOOST_ITEM.description}</p>
+          <p className="mb-2 text-xs text-[var(--text-muted)]">{t("store.coinBoost.description", COIN_BOOST_ITEM.description)}</p>
 
           {cardError?.id === "coin-boost" && (
             <motion.p
@@ -1740,11 +1740,7 @@ export default function LojaPage() {
           )}
 
           <div className="flex flex-wrap items-center gap-2">
-            {isPremiumUser ? (
-              <span className="flex items-center gap-2 rounded-xl border border-[#e6b450]/30 bg-[#e6b450]/10 px-4 py-2.5 text-xs font-semibold text-[#e6b450]">
-                <PremiumIcon size={14} alt="" /> {t("store.coinBoost.included", "Incluído no seu Premium")}
-              </span>
-            ) : coinBoost?.purchasable ? (
+            {coinBoost?.purchasable ? (
               <>
                 <button
                   onClick={handleUseCoinBoost}
@@ -1760,9 +1756,9 @@ export default function LojaPage() {
                     <>{t("store.coinBoost.use", "Usar poção")}</>
                   )}
                 </button>
-                {(coinBoost?.quantity ?? 0) >= COIN_BOOST_MAX_HELD ? (
+                {(coinBoost?.quantity ?? 0) >= (coinBoost?.maxHeld ?? 1) ? (
                   <span className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-[var(--text-faint)]">
-                    <Lock size={13} /> {t("store.coinBoost.inventoryFull", "Inventário cheio")} ({coinBoost?.quantity}/{COIN_BOOST_MAX_HELD})
+                    <Lock size={13} /> {t("store.coinBoost.inventoryFull", "Inventário cheio")} ({coinBoost?.quantity}/{coinBoost?.maxHeld ?? 1})
                   </span>
                 ) : (
                   <div className="min-w-0 flex-1 sm:max-w-[220px]">
@@ -1787,7 +1783,7 @@ export default function LojaPage() {
                   </div>
                 )}
                 <span className="text-[11px] text-[var(--text-faint)]">
-                  {t("store.coinBoost.youHave", "Você possui:")} <strong className="text-[#ffd76b]">{coinBoost?.quantity ?? 0} / {COIN_BOOST_MAX_HELD}</strong>
+                  {t("store.coinBoost.youHave", "Você possui:")} <strong className="text-[#ffd76b]">{coinBoost?.quantity ?? 0} / {coinBoost?.maxHeld ?? 1}</strong>
                 </span>
               </>
             ) : (
