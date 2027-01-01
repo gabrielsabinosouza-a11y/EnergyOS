@@ -31,6 +31,7 @@
     "frames:verify": "node scripts/frames-verify.mjs",
     "db:migrate": "npx ts-node scripts/db-migrate.ts",
     "db:schema-check": "npx ts-node scripts/db-schema-check.ts",
+    "db:drift-check": "node scripts/schema-drift-check.mjs",
     "db:seed-achievements": "npx ts-node scripts/seed-achievements.ts",
     "i18n:validate": "node scripts/validate-translations.mjs",
     "lint": "eslint",

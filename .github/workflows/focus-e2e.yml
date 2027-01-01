@@ -39,6 +39,13 @@ jobs:
         run: |
           psql -f src/db-schema.sql
           for f in migrations/*.sql; do psql -v ON_ERROR_STOP=0 -f "$f" || true; done
+      # Fails the build when code/schema declarations drift from the database —
+      # the guard that would have caught the 2026-12-31 prod 500s (missing
+      # profiles.bio, user_settings.language, vacation_periods, ...).
+      - name: Verify schema matches code
+        env:
+          DATABASE_URL: postgres://energyos:energyos@localhost:55432/energyos_e2e
+        run: node scripts/schema-drift-check.mjs
       - name: Start dev server against test DB
         env:
           DATABASE_URL: postgres://energyos:energyos@localhost:55432/energyos_e2e

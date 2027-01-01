@@ -1147,6 +1147,25 @@ exception when duplicate_object then null;
 end $$;
 create index if not exists profile_daily_tasks_profile_idx on profile_daily_tasks(profile_id, sort_order, id);
 
+-- Habit fields (icon/frequency/goal) — mirrors the runtime ensure in
+-- src/lib/db/daily-tasks.ts so fresh databases match production without
+-- waiting for the first API call.
+alter table profile_daily_tasks add column if not exists icon_type text not null default 'asset';
+alter table profile_daily_tasks add column if not exists icon_value text not null default 'target';
+alter table profile_daily_tasks add column if not exists color text not null default '#71d4ff';
+alter table profile_daily_tasks add column if not exists frequency_type text not null default 'daily';
+alter table profile_daily_tasks add column if not exists frequency_days int[];
+alter table profile_daily_tasks add column if not exists frequency_target integer;
+alter table profile_daily_tasks add column if not exists goal_type text not null default 'check';
+alter table profile_daily_tasks add column if not exists target_value numeric;
+alter table profile_daily_tasks add column if not exists unit text;
+alter table profile_daily_tasks add column if not exists current_progress numeric not null default 0;
+alter table profile_daily_tasks add column if not exists description text;
+alter table profile_daily_tasks add column if not exists category text;
+alter table profile_daily_tasks add column if not exists start_date date;
+alter table profile_daily_tasks add column if not exists reminder_time time;
+alter table profile_daily_tasks add column if not exists archived boolean not null default false;
+
 -- Per-day completion log for recurring daily tasks.
 create table if not exists daily_task_log (
   task_id bigint not null references profile_daily_tasks(id) on delete cascade,
@@ -1159,6 +1178,7 @@ create table if not exists daily_task_log (
 );
 alter table daily_task_log add column if not exists completion_count integer not null default 0;
 alter table daily_task_log add column if not exists rewards_claimed boolean not null default false;
+alter table daily_task_log add column if not exists progress_value numeric;
 update daily_task_log l set completion_count = t.daily_target
 from profile_daily_tasks t
 where l.task_id = t.id and l.is_completed = true and l.completion_count = 0;
@@ -1707,7 +1727,12 @@ alter table profile_daily_tasks add column if not exists category_id bigint;
 alter table profile_daily_tasks add column if not exists migrated_from_goal_id bigint;
 create index if not exists profile_daily_tasks_migrated_idx on profile_daily_tasks(migrated_from_goal_id);
 alter table daily_task_log add column if not exists doc_id text
-  generated always as (task_id::text || '_' || log_date::text) stored;
+  generated always as (
+    task_id::text || '_' ||
+    lpad(extract(year from log_date)::text, 4, '0') || '-' ||
+    lpad(extract(month from log_date)::text, 2, '0') || '-' ||
+    lpad(extract(day from log_date)::text, 2, '0')
+  ) stored;
 
 alter table goals add column if not exists unit text;
 alter table goals add column if not exists deadline date;

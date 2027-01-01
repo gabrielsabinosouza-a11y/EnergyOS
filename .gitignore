@@ -56,15 +56,9 @@ energyos-data.sql
 
 aider/
 *.sql
-!migrations/2026-12-13-premium-avatar-frames.sql
-!migrations/2026-12-13-premium-frame-entitlements.sql
-!migrations/2026-12-16-vacation-mode.sql
-!migrations/2026-12-19-premium-smart-reminders.sql
-!migrations/2026-12-22-calendar-connections-rebuild.sql
-!migrations/2026-12-23-media-sign-grants.sql
-!migrations/2026-12-23-rate-limit-buckets.sql
-!migrations/2026-12-23-premium-since.sql
-!migrations/2026-12-22-xp-potion-premium-cap-constraint.sql
+# Migration files MUST be tracked — untracked migrations are how production
+# ended up missing whole features (42703/42P01 500s on 2026-12-31).
+!migrations/*.sql
 *.dump
 *.backup
 *.bak
