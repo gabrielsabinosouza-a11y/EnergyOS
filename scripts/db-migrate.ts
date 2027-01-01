@@ -46,7 +46,12 @@ async function getAppliedMigrations(
     `select filename from schema_migrations order by applied_at`
   );
 
-  return new Set(result.rows.map((row: SchemaMigration) => row.filename));
+  // Historical migrations were recorded without their `.sql` suffix, while
+  // the current runner stores filenames with it. Normalize both formats so a
+  // future run does not try to replay every previously applied migration.
+  return new Set(
+    result.rows.map((row: SchemaMigration) => row.filename.replace(/\.sql$/i, ""))
+  );
 }
 
 async function getMigrationFiles(): Promise<Migration[]> {
@@ -111,7 +116,7 @@ async function main(): Promise<void> {
     console.log(`  ${migrations.length} migration files found`);
 
     const unapplied = migrations.filter(
-      (migration) => !applied.has(migration.filename)
+      (migration) => !applied.has(migration.filename.replace(/\.sql$/i, ""))
     );
 
     if (unapplied.length === 0) {
